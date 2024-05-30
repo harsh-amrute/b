@@ -6,7 +6,7 @@ from django.contrib import admin
 from import_export import resources, fields
 from import_export.widgets import BooleanWidget
 from import_export.admin import ImportExportModelAdmin
-from .models import UIReportConfigurations, ProjectionOrderData, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData
+from .models import UIReportConfigurations, ProjectionOrderDetails, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData
 
 class UIReportConfigurationsResource(resources.ModelResource):
     Visible = fields.Field(attribute='Visible', column_name='Visible', widget=BooleanWidget())
@@ -22,7 +22,7 @@ class UIReportConfigurationsAdmin(ImportExportModelAdmin):
     resource_class = UIReportConfigurationsResource
 
 admin.site.register(UIReportConfigurations, UIReportConfigurationsAdmin)
-admin.site.register(ProjectionOrderData)
+admin.site.register(ProjectionOrderDetails)
 admin.site.register(BOMDetail)
 admin.site.register(BOMHeader)
 admin.site.register(PendingOrder)
