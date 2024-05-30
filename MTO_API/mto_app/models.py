@@ -2,56 +2,10 @@ from django.db import models
 
 # Create your models here.
 
-# ========================================================
-# UI_ReportConfigurations model
-# ========================================================
-class UIReportConfigurations(models.Model):
-    reportName = models.CharField(max_length=200)
-    col_code = models.CharField(max_length=200)
-    col_position = models.IntegerField()
-    header = models.CharField(max_length=200)
-    visible = models.BooleanField()
-    cellAlignment = models.CharField(max_length=50, blank=True, null=True)
-    value = models.CharField(max_length=50, blank=True, null=True)
-    tagID = models.CharField(max_length=50, blank=True, null=True)
-   
- 
-    class Meta:
-        db_table = 'UI_ReportConfigurations'
- 
-    def __str__(self):
-        return self.reportName
-
 
 # ========================================================
-# MTO_OrderData model
-# ========================================================
-class MTOOrderData(models.Model):
-    order_id = models.CharField(max_length=200, primary_key=True)
-    prod_buff_id = models.IntegerField()
-    due_date = models.DateField(null=True, blank=True)
-    prod_buff_date = models.DateField(null=True, blank=True)
-    proc_rope_id = models.IntegerField(null=True, blank=True)
-    proc_rope_date = models.DateField(null=True, blank=True)
-    planned_release_date = models.DateField(null=True, blank=True)
-    actual_released_date = models.DateField(null=True, blank=True)
-    order_entry_date = models.DateField()
-    bpp = models.FloatField(null=True, blank=True)
-    color = models.CharField(max_length=20, null=True, blank=True)
-    delay_days = models.IntegerField(null=True, blank=True)
-    is_rm_released = models.BinaryField(max_length=1)
-    can_finish_from_ui = models.BinaryField(max_length=1)
-    is_manual_buffer_assigned = models.BinaryField(max_length=1)
-    expected_due_date = models.DateField(null=True, blank=True)
-    cust_code = models.CharField(max_length=20, null=True, blank=True)
-    order_clearance_flag = models.CharField(max_length=1)
- 
-    class Meta:
-        db_table = 'MTO_OrderData'
- 
-    def __str__(self):
-        return f'Order {self.order_id}'
-    
+# BOM Tables
+# ======================================================== 
 
 # ========================================================
 # Projection_OrderData model
@@ -166,5 +120,61 @@ class BatchwiseOrderAllocation(models.Model):
  
     def __str__(self):
         return f'{self.order_id} - {self.line_item}'
+
+
+
+# ========================================================
+# DBR Tables
+# ======================================================== 
+
+# ========================================================
+# UI_ReportConfigurations model
+# ========================================================
+class UIReportConfigurations(models.Model):
+    reportName = models.CharField(max_length=200)
+    col_code = models.CharField(max_length=200)
+    col_position = models.IntegerField()
+    header = models.CharField(max_length=200)
+    visible = models.BooleanField()
+    cellAlignment = models.CharField(max_length=50, blank=True, null=True)
+    value = models.CharField(max_length=50, blank=True, null=True)
+    tagID = models.CharField(max_length=50, blank=True, null=True)
+   
  
+    class Meta:
+        db_table = 'UI_ReportConfigurations'
+ 
+    def __str__(self):
+        return self.reportName
+
+
+# ========================================================
+# MTO_OrderData model
+# ========================================================
+class MTOOrderData(models.Model):
+    order_id = models.CharField(max_length=200, primary_key=True)
+    prod_buff_id = models.IntegerField()
+    due_date = models.DateField(null=True, blank=True)
+    prod_buff_date = models.DateField(null=True, blank=True)
+    proc_rope_id = models.IntegerField(null=True, blank=True)
+    proc_rope_date = models.DateField(null=True, blank=True)
+    planned_release_date = models.DateField(null=True, blank=True)
+    actual_released_date = models.DateField(null=True, blank=True)
+    order_entry_date = models.DateField()
+    bpp = models.FloatField(null=True, blank=True)
+    color = models.CharField(max_length=20, null=True, blank=True)
+    delay_days = models.IntegerField(null=True, blank=True)
+    is_rm_released = models.BinaryField(max_length=1)
+    can_finish_from_ui = models.BinaryField(max_length=1)
+    is_manual_buffer_assigned = models.BinaryField(max_length=1)
+    expected_due_date = models.DateField(null=True, blank=True)
+    cust_code = models.CharField(max_length=20, null=True, blank=True)
+    order_clearance_flag = models.CharField(max_length=1)
+ 
+    class Meta:
+        db_table = 'MTO_OrderData'
+ 
+    def __str__(self):
+        return f'Order {self.order_id}'
+    
  
