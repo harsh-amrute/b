@@ -231,28 +231,376 @@ class UIReportConfigurations(models.Model):
 # ========================================================
 class MTOOrderData(models.Model):
     order_id = models.CharField(max_length=200, primary_key=True)
-    prod_buff_id = models.IntegerField()
-    due_date = models.DateField(null=True, blank=True)
+    prod_buff_id = models.IntegerField()    
     prod_buff_date = models.DateField(null=True, blank=True)
     proc_rope_id = models.IntegerField(null=True, blank=True)
     proc_rope_date = models.DateField(null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
     planned_release_date = models.DateField(null=True, blank=True)
     actual_released_date = models.DateField(null=True, blank=True)
     order_entry_date = models.DateField()
+    pre_order_buffer_size = models.IntegerField(null=True, blank=True)
+    post_order_buffer_size = models.IntegerField(null=True, blank=True)
     bpp = models.FloatField(null=True, blank=True)
     color = models.CharField(max_length=20, null=True, blank=True)
     delay_days = models.IntegerField(null=True, blank=True)
-    is_rm_released = models.BinaryField(max_length=1)
-    can_finish_from_ui = models.BinaryField(max_length=1)
+    is_rm_released = models.BinaryField(max_length=1, db_default=0)
+    can_finish_from_ui = models.BinaryField(max_length=1, db_default=0)
     is_manual_buffer_assigned = models.BinaryField(max_length=1)
     expected_due_date = models.DateField(null=True, blank=True)
     cust_code = models.CharField(max_length=20, null=True, blank=True)
     order_clearance_flag = models.CharField(max_length=1)
- 
+    order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     class Meta:
         db_table = 'MTO_OrderData'
  
     def __str__(self):
         return f'Order {self.order_id}'
-    
+
+# ========================================================
+# MTO_LineItemData model
+# ========================================================
+class MTOLineItemData(models.Model):
+    order_id = models.CharField(max_length=200)  #cannot consider as foreign key as we dont want delete this data when data is removed from MTO_OrderData table
+    line_id = models.CharField(max_length=200)
+    item_code = models.CharField(max_length=200)
+    item_desc = models.CharField(max_length=200, null=True, blank=True)
+    plant_id = models.IntegerField() 
+    dept_id = models.IntegerField()
+    major_id = models.IntegerField(null=True, blank=True)
+    minor_id = models.IntegerField(null=True, blank=True)
+    total_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    pending_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    ccr_id = models.IntegerField()
+    line_entry_date = models.DateField() # dont want nullable
+    is_finished = models.BooleanField(default=False) # default value needs to be zero
+    order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        db_table = 'MTO_LineItemData'
+        constraints = [
+            models.UniqueConstraint(fields=['order_id', 'line_id'], name='MTO_LineItemData_PK')
+        ]
  
+    def __str__(self):
+        return f'{self.order_id}-{self.line_item}'
+    
+# ========================================================
+# Attributes_Order model
+# ========================================================
+class OrderAttributes(models.Model):
+    order_id = models.CharField(max_length=200, primary_key=True)
+    attr_data = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'Attributes_Order'
+
+    constraints = [
+            models.UniqueConstraint(fields=['order_id'], name='Attributes_Order_PK')
+        ]
+ 
+    def __str__(self):
+        return f'{self.order_id}'
+ 
+# ========================================================
+# Attributes_Order_Computed model
+# ========================================================
+#class ComputedOrderAttributes(models.Model):
+#   order_id = models.CharField(max_length=200, primary_key=True)
+#   attr_data = models.JSONField()
+#
+#   class Meta:
+#       db_table = 'Attributes_Order_Computed'
+#
+#   constraints = [
+#           models.UniqueConstraint(fields=['order_id'], name='Attributes_Order_Computed_PK')
+#       ]
+#
+#   def __str__(self):
+#       return f'{self.order_id}'
+
+# ========================================================
+# Attributes_Line model
+# ========================================================
+class LineAttributes(models.Model):
+    order_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=200)
+    attr_data = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'Attributes_Line'
+
+    constraints = [
+            models.UniqueConstraint(fields=['order_id', 'line_id'], name='Attributes_Order_PK')
+        ]
+ 
+    def __str__(self):
+        return f'{self.order_id}-{self.line_id}'
+ 
+# ========================================================
+# Attributes_Line_Computed model
+# ========================================================
+#class ComputedOrderAttributes(models.Model):
+#   order_id = models.ForeignKey(MTO_OrderData, on_delete=models.CASCADE)
+#   line_id = models.ForeignKey(MTO_OrderData, on_delete=models.CASCADE)
+#   attr_data = models.JSONField()
+#
+#   class Meta:
+#       db_table = 'Attributes_Line_Computed'
+#
+#   constraints = [
+#           models.UniqueConstraint(fields=['order_id', 'line_id'], name='Attributes_Line_Computed_PK')
+#       ]
+#
+#   def __str__(self):
+#       return f'{self.order_id}'
+
+# ========================================================
+# BMReport_Remarks model
+# ========================================================
+class BMReportRemarks(models.Model):
+
+    order_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=200)
+    remark = models.CharField()
+    added_on = models.DateField()
+    added_by = models.CharField(max_length=200)
+
+    class Meta:
+        db_table = 'BMReport_Remarks'
+
+    constraints = [
+            models.UniqueConstraint(fields=['order_id', 'line_id'], name='BMReport_Remarks_PK')
+        ]
+ 
+    def __str__(self):
+        return f'{self.order_id}-{self.line_id}'
+
+# ========================================================
+# Critical_Files model
+# ========================================================
+class CriticalFiles(models.Model):
+
+    path = models.CharField(max_length=500)
+    file_name = models.CharField(max_length=500)
+    file_type = models.CharField(max_length=200)
+    is_exists = models.BooleanField()
+    resolved_path = models.CharField(max_length=200)
+    resolved_file_name = models.CharField(max_length=200)
+
+    class Meta:
+        db_table = 'Critical_Files'
+
+    def __str__(self):
+        return f'{self.file_name}' # need to cofirm if return is required
+
+# ========================================================
+# DailyWorkingCalendar model
+# ========================================================
+class DailyWorkingCalendar(models.Model):
+
+    lno = models.IntegerField(primary_key=True)
+    plant_id = models.IntegerField()
+    ccr_id = models.IntegerField()
+    working_date = models.DateField()
+
+    class Meta:
+        db_table = 'DailyWorkingCalendar'  
+ 
+    def __str__(self):
+        return f'{self.lno}'
+
+# ========================================================
+# DBRSettings model
+# ========================================================
+class DBRSettings(models.Model):
+
+    flag = models.CharField(primary_key=True)
+    value = models.CharField()
+    description = models.CharField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'DBR_Settings'  
+ 
+    def __str__(self):
+        return f'{self.flag}'
+
+# ========================================================
+# DDQMultiStage model
+# ========================================================
+class DDQMultiStage(models.Model):
+
+    order_id = models.CharField(primary_key=True)
+    stage_status = models.IntegerField()
+    expected_due_date = models.DateField()
+    tentative_due_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'DDQ_MultiStage'  
+ 
+    def __str__(self):
+        return f'{self.flag}'
+
+# ========================================================
+# DDQChangesLog model
+# ========================================================
+class DDQChangesLog(models.Model):
+
+    order_id = models.CharField()
+    line_id = models.CharField()
+    org_due_date = models.DateField()
+    is_unscheduled = models.BooleanField(db_default=False)
+    is_due_date_changed = models.BooleanField(db_default=False)
+    user_name = models.CharField(max_length=200)
+    updated_on = models.DateTimeField()
+
+    class Meta:
+        db_table = 'DDQChanges_Log'  
+ 
+    def __str__(self):
+        return f'{self.order_id}-{self.line_id}'
+
+# ========================================================
+# FOLData model
+# ========================================================
+class FOL_Data(models.Model):
+
+    ccr_id = models.IntegerField(primary_key=True)
+    fol_end_date = models.DateField()
+    occupied_qty_in_units = models.DecimalField(max_digits=13, decimal_places=2, null=True)
+    occupied_qty_in_mins = models.DecimalField(max_digits=13, decimal_places=2, null=True)
+    fol_in_days = models.DecimalField(max_digits=13, decimal_places=2, db_default = 0.00)
+    stpl_in_days = models.DecimalField(max_digits=13, decimal_places=2, db_default = 0.00)
+
+    class Meta:
+        db_table = 'FOL_Data'  
+ 
+    def __str__(self):
+        return f'{self.ccr_id}'
+
+# ========================================================
+# HolidayCalendar model
+# ========================================================
+class HolidayCalendar(models.Model):
+
+    plant_id = models.IntegerField()
+    ccr_id = models.IntegerField() 
+    holiday_date = models.DateField()
+
+    class Meta:
+        db_table = 'Holiday_Calendar'
+
+    constraints = [
+        models.UniqueConstraint(fields=['plant_id', 'ccr_id', 'holiday_date'], name='PlantHolidayList_PK')
+    ]   
+ 
+    def __str__(self):
+        return f'{self.plant_id}-{self.ccr_id}-{self.holiday_date}'
+
+
+# ========================================================
+# InputTableList model
+# ========================================================
+class InputTableList(models.Model):
+
+    database_name = models.CharField()
+    tbl_name = models.CharField() 
+    condition = models.CharField()
+
+    class Meta:
+        db_table = 'InputTable_List'
+ 
+    def __str__(self):
+        return f'{self.database_name}-{self.tbl_name}'
+
+# ========================================================
+# LineCCRDetails model
+# ========================================================
+class LineCCRDetails(models.Model):
+
+    order_id = models.IntegerField()
+    line_id = models.IntegerField()
+    item_grp = models.CharField(max_length=200)
+    route_id = models.IntegerField()
+    ccr_id = models.IntegerField()
+    pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, db_default = 0.00)
+    order_load = models.DecimalField(max_digits=13, decimal_places=2, db_default = 0.00)
+
+    class Meta:
+        db_table = 'Line_CCR_Details'
+ 
+    def __str__(self):
+        return f'{self.order_id}-{self.line_id}' 
+
+# ========================================================
+# CCRItemTypeMapping model
+# ========================================================
+class CCRItemTypeMapping(models.Model):
+    ccr_id = models.IntegerField()
+    item_type = models.CharField(max_length=200)
+    touch_time_in_mins = models.IntegerField()
+
+    class Meta:
+        db_table = 'Map_CCR_ItemType'
+
+    constraints = [
+            models.UniqueConstraint(fields=['ccr_id', 'item_type'], name='Map_CCR_ItemType_PK')
+        ]
+ 
+    def __str__(self):
+        return f'{self.ccr_id}-{self.item_type}-{self.touch_time_in_mins}' 
+
+# ========================================================
+# OrderStageMapping model
+# ========================================================
+class OrderStageMapping(models.Model):
+
+    plant_id = models.IntegerField()
+    dept_id = models.IntegerField()
+    stage_id = models.IntegerField()
+
+    class Meta:
+        db_table = 'Map_Order_Stage'
+
+    constraints = [
+            models.UniqueConstraint(fields=['plant_id', 'dept_id', 'stage_id'], name='Map_Order_Stage_PK')
+        ]
+ 
+    def __str__(self):
+        return f'{self.plant_id}-{self.dept_id}'
+
+# ========================================================
+# OrderStageMapping model
+# ========================================================
+class UserPlantDeptMapping(models.Model):
+
+    plant_id = models.IntegerField()
+    dept_id = models.IntegerField()
+    user_name = models.CharField(max_length=200)
+
+    class Meta:
+        db_table = 'Map_User_Plant_Dept'
+ 
+    def __str__(self):
+        return f'{self.plant_id}-{self.dept_id}'
+
+# ========================================================
+# PlantHolidayList model
+# ========================================================
+class PlantHolidayList(models.Model):
+
+    plant_id = models.IntegerField()
+    ccr_id = models.IntegerField()
+    is_week_day = models.BooleanField(db_default=False)
+    day_of_week = models.CharField(max_length=200, blank=True)    
+    holiday_start_date = models.DateField()
+    holiday_end_date = models.DateField()
+    is_working_day = models.BooleanField(db_default= False)    
+    description = models.CharField(max_length=200, blank=True)
+    
+    class Meta:
+        db_table = 'Plant_Holiday_List'   
+ 
+    def __str__(self):
+        return f'{self.plant_id}-{self.ccr_id}'
