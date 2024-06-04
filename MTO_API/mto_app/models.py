@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.db import models
 
 # Create your models here.
@@ -16,38 +17,34 @@ class ProjectionOrder(models.Model):
     cust_code = models.CharField(max_length=50, null=True, blank=True) 
     cust_name = models.CharField(max_length=50, null=True, blank=True)
     customer_expected_date = models.DateField()
-
+ 
     class Meta:
         db_table = 'Projection_Order'
- 
     def __str__(self):
-        return f'BOM {self.order_id}' 
-
-
+        return f'BOM {self.order_id}'
+ 
+ 
 # ========================================================
 # Projection_OrderDetails model
 # ========================================================
 class ProjectionOrderDetails(models.Model):
-    order_id = models.CharField(max_length=200) 
+    order_id = models.ForeignKey(ProjectionOrder, on_delete=models.CASCADE)
     line_item = models.CharField(max_length=200)
-    plant_code = models.CharField(max_length=50, null=True, blank=True)
-    item_code = models.CharField(max_length=50, null=True, blank=True)
-    order_date = models.CharField(max_length=50, null=True, blank=True)
+    plant_code = models.CharField(max_length=50) 
+    item_code = models.CharField(max_length=50)   
+    order_date = models.CharField(max_length=50) 
     order_delivery_date = models.CharField(max_length=50, null=True, blank=True)
-    quantity = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    quantity = models.DecimalField(max_digits=13, decimal_places=3)  
     dispatch_quantity = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
-    balance_order_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    balance_order_qty = models.DecimalField(max_digits=13, decimal_places=3)
     order_value = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
- 
     class Meta:
         db_table = 'Projection_Order_Details'
         constraints = [
             models.UniqueConstraint(fields=['order_id', 'line_item'], name='pk_projectionorderdata')
         ]
- 
     def __str__(self):
         return f'{self.order_id} - {self.line_item}'
-    
 
 # ========================================================
 # PendingOrder model
@@ -95,12 +92,13 @@ class BOMHeader(models.Model):
 # BOM_DTL model
 # ======================================================== 
 class BOMDetail(models.Model):
-    bom_srl_no = models.ForeignKey(BOMHeader, on_delete=models.CASCADE)
+    bom_srl_no = models.ForeignKey(BOMHeader, on_delete=models.CASCADE, related_name="bom_headers", related_query_name="bom_header")
     item_srl_no = models.DecimalField(max_digits=13, decimal_places=0)
     component_item_code = models.CharField(max_length=50)
     component_uom = models.CharField(max_length=50, null=True, blank=True)
     conversion = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     component_qty = models.DecimalField(max_digits=13, decimal_places=5)
+
  
     class Meta:
         db_table = 'BOM_DTL'
@@ -244,8 +242,8 @@ class MTOOrderData(models.Model):
     bpp = models.FloatField(null=True, blank=True)
     color = models.CharField(max_length=20, null=True, blank=True)
     delay_days = models.IntegerField(null=True, blank=True)
-    is_rm_released = models.BinaryField(max_length=1, db_default=0)
-    can_finish_from_ui = models.BinaryField(max_length=1, db_default=0)
+    is_rm_released = models.BinaryField(max_length=1, default=b'\x00')
+    can_finish_from_ui = models.BinaryField(max_length=1, default=b'\x00')
     is_manual_buffer_assigned = models.BinaryField(max_length=1)
     expected_due_date = models.DateField(null=True, blank=True)
     cust_code = models.CharField(max_length=20, null=True, blank=True)
@@ -274,7 +272,7 @@ class MTOLineItemData(models.Model):
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     ccr_id = models.IntegerField()
     line_entry_date = models.DateField() # dont want nullable
-    is_finished = models.BooleanField(default=False) # default value needs to be zero
+    is_finished = models.BooleanField(default=b'\x00') # default value needs to be zero
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
 
     class Meta:
@@ -450,8 +448,8 @@ class DDQChangesLog(models.Model):
     order_id = models.CharField()
     line_id = models.CharField()
     org_due_date = models.DateField()
-    is_unscheduled = models.BooleanField(db_default=False)
-    is_due_date_changed = models.BooleanField(db_default=False)
+    is_unscheduled = models.BooleanField(default=b'\x00')
+    is_due_date_changed = models.BooleanField(default=b'\x00')
     user_name = models.CharField(max_length=200)
     updated_on = models.DateTimeField()
 
@@ -470,8 +468,8 @@ class FOL_Data(models.Model):
     fol_end_date = models.DateField()
     occupied_qty_in_units = models.DecimalField(max_digits=13, decimal_places=2, null=True)
     occupied_qty_in_mins = models.DecimalField(max_digits=13, decimal_places=2, null=True)
-    fol_in_days = models.DecimalField(max_digits=13, decimal_places=2, db_default = 0.00)
-    stpl_in_days = models.DecimalField(max_digits=13, decimal_places=2, db_default = 0.00)
+    fol_in_days = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
+    stpl_in_days = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
 
     class Meta:
         db_table = 'FOL_Data'  
@@ -524,8 +522,8 @@ class LineCCRDetails(models.Model):
     item_grp = models.CharField(max_length=200)
     route_id = models.IntegerField()
     ccr_id = models.IntegerField()
-    pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, db_default = 0.00)
-    order_load = models.DecimalField(max_digits=13, decimal_places=2, db_default = 0.00)
+    pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
+    order_load = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
 
     class Meta:
         db_table = 'Line_CCR_Details'
@@ -592,15 +590,74 @@ class PlantHolidayList(models.Model):
 
     plant_id = models.IntegerField()
     ccr_id = models.IntegerField()
-    is_week_day = models.BooleanField(db_default=False)
+    is_week_day = models.BooleanField(default=b'\x00')
     day_of_week = models.CharField(max_length=200, blank=True)    
     holiday_start_date = models.DateField()
     holiday_end_date = models.DateField()
-    is_working_day = models.BooleanField(db_default= False)    
+    is_working_day = models.BooleanField(default= b'\x00')    
     description = models.CharField(max_length=200, blank=True)
-    
+
     class Meta:
         db_table = 'Plant_Holiday_List'   
  
     def __str__(self):
         return f'{self.plant_id}-{self.ccr_id}'
+
+# ========================================================
+# PlantMaster model
+# ========================================================
+
+class PlantMaster(models.Model):
+    plant_id = models.IntegerField(primary_key=True)
+    plant_code = models.CharField(max_length=100)
+    plant_name = models.CharField(max_length=200)
+    is_valid = models.BooleanField()
+
+    class Meta:
+        db_table = 'Master_Plant'
+ 
+    def __str__(self):
+        return f'{self.plant_id}'
+
+# ========================================================
+# CCR Group Master model
+# ========================================================
+
+class CCRGroupMaster(models.Model):
+    ccr_group_id = models.IntegerField(primary_key=True)
+    ccr_group_code = models.CharField(max_length=100)
+    ccr_group_name = models.CharField(max_length=200)
+    is_valid = models.BooleanField()
+
+    class Meta:
+        db_table = 'Master_CCRGroup'
+ 
+    def __str__(self):
+        return f'{self.ccr_group_id}'
+
+# ========================================================
+# CCRMaster model
+# ========================================================
+ 
+class CCRMaster(models.Model):
+    ccr_id = models.IntegerField(primary_key=True)
+    plant = models.ForeignKey(PlantMaster, on_delete=models.CASCADE, related_name='plant_master')
+    ccr_group = models.ForeignKey(CCRGroupMaster, on_delete=models.CASCADE, related_name='ccr_group_master')
+    ccr_code = models.CharField(max_length=100)
+    ccr_name = models.CharField(max_length=100)
+    is_valid = models.BooleanField()
+    capacity_per_day = models.FloatField()
+    working_hrs_per_day = models.FloatField()
+    schedule_horizon = models.IntegerField()
+    fol_horizon = models.IntegerField()
+    residual_buffer = models.FloatField()
+    user_name = models.CharField(max_length=100)
+    is_approved = models.BooleanField( null=True)
+
+    class Meta:
+        db_table = 'Master_CCR'
+ 
+    def __str__(self):
+        return f'{self.ccr_id}'
+
+
