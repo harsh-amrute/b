@@ -13,6 +13,7 @@ class PlantMasterSerializer(serializers.ModelSerializer):
 
 class CCRMasterSerializer(serializers.ModelSerializer):
     plant_name = serializers.SerializerMethodField()
+    ccr_group_name = serializers.SerializerMethodField()
 
     class Meta:
         model = CCRMaster
@@ -20,3 +21,6 @@ class CCRMasterSerializer(serializers.ModelSerializer):
 
     def get_plant_name(self, obj):
         return obj.plant.plant_name if obj.plant else None
+    
+    def get_ccr_group_name(self, obj):
+        return obj.ccr_group.ccr_group_name if obj.ccr_group else None

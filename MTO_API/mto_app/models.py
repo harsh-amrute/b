@@ -272,7 +272,7 @@ class MTOLineItemData(models.Model):
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     ccr_id = models.IntegerField()
     line_entry_date = models.DateField() # dont want nullable
-    is_finished = models.BooleanField(default=b'\x01') # default value needs to be zero
+    is_finished = models.BooleanField(default=b'\x00') # default value needs to be zero
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
 
     class Meta:
@@ -448,8 +448,8 @@ class DDQChangesLog(models.Model):
     order_id = models.CharField()
     line_id = models.CharField()
     org_due_date = models.DateField()
-    is_unscheduled = models.BooleanField(default=b'\x01')
-    is_due_date_changed = models.BooleanField(default=b'\x01')
+    is_unscheduled = models.BooleanField(default=b'\x00')
+    is_due_date_changed = models.BooleanField(default=b'\x00')
     user_name = models.CharField(max_length=200)
     updated_on = models.DateTimeField()
 
@@ -590,11 +590,11 @@ class PlantHolidayList(models.Model):
 
     plant_id = models.IntegerField()
     ccr_id = models.IntegerField()
-    is_week_day = models.BooleanField(default=b'\x01')
+    is_week_day = models.BooleanField(default=b'\x00')
     day_of_week = models.CharField(max_length=200, blank=True)    
     holiday_start_date = models.DateField()
     holiday_end_date = models.DateField()
-    is_working_day = models.BooleanField(default= b'\x01')    
+    is_working_day = models.BooleanField(default= b'\x00')    
     description = models.CharField(max_length=200, blank=True)
 
     class Meta:
