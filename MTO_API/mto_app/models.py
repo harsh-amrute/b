@@ -7,48 +7,47 @@ from django.db import models
 # BOM Tables
 # ======================================================== 
 
-
 # ========================================================
 # Projection_Order model
 # ========================================================
 class ProjectionOrder(models.Model):
     order_id = models.CharField(max_length=200, primary_key=True)
-    cust_code = models.CharField(max_length=50, null=True, blank=True) 
+    cust_code = models.CharField(max_length=50, null=True, blank=True)
     cust_name = models.CharField(max_length=50, null=True, blank=True)
     customer_expected_date = models.DateField()
-
+    order_date = models.CharField(max_length=50)
+    plant_code = models.CharField(max_length=50)
+ 
     class Meta:
-        db_table = 'Projection_Order'
+        db_table = "Projection_Order"
  
     def __str__(self):
-        return f'BOM {self.order_id}' 
-
-
+        return f"BOM {self.order_id}"
+ 
+ 
 # ========================================================
 # Projection_OrderDetails model
 # ========================================================
 class ProjectionOrderDetails(models.Model):
-    order_id = models.CharField(max_length=200) 
+    order_id = models.ForeignKey(ProjectionOrder, on_delete=models.CASCADE, related_name="projection_orders", related_query_name="projection_orders")
     line_item = models.CharField(max_length=200)
-    plant_code = models.CharField(max_length=50, null=True, blank=True)
-    item_code = models.CharField(max_length=50, null=True, blank=True)
-    order_date = models.CharField(max_length=50, null=True, blank=True)
-    order_delivery_date = models.CharField(max_length=50, null=True, blank=True)
-    quantity = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    item_code = models.CharField(max_length=50)
+    quantity = models.DecimalField(max_digits=13, decimal_places=3)
     dispatch_quantity = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
-    balance_order_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    balance_order_qty = models.DecimalField(max_digits=13, decimal_places=3)
     order_value = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
  
     class Meta:
-        db_table = 'Projection_Order_Details'
+        db_table = "Projection_Order_Details"
         constraints = [
-            models.UniqueConstraint(fields=['order_id', 'line_item'], name='pk_projectionorderdata')
+            models.UniqueConstraint(
+                fields=["order_id", "line_item"], name="pk_projectionorderdata"
+            )
         ]
  
     def __str__(self):
-        return f'{self.order_id} - {self.line_item}'
-    
-
+        return f"{self.order_id} - {self.line_item}"
+ 
 # ========================================================
 # PendingOrder model
 # ========================================================
@@ -200,6 +199,28 @@ class BatchwiseComponentAllocation(models.Model):
 
     def __str__(self):
         return f'{self.srl_no} - {self.order_id} - {self.line_item}'
+
+# ========================================================
+# EcoStock model
+# ========================================================
+class EcoStock(models.Model):
+    item_code = models.ForeignKey(SKUMaster, on_delete=models.CASCADE, related_name="sku_master", related_query_name="sku_master")
+    plant_code = models.ForeignKey(PlantMaster, on_delete=models.CASCADE, related_name="master_plant", related_query_name="master_plant")
+    identifier = models.CharField(max_length=50, null=True, blank=True)
+    quantity = models.DecimalField(max_digits=13, decimal_places=3)
+    type = models.CharField(max_length=50)
+    allocated_so_items = models.CharField(max_length=50, null=True, blank=True)
+ 
+    class Meta:
+        db_table = 'EcoStock'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["item_code", "plant_code", "type"], name="PK_eco_stock"
+            )
+        ]
+ 
+    def __str__(self):
+        return f'- {self.item_code} - {self.plant_code} - {self.type}'
   
 
 # ========================================================
