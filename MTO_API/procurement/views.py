@@ -1,12 +1,14 @@
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder
+from mto_app.models import MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock
 from mto_app.common.commonfunctions import api_response , CustomPagination
+from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Prefetch
 import logging
+from django.db.models import Sum, Q
 
 logger = logging.getLogger(__name__)
 
@@ -219,3 +221,238 @@ class ProcurementPlanningView(APIView):
 
         logger.info("Processed order data for component_item_code")
         return rm_object, total_oq, total_soh, total_siqc, total_sit, color_count
+
+# Patch API to update simulated quantity
+class BatchwiseComponentAllocationUpdateAtSimulationView(APIView):
+    serializer_class = BatchwiseComponentAllocationSerializer
+    
+    @swagger_auto_schema(
+        operation_description="Update the simulated quantity for batchwise component allocations",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'sno': openapi.Schema(type=openapi.TYPE_INTEGER, description='Serial number'),
+                    'on': openapi.Schema(type=openapi.TYPE_STRING, description='Order ID'),
+                    'lid': openapi.Schema(type=openapi.TYPE_STRING, description='Line item'),
+                    'item': openapi.Schema(type=openapi.TYPE_STRING, description='Item code'),
+                    'easa': openapi.Schema(type=openapi.TYPE_INTEGER, description='Simulated quantity')
+                },
+                required=['sno', 'on', 'lid', 'item', 'easa']
+            )
+        ),
+        responses={
+            200: openapi.Response(description='All found records updated successfully'),
+            400: openapi.Response(description='Some records were not found')
+        }
+    )
+    def patch(self, request, *args, **kwargs):
+        try:
+            serializer = self.serializer_class(data=request.data, many=True)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+
+            # Create a queryset for filtering based on the unique constraints
+            query = Q()
+            for item in data:
+                query |= Q(srl_no=item['sno'], order_id=item['on'], line_item=item['lid'], item_code=item['item'])
+
+            # Fetch relevant objects and directly create a dictionary
+            allocations_dict = {
+                (allocation.srl_no, allocation.order_id, allocation.line_item, allocation.item_code): allocation
+                for allocation in BatchwiseComponentAllocation.objects.filter(query)
+            }
+            logger.info('Fetched records and created dictionary')
+            
+            allocations_to_update = []
+            for item in data:
+                key = (item['sno'], item['on'], item['lid'], item['item'])
+                allocation = allocations_dict.get(key)
+                if allocation:
+                    allocation.simulated_qty = item['easa']
+                    allocations_to_update.append(allocation)
+
+            BatchwiseComponentAllocation.objects.bulk_update(allocations_to_update, ['simulated_qty'])
+            logger.info('All records updated successfully')
+            return api_response(msg='All records updated successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+
+# Get API to fetch Prod Data After Simulation
+class GetProdDataAfterSimulationView(APIView):
+    pagination_class = CustomPagination
+
+    @swagger_auto_schema(
+        manual_parameters=[
+            openapi.Parameter(
+                'releaseDate',
+                openapi.IN_QUERY,
+                description="Pass the relesase date",
+                type=openapi.TYPE_STRING,
+                
+            ),
+        ],
+        responses={200: 'Success', 404: 'Not Found'}
+    )
+    def get(self, request, format=None):
+        try:
+            release_date = request.GET.get('releaseDate')
+            logger.info(f"Received GET request with releaseDate: {release_date}")
+
+            if not release_date:
+                logger.error("releaseDate parameter is required")
+                return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
+
+            orders = MTOOrderData.objects.filter(actual_released_date__lte=release_date).values('order_id', 'color', 'actual_released_date')
+            order_ids = [order['order_id'] for order in orders]
+            logger.info("Fetched no of orders")
+
+            projection_orders = ProjectionOrder.objects.filter(order_id__in=order_ids).prefetch_related('projection_orders').values(
+                'order_id', 'cust_code', 'cust_name', 'customer_expected_date', 'order_date', 
+                'projection_orders__line_item', 'projection_orders__item_code', 'projection_orders__balance_order_qty'
+            )
+
+            projection_order_dict = {po['order_id']: po for po in projection_orders}
+            logger.info("Fetched projection orders")
+
+            #fetch leaf nodes from BOMDetail
+            parent_item_codes = BOMHeader.objects.values_list('parent_item_code', flat=True)
+            filtered_bom_details = BOMDetail.objects.exclude(component_item_code__in=parent_item_codes)
+            
+            filtered_bom_details_list = list(filtered_bom_details.values())
+            component_item_codes = {detail['component_item_code'] for detail in filtered_bom_details_list}
+            logger.info("Fetched leaf nodes from BOMDetail")
+
+            # Fetch data from BatchwiseComponentAllocation
+            batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
+                order_id__in=order_ids,
+                line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
+            ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code')
+            logger.info("Fetched Batchwise Component Allocations data")
+            
+            # Organize BatchwiseComponentAllocation data by order_id and line_item
+            allocation_dict = {}
+            for allocation in batchwise_component_allocations:
+                allocation_key = (allocation['order_id'], allocation['line_item'])
+                if allocation['item_code'] in component_item_codes:
+                    if allocation_key not in allocation_dict:
+                        allocation_dict[allocation_key] = []
+                    allocation_dict[allocation_key].append({
+                        "rm": allocation['item_code'],
+                        "rmqty": allocation['order_qty'],
+                        "rmall": allocation['stock_on_hand'] + allocation['stock_in_qc'] + allocation['stock_in_transit'] + allocation['simulated_qty'],
+                        "eas": allocation['simulated_qty'] or 0
+                    })
+
+            # Fetch data from BatchwiseOrderAllocation
+            batchwise_order_allocations = BatchwiseOrderAllocation.objects.filter(
+                order_id__in=order_ids,
+                item_code__in=[po['projection_orders__item_code'] for po in projection_orders]
+            ).values('order_id', 'item_code', 'stock_on_hand','stock_in_qc','stock_in_transit')
+            logger.info("Fetched Batchwise Order Allocations data")
+
+            # Organize BatchwiseOrderAllocation data by order_id and item_code
+            kbs_dict = {}
+            for allocation in batchwise_order_allocations:
+                kbs_key = (allocation['order_id'], allocation['item_code'])
+                kbs_value = allocation['stock_on_hand'] + allocation['stock_in_qc'] + allocation['stock_in_transit']
+                kbs_dict[kbs_key] = kbs_value
+
+            # Fetch item descriptions from SKUMaster
+            all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
+            all_item_codes.update(component_item_codes)
+            sku_descriptions = {sku['item_code']: sku['item_description'] for sku in SKUMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
+            logger.info("Fetched SKU descriptions from SKUMaster")
+
+            # Fetch data from EcoStock
+            eco_stock_data = EcoStock.objects.filter(
+                item_code__in=component_item_codes,
+                type__in=['StockInHand', 'StockInQC', 'StockInTransit']
+            ).values('item_code').annotate(total_qty=Sum('quantity'))
+            logger.info("Fetched EcoStock data")
+
+            eco_stock_dict = {es['item_code']: es['total_qty'] for es in eco_stock_data}
+
+            # Fetch all necessary BOMDetail objects in a single query
+            bom_details = BOMDetail.objects.filter(component_item_code__in=component_item_codes).values(
+                'component_item_code', 'bom_srl_no__parent_item_code', 'component_qty'
+            )
+            logger.info("Fetched BOMDetail data")
+
+            bom_detail_dict = {}
+            for detail in bom_details:
+                key = (detail['component_item_code'], detail['bom_srl_no__parent_item_code'])
+                bom_detail_dict[key] = detail['component_qty']
+
+            data = []
+            for order in orders:
+                order_id = order["order_id"]
+                projection_order = projection_order_dict.get(order_id, {})
+                kbs_key = (order_id, projection_order.get("projection_orders__item_code"))
+                kbs_value = kbs_dict.get(kbs_key, 0)
+
+                combined_data = {
+                    "cp": order["color"],
+                    "oli": projection_order.get("projection_orders__line_item"),
+                    "on": order_id,
+                    "item": projection_order.get("projection_orders__item_code"),
+                    "id": sku_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
+                    "oq": projection_order.get("projection_orders__balance_order_qty"),
+                    "bs": 0,
+                    "kbs": kbs_dict.get(kbs_key, 0),
+                    "fka": 0,
+                    "cn": projection_order.get("cust_name"),
+                    "cc": projection_order.get("cust_code"),
+                    "od": projection_order.get("order_date"),
+                    "odd": projection_order.get("customer_expected_date"),
+                    "ord": order["actual_released_date"],
+                    "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                }
+                data.append(combined_data)
+
+            # Now perform the batch size calculations
+            logger.info("Performing batch size calculations")
+            for combined_data in data:
+                order_id = combined_data["on"]
+                projection_order = projection_order_dict.get(order_id, {})
+
+                # Calculate batch size
+                children_data = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                adjusted_rmall_values = [(child['rmall'] - child['eas'], child['rm'], child['rmall']) for child in children_data]
+                bs_value, min_rm, min_rmall = min(adjusted_rmall_values, key=lambda x: x[0])
+
+                # Find parent_code based on min_rm_item_code
+                parent_code = None
+                for allocation in batchwise_component_allocations:
+                    if allocation['item_code'] == min_rm:
+                        parent_code = allocation['parent_code']
+                        break
+
+                # Fetch component_qty from bom_detail_dict and calculate fka_value
+                component_qty = bom_detail_dict.get((min_rm, parent_code))
+                fka_value = min_rmall / component_qty if component_qty else 0
+                fka_value = round(fka_value, 2)
+
+                combined_data["bs"] = bs_value
+                combined_data["fka"] = fka_value
+
+                for child in combined_data["children"]:
+                    if combined_data["fka"] == 0:
+                        child["clr"] = "Red"
+                    elif combined_data["fka"] > 0 and combined_data["fka"] == combined_data["bs"]:
+                        child["clr"] = "Green"
+
+                    child["rmd"] = sku_descriptions.get(child["rm"], "")
+                    child["rma"] = eco_stock_dict.get(child["rm"], 0)
+                    
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(data, request)
+
+            logger.info("Returning the paginated response")
+            return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred: {str(e)}")
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+ 
