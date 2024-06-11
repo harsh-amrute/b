@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import CCRMaster, PlantMaster, UIReportConfigurations
+from .models import BufferMaster, CCRMaster, PlantHolidayList, PlantMaster, UIReportConfigurations
 
 class UIReportConfigurationsSerializer(serializers.ModelSerializer):
     class Meta:
@@ -24,3 +24,27 @@ class CCRMasterSerializer(serializers.ModelSerializer):
     
     def get_ccr_group_name(self, obj):
         return obj.ccr_group.ccr_group_name if obj.ccr_group else None
+
+
+class BufferMasterSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BufferMaster
+        fields = '__all__'
+
+class PlantHolidayListSerializer(serializers.ModelSerializer):
+    plant_name = serializers.SerializerMethodField()
+    ccr_name = serializers.SerializerMethodField()
+    ccr_code = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PlantHolidayList
+        fields = '__all__'
+
+    def get_plant_name(self, obj):
+        return obj.plant.plant_name if obj.plant else None
+    
+    def get_ccr_name(self, obj):
+        return obj.ccr.ccr_name if obj.ccr else None
+
+    def get_ccr_code(self, obj):
+        return obj.ccr.ccr_code if obj.ccr else None

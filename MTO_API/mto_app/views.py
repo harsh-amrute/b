@@ -1,8 +1,8 @@
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from .models import PlantMaster, CCRMaster, UIReportConfigurations
-from .serializers import CCRMasterSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer
+from .models import BufferMaster, PlantHolidayList, PlantMaster, CCRMaster, UIReportConfigurations
+from .serializers import BufferMasterSerializer, CCRMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer
 from .common.commonfunctions import api_response
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -81,6 +81,50 @@ class PlantMasterView(APIView):
             if plant_data.exists():
                 serializer = PlantMasterSerializer(plant_data, many=True)
                 return api_response(data=serializer.data, msg="PlantMaster data fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No records found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class BufferMasterView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Get records from BufferMaster table",
+        responses={
+            200: BufferMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            buffer_data = BufferMaster.objects.all()
+            if buffer_data.exists():
+                serializer = BufferMasterSerializer(buffer_data, many=True)
+                return api_response(data=serializer.data, msg="BufferMaster data fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No records found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class PlantHolidayListView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Get records from PlantHolidayList table",
+        responses={
+            200: PlantHolidayListSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            plant_holiday_list_data = PlantHolidayList.objects.all()
+            if plant_holiday_list_data.exists():
+                serializer = PlantHolidayListSerializer(plant_holiday_list_data, many=True)
+                return api_response(data=serializer.data, msg="PlantHolidayList data fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(msg="No records found", status_code=status.HTTP_200_OK)
         except Exception as e:
