@@ -1,7 +1,7 @@
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock
+from mto_app.models import MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration
 from mto_app.common.commonfunctions import api_response , CustomPagination
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
@@ -9,6 +9,7 @@ from drf_yasg import openapi
 from django.db.models import Prefetch
 import logging
 from django.db.models import Sum, Q
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -305,12 +306,12 @@ class GetProdDataAfterSimulationView(APIView):
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            orders = MTOOrderData.objects.filter(actual_released_date__lte=release_date).values('order_id', 'color', 'actual_released_date')
+            orders = MTOOrderData.objects.filter(actual_released_date__lte=release_date).values('order_id', 'color', 'actual_released_date','due_date')
             order_ids = [order['order_id'] for order in orders]
             logger.info("Fetched no of orders")
 
             projection_orders = ProjectionOrder.objects.filter(order_id__in=order_ids).prefetch_related('projection_orders').values(
-                'order_id', 'cust_code', 'cust_name', 'customer_expected_date', 'order_date', 
+                'order_id', 'cust_code', 'cust_name', 'order_date', 
                 'projection_orders__line_item', 'projection_orders__item_code', 'projection_orders__balance_order_qty'
             )
 
@@ -406,7 +407,7 @@ class GetProdDataAfterSimulationView(APIView):
                     "cn": projection_order.get("cust_name"),
                     "cc": projection_order.get("cust_code"),
                     "od": projection_order.get("order_date"),
-                    "odd": projection_order.get("customer_expected_date"),
+                    "odd": order['due_date'],
                     "ord": order["actual_released_date"],
                     "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
                 }
@@ -447,6 +448,19 @@ class GetProdDataAfterSimulationView(APIView):
                     child["rmd"] = sku_descriptions.get(child["rm"], "")
                     child["rma"] = eco_stock_dict.get(child["rm"], 0)
                     
+            # Define the custom sorting order based on colors
+            color_order = {
+                "Black": 0,
+                "Red": 1,
+                "Yellow": 2,
+                "Green": 3,
+                "White": 4,
+                "Blue": 5
+            }
+
+            # Sort the data based on the 'cp' (color) field
+            data.sort(key=lambda x: color_order.get(x["cp"], float('inf')))
+            
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -454,5 +468,165 @@ class GetProdDataAfterSimulationView(APIView):
             return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST) 
+
+class GetOpenSOSummaryDataView(APIView):
+    @swagger_auto_schema(
+        operation_description="Retrieve summary data for open orders"
+    )
+    def get(self, request, format=None):
+        try:
+            orders = MTOOrderData.objects.all().values('order_id', 'color', 'cust_code','order_value','due_date')
+            order_ids = [order['order_id'] for order in orders]
+            logger.info("Fetched no of orders")
+
+            projection_orders = ProjectionOrder.objects.filter(order_id__in=order_ids).prefetch_related('projection_orders').values(
+                'order_id','projection_orders__line_item', 'projection_orders__item_code')
+            projection_order_dict = {po['order_id']: po for po in projection_orders}
+            logger.info("Fetched projection orders")
+
+            #fetch leaf nodes from BOMDetail
+            parent_item_codes = BOMHeader.objects.values_list('parent_item_code', flat=True)
+            filtered_bom_details = BOMDetail.objects.exclude(component_item_code__in=parent_item_codes)
+            
+            filtered_bom_details_list = list(filtered_bom_details.values())
+            component_item_codes = {detail['component_item_code'] for detail in filtered_bom_details_list}
+            logger.info("Fetched leaf nodes from BOMDetail")
+
+            # Fetch data from BatchwiseComponentAllocation
+            batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
+                order_id__in=order_ids,
+                line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
+            ).values('order_id', 'line_item', 'item_code','order_remaining')
+            logger.info("Fetched Batchwise Component Allocations data")
+            
+            # Organize BatchwiseComponentAllocation data by order_id and line_item
+            allocation_dict = {}
+            for allocation in batchwise_component_allocations:
+                allocation_key = (allocation['order_id'], allocation['line_item'])
+                if allocation['item_code'] in component_item_codes:
+                    if allocation_key not in allocation_dict:
+                        allocation_dict[allocation_key] = []
+                    allocation_dict[allocation_key].append({
+                        "rm": allocation['item_code'],
+                        "order_remaining": allocation['order_remaining'],
+                    })
+            
+            logger.info("Processing orders for color and kit determination.")
+            
+            data_with_color_kit = []
+            other_orders = []
+            for order in orders:
+                order_id = order["order_id"]
+                projection_order = projection_order_dict.get(order_id, {})
+                children = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+
+                # Determine the value for "kit"
+                if all(child['order_remaining'] == 0 for child in children):
+                    kit_value = "FK"
+                elif any(child['order_remaining'] == 0 for child in children):
+                    kit_value = "PK"
+                else:
+                    kit_value = "NK"
+
+                combined_data = {
+                    "on": order_id,
+                    "col": order["color"],
+                    "due_date": order["due_date"],
+                    "cust_code": order["cust_code"],
+                    "order_value": order["order_value"],
+                    "kit": kit_value,
+                }
+
+                if order["color"] not in ["Blue", "White"]:
+                    data_with_color_kit.append(combined_data)
+                else:
+                    other_orders.append(combined_data)
+
+            #For orders having color Yellow, Red, Green, Black
+            logger.info("Summarizing data for orders with colors Yellow, Red, Green, Black.")
+            summary_data = self.process_summary_data(data_with_color_kit)
+
+            #Orders having color Blue and White
+            logger.info("Processing orders with colors Blue and White.")
+            reports = ReportConfiguration.objects.filter(Q(colors__icontains='White') & Q(colors__icontains='Blue'))
+            other_orders_grouped = self.process_grouped_data(other_orders, reports)
+
+            final_response = []
+            final_response = [
+                {**value, "custcnt": len(value["custcnt"])} for value in summary_data.values()
+            ]
+
+            final_response.extend([
+                {**value, "custcnt": len(value["custcnt"])} for value in other_orders_grouped.values()
+            ])
+
+            logger.info("All records fetched successfully")
+            return api_response(msg='All records fetched successfully', data = final_response, status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
- 
+        
+    #For orders having color Yellow, Red, Green, Black
+    def process_summary_data(self, data_with_color_kit):
+        summary_data = {}
+        for item in data_with_color_kit:
+            color_kit_key = (item["col"], item["kit"])
+
+            if color_kit_key not in summary_data:
+                summary_data[color_kit_key] = {
+                    "col": item["col"],
+                    "kit": item["kit"],
+                    "ordcnt": 0,
+                    "custcnt": set(),
+                    "ordval": 0,
+                    "bkt": 0,
+                    "S": 0,
+                    "E": 0,
+                }
+            summary_data[color_kit_key]["ordcnt"] += 1
+            summary_data[color_kit_key]["custcnt"].add(item["cust_code"])
+            summary_data[color_kit_key]["ordval"] += item["order_value"]
+
+        logger.info("Data for orders with colors Yellow, Red, Green, Black fetched successfully")
+        return summary_data
+
+    #Orders having color Blue and White
+    def process_grouped_data(self,other_orders, reports):
+        other_orders_grouped = {}
+        today = timezone.now().date()
+        for order in other_orders:
+            due_date = order["due_date"]
+            date_difference = (due_date - today).days
+            valid_order = False
+
+            for report in reports:
+                if report.start <= date_difference <= report.end:
+                    order["bkt"] = report.flag
+                    order["S"] = report.start
+                    order["E"] = report.end
+                    valid_order = True
+                    break
+
+            if not valid_order:
+                continue  # Skip the order if due_date does not fall within any report range
+
+            group_key = (order["col"], order["kit"], order["bkt"], order["S"], order["E"])
+
+            if group_key not in other_orders_grouped:
+                other_orders_grouped[group_key] = {
+                    "col": order["col"],
+                    "kit": order["kit"],
+                    "ordcnt": 0,
+                    "custcnt": set(),
+                    "ordval": 0,
+                    "bkt": order["bkt"],
+                    "S": order["S"],
+                    "E": order["E"],
+                }
+            other_orders_grouped[group_key]["ordcnt"] += 1
+            other_orders_grouped[group_key]["custcnt"].add(order["cust_code"])
+            other_orders_grouped[group_key]["ordval"] += order["order_value"]
+
+        logger.info("Data for orders with colors Blue and White fetched successfully")
+        return other_orders_grouped
