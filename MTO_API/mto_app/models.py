@@ -1535,14 +1535,15 @@ class EcoStock(models.Model):
 class ReportConfiguration(models.Model):
     report_name = models.CharField(max_length=50)
     flag = models.CharField(max_length=50)
-    start = models.CharField(max_length=50, default=b'\x00')
-    end = models.CharField(max_length=50, default=b'\x00')
+    start = models.IntegerField(default=0)
+    end = models.IntegerField(default=0)
     desc = models.CharField(max_length=500)
-
+    colors = models.CharField(max_length=200, null=True, blank=True)
+ 
     class Meta:
         db_table = 'Report_Configuration'
-
-def __str__(self):
-        return f'- {self.report_name}'
+ 
+    def __str__(self):
+            return f'- {self.report_name}'
 
 
