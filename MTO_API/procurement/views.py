@@ -425,16 +425,11 @@ class GetProdDataAfterSimulationView(APIView):
                 bs_value, min_rm, min_rmall = min(adjusted_rmall_values, key=lambda x: x[0])
 
                 # Find parent_code based on min_rm_item_code
-                parent_code = None
-                for allocation in batchwise_component_allocations:
-                    if allocation['item_code'] == min_rm:
-                        parent_code = allocation['parent_code']
-                        break
+                parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm), None)
 
                 # Fetch component_qty from bom_detail_dict and calculate fka_value
                 component_qty = bom_detail_dict.get((min_rm, parent_code))
-                fka_value = min_rmall / component_qty if component_qty else 0
-                fka_value = round(fka_value, 2)
+                fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
 
                 combined_data["bs"] = bs_value
                 combined_data["fka"] = fka_value
@@ -449,14 +444,7 @@ class GetProdDataAfterSimulationView(APIView):
                     child["rma"] = eco_stock_dict.get(child["rm"], 0)
                     
             # Define the custom sorting order based on colors
-            color_order = {
-                "Black": 0,
-                "Red": 1,
-                "Yellow": 2,
-                "Green": 3,
-                "White": 4,
-                "Blue": 5
-            }
+            color_order = {"Black": 0,"Red": 1,"Yellow": 2,"Green": 3,"White": 4,"Blue": 5}
 
             # Sort the data based on the 'cp' (color) field
             data.sort(key=lambda x: color_order.get(x["cp"], float('inf')))
@@ -468,8 +456,9 @@ class GetProdDataAfterSimulationView(APIView):
             return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
-            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST) 
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
+# Open SO Summary Data for Material Coverage Page
 class GetOpenSOSummaryDataView(APIView):
     @swagger_auto_schema(
         operation_description="Retrieve summary data for open orders"
@@ -630,3 +619,187 @@ class GetOpenSOSummaryDataView(APIView):
 
         logger.info("Data for orders with colors Blue and White fetched successfully")
         return other_orders_grouped
+
+# Open SO Details Data for Material Coverage Page
+class GetOpenSODetailsView(APIView):
+    @swagger_auto_schema(
+        operation_description="Retrieve Open SO Details",
+        manual_parameters=[
+            openapi.Parameter('Color', openapi.IN_QUERY, description="Comma-separated list of colors", type=openapi.TYPE_STRING),
+            openapi.Parameter('KitStatus', openapi.IN_QUERY, description="Status of the kit", type=openapi.TYPE_STRING),
+            openapi.Parameter('S', openapi.IN_QUERY, description="Start date", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('E', openapi.IN_QUERY, description="End date", type=openapi.TYPE_INTEGER),
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            400: "Bad Request: Error retrieving data"
+        }
+    )
+    def get(self, request, format=None):
+        try:
+            colors =request.GET.get('Color').split(',')
+            kit_status = request.GET.get('KitStatus')
+            s = int(request.GET.get('S'))
+            e = int(request.GET.get('E'))
+
+            # Check if 'White' or 'Blue' are in the colors list
+            if 'White' in colors or 'Blue' in colors:
+                # Calculate date range based on today's date
+                today = timezone.now().date()
+                start_date = today + timedelta(days=s)
+                end_date = today + timedelta(days=e)
+                orders = MTOOrderData.objects.filter(color__in=colors, actual_released_date__range=[start_date, end_date]).values('order_id', 'color', 'actual_released_date','due_date')
+            else:
+                # Query MTOOrderData for other colors without date range
+                orders = MTOOrderData.objects.filter(color__in=colors).values('order_id', 'color', 'actual_released_date','due_date')
+            order_ids = [order['order_id'] for order in orders]
+            logger.info("Fetched no of orders")
+
+            projection_orders = ProjectionOrder.objects.filter(order_id__in=order_ids).prefetch_related('projection_orders').values(
+                'order_id', 'cust_code', 'cust_name', 'order_date', 
+                'projection_orders__line_item', 'projection_orders__item_code', 'projection_orders__balance_order_qty'
+            )
+
+            projection_order_dict = {po['order_id']: po for po in projection_orders}
+            logger.info("Fetched projection orders")
+
+            #fetch leaf nodes from BOMDetail
+            parent_item_codes = BOMHeader.objects.values_list('parent_item_code', flat=True)
+            filtered_bom_details = BOMDetail.objects.exclude(component_item_code__in=parent_item_codes)
+            
+            filtered_bom_details_list = list(filtered_bom_details.values())
+            component_item_codes = {detail['component_item_code'] for detail in filtered_bom_details_list}
+            logger.info("Fetched leaf nodes from BOMDetail")
+
+            # Fetch data from BatchwiseComponentAllocation
+            batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
+                order_id__in=order_ids,
+                line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
+            ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','order_remaining')
+            logger.info("Fetched Batchwise Component Allocations data")
+            
+            # Organize BatchwiseComponentAllocation data by order_id and line_item
+            allocation_dict = {}
+            for allocation in batchwise_component_allocations:
+                allocation_key = (allocation['order_id'], allocation['line_item'])
+                if allocation['item_code'] in component_item_codes:
+                    if allocation_key not in allocation_dict:
+                        allocation_dict[allocation_key] = []
+                    allocation_dict[allocation_key].append({
+                        "rm": allocation['item_code'],
+                        "rmqty": allocation['order_qty'],
+                        "rmall": allocation['stock_on_hand'] + allocation['stock_in_qc'] + allocation['stock_in_transit'],
+                        "eas": allocation['simulated_qty'] or 0,
+                        "order_remaining": allocation['order_remaining']
+                    })
+
+            # Fetch item descriptions from SKUMaster
+            all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
+            all_item_codes.update(component_item_codes)
+            sku_descriptions = {sku['item_code']: sku['item_description'] for sku in SKUMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
+            logger.info("Fetched SKU descriptions from SKUMaster")
+
+            # Fetch data from EcoStock
+            eco_stock_data = EcoStock.objects.filter(
+                item_code__in=component_item_codes,
+                type__in=['StockInHand', 'StockInQC', 'StockInTransit']
+            ).values('item_code').annotate(total_qty=Sum('quantity'))
+            logger.info("Fetched EcoStock data")
+
+            eco_stock_dict = {es['item_code']: es['total_qty'] for es in eco_stock_data}
+
+            # Fetch all necessary BOMDetail objects in a single query
+            bom_details = BOMDetail.objects.filter(component_item_code__in=component_item_codes).values(
+                'component_item_code', 'bom_srl_no__parent_item_code', 'component_qty'
+            )
+            logger.info("Fetched BOMDetail data")
+
+            bom_detail_dict = {}
+            for detail in bom_details:
+                key = (detail['component_item_code'], detail['bom_srl_no__parent_item_code'])
+                bom_detail_dict[key] = detail['component_qty']
+
+            data = []
+            for order in orders:
+                order_id = order["order_id"]
+                projection_order = projection_order_dict.get(order_id, {})
+                children = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+
+                # Determine the value for "kit"
+                if all(child['order_remaining'] == 0 for child in children):
+                    kit_value = "FK"
+                elif any(child['order_remaining'] == 0 for child in children):
+                    kit_value = "PK"
+                else:
+                    kit_value = "NK"
+
+                combined_data = {
+                    "cp": order["color"],
+                    "oli": projection_order.get("projection_orders__line_item"),
+                    "on": order_id,
+                    "fgc": projection_order.get("projection_orders__item_code"),
+                    "fgd": sku_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
+                    "oq": projection_order.get("projection_orders__balance_order_qty"),
+                    "bs": 0,
+                    "fka": 0,
+                    "cn": projection_order.get("cust_name"),
+                    "cc": projection_order.get("cust_code"),
+                    "ord": projection_order.get("order_date"),
+                    "odd": order['due_date'],
+                    "ordRD": order["actual_released_date"],
+                    "kit_value":kit_value,
+                    "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                }
+                data.append(combined_data)
+
+             # Filter data based on the provided KitStatus
+            filtered_data = [item for item in data if item["kit_value"] == kit_status]
+
+            # Now perform the batch size calculations
+            logger.info("Performing batch size calculations")
+            for combined_data in filtered_data:
+                order_id = combined_data["on"]
+                projection_order = projection_order_dict.get(order_id, {})
+
+                # Calculate batch size
+                children_data = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                adjusted_rmall_values = [(child['rmall'], child['rm'], child['rmall'] + child['eas']) for child in children_data]
+                bs_value, min_rm, min_rmall = min(adjusted_rmall_values, key=lambda x: x[0])
+
+                # Find parent_code based on min_rm_item_code
+                parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm), None)
+                
+                # Fetch component_qty from bom_detail_dict and calculate fka_value
+                component_qty = bom_detail_dict.get((min_rm, parent_code))
+                fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
+
+                combined_data["bs"] = bs_value
+                combined_data["fka"] = fka_value
+
+                for child in combined_data["children"]:
+                    if kit_status in ["NK", "PK"]:
+                        child["clr"] = "Orange"
+                    elif kit_status == "FK":
+                        child["clr"] = "Purple"
+
+                    child["rmd"] = sku_descriptions.get(child["rm"], "")
+                    child["rma"] = eco_stock_dict.get(child["rm"], 0)
+
+                    del child["order_remaining"]
+                    del child["eas"]
+                    
+            #custom sorting order based on colors
+            color_order = {"Black": 0,"Red": 1,"Yellow": 2,"Green": 3,"White": 4,"Blue": 5}
+            filtered_data.sort(key=lambda x: color_order.get(x["cp"], float('inf')))
+
+            for item in filtered_data:
+                del item["kit_value"]
+            
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(filtered_data, request)
+
+            logger.info("Returning the paginated response")
+            return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred: {str(e)}")
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)

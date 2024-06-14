@@ -30,9 +30,9 @@ class CriticalFiles(models.Model):
 # ========================================================
 class DBRSettings(models.Model):
 
-    flag = models.CharField(primary_key=True)
-    value = models.CharField()
-    description = models.CharField(null=True, blank=True)
+    flag = models.CharField(max_length=50, primary_key=True)
+    value = models.CharField(max_length=500)
+    description = models.CharField(max_length=500, null=True, blank=True)
 
     class Meta:
         db_table = 'DBR_Settings'  
@@ -46,9 +46,9 @@ class DBRSettings(models.Model):
 # ========================================================
 class InputTableList(models.Model):
 
-    database_name = models.CharField()
-    tbl_name = models.CharField() 
-    condition = models.CharField()
+    database_name = models.CharField(max_length=100)
+    tbl_name = models.CharField(max_length=100) 
+    condition = models.CharField(max_length=500)
 
     class Meta:
         db_table = 'InputTable_List'
@@ -640,7 +640,7 @@ class BMReportRemarks(models.Model):
 
     order_id = models.CharField(max_length=200)
     line_id = models.CharField(max_length=250)
-    remark = models.CharField()
+    remark = models.CharField(max_length=500)
     added_on = models.DateField()
     added_by = models.CharField(max_length=200)
 
@@ -1155,8 +1155,8 @@ class OverallBMReport(models.Model):
     allocated_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     major_r_id = models.IntegerField()
     minor_r_id = models.IntegerField()
-    major_r_desc = models.CharField()
-    minor_r_desc = models.CharField()
+    major_r_desc = models.CharField(max_length=125)
+    minor_r_desc = models.CharField(max_length=125)
     need_confirmation = models.BinaryField()
     ask_reason = models.IntegerField(null=True, blank=True)
     route_name = models.CharField(max_length=200, null=True, blank=True)
@@ -1291,7 +1291,7 @@ class RejectedMaster(models.Model):
 class RunAbortReasons(models.Model):
     file = models.ForeignKey(CriticalFiles, on_delete=models.RESTRICT, related_name='run_abort_reason_critical_files')
     run_date_time = models.DateTimeField()
-    reason = models.CharField()
+    reason = models.CharField(max_length=512)
     class Meta:
         db_table = 'Run_AbortReasons'
  
