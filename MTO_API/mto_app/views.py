@@ -41,6 +41,7 @@ class UIReportConfigurationsView(APIView):
         except Exception as e:
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
+
 class CCRMasterView(APIView):
 
     @swagger_auto_schema(
@@ -86,6 +87,7 @@ class PlantMasterView(APIView):
         except Exception as e:
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
+
 class BufferMasterView(APIView):
 
     @swagger_auto_schema(
@@ -107,6 +109,7 @@ class BufferMasterView(APIView):
                 return api_response(msg="No records found", status_code=status.HTTP_200_OK)
         except Exception as e:
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class PlantHolidayListView(APIView):
 

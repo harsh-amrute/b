@@ -1,6 +1,6 @@
 from django.urls import path
 
-from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, ProcurementPlanningView
+from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, ProcurementPlanningView,GetMaterialRequirementDataView
 from .views import BufferMasterView, PlantHolidayListView, UIReportConfigurationsView, CCRMasterView,PlantMasterView
 
 urlpatterns = [
@@ -14,4 +14,5 @@ urlpatterns = [
     path('getProdDataAfterSimulation/', GetProdDataAfterSimulationView.as_view(), name='Get Prod Data After Simulation'),
     path('getOpenSOSummaryData/', GetOpenSOSummaryDataView.as_view(), name='Get Open SO Summary Data'),
     path('getOpenSODetailsData/', GetOpenSODetailsView.as_view(), name='Get Open SO Details Data'),
+    path('getMaterialRequirementData/', GetMaterialRequirementDataView.as_view(), name='Get Material Requirement Data'),
 ]
