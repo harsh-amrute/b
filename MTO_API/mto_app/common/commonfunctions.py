@@ -1,10 +1,14 @@
 from rest_framework.pagination import PageNumberPagination
-import math
 from rest_framework.response import Response
 from rest_framework import status
+import math
+from mto_app.models import *
+import logging
+
+logger = logging.getLogger(__name__)
 
 class CustomPagination(PageNumberPagination):
-    page_size = 2
+    page_size = 5
     page_size_query_param = 'page_size'
     max_page_size = 1000
 
@@ -34,3 +38,13 @@ def api_response(data=None, msg=None, error=None, status_code=status.HTTP_200_OK
         response_content = {"msg": msg, "data": data if data is not None else []}
     
     return Response(response_content, status=status_code)
+
+
+#common function to fetch leaf nodes from BOMDetail
+def fetch_leaf_nodes():
+    parent_item_codes = BOMHeader.objects.values_list('parent_item_code', flat=True)
+    filtered_bom_details = BOMDetail.objects.exclude(component_item_code__in=parent_item_codes)
+    filtered_bom_details_list = list(filtered_bom_details.values())
+    component_item_codes = {detail['component_item_code'] for detail in filtered_bom_details_list}
+    logger.info("Fetched leaf nodes from BOMDetail")
+    return component_item_codes
