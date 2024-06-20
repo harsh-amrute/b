@@ -6,7 +6,7 @@ from django.contrib import admin
 from import_export import resources, fields
 from import_export.widgets import BooleanWidget
 from import_export.admin import ImportExportModelAdmin
-from .models import BufferMaster, CCRGroupMaster, CCRMaster, PlantHolidayList, PlantMaster, ProjectionOrder, UIReportConfigurations, ProjectionOrderDetails, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData
+from .models import BufferMaster, CCRGroupMaster, CCRMaster, POOGIMajorReason, POOGIMinorReason, PlantHolidayList, PlantMaster, ProjectionOrder, UIReportConfigurations, ProjectionOrderDetails, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData
 
 class UIReportConfigurationsResource(resources.ModelResource):
     Visible = fields.Field(attribute='Visible', column_name='Visible', widget=BooleanWidget())
@@ -34,3 +34,5 @@ admin.site.register(CCRGroupMaster)
 admin.site.register(CCRMaster)
 admin.site.register(BufferMaster)
 admin.site.register(PlantHolidayList)
+admin.site.register(POOGIMajorReason)
+admin.site.register(POOGIMinorReason)

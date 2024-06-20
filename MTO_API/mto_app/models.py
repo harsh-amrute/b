@@ -88,7 +88,7 @@ class PlantMaster(models.Model):
     plant_id = models.IntegerField(primary_key=True)
     plant_code = models.CharField(max_length=100)
     plant_name = models.CharField(max_length=200)
-    is_valid = models.BinaryField(default=b'\x01')
+    is_valid = models.BooleanField(default=b'\x01')
  
     class Meta:
         db_table = 'Master_Plant'
@@ -162,8 +162,8 @@ class DeptMaster(models.Model):
     dept_id = models.IntegerField(primary_key=True)
     dept_code = models.CharField(max_length=100)
     dept_name = models.CharField(max_length=200)
-    is_valid = models.BinaryField(default=b'\x01')
-    need_confirmation = models.BinaryField(default=b'\x00')
+    is_valid = models.BooleanField(default=b'\x01')
+    need_confirmation = models.BooleanField(default=b'\x00')
  
     class Meta:
         db_table = 'Master_Dept'
@@ -974,7 +974,7 @@ class POOGIMajorReason(models.Model):
     major_reason_code = models.CharField(max_length=50)
     major_reason_desc = models.CharField(max_length=200)
     plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='poogi_major_reason_master_plant', null=True, blank= True)
-    is_valid = models.BinaryField(default=b'\x01')
+    is_valid = models.BooleanField(default=b'\x01')
     class Meta:
         db_table = 'POOGI_MajorReason'
         constraints = [
@@ -994,7 +994,7 @@ class POOGIMinorReason(models.Model):
     minor_reason_code = models.CharField(max_length=50)
     minor_reason_desc = models.CharField(max_length=200)
     major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='poogi_minor_reason_poogi_major_reason')
-    is_valid = models.BinaryField(default=b'\x01')
+    is_valid = models.BooleanField(default=b'\x01')
     class Meta:
         db_table = 'POOGI_MinorReason'
         constraints = [
