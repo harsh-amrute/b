@@ -172,34 +172,37 @@ class POOGIMajorMinorReasonView(APIView):
                 return api_response(error="userName parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
             plant_ids = UserPlantDeptMapping.objects.filter(user_name = user_name).values_list('plant', flat=True)
-            POOGI_major_reasons = POOGIMajorReason.objects.filter(plant__in = plant_ids)
+            poogi_major_reasons = POOGIMajorReason.objects.filter(plant__in = plant_ids).prefetch_related('poogi_minor_reason_poogi_major_reason').prefetch_related('plant').values('major_reason_id', 'major_reason_code'
+                , 'major_reason_desc', 'plant__plant_name', 'poogi_minor_reason_poogi_major_reason__minor_reason_id', 'poogi_minor_reason_poogi_major_reason__minor_reason_code', 'poogi_minor_reason_poogi_major_reason__minor_reason_desc')
             all_major_minor_reasons = {}
-            for majorReasonObj in POOGI_major_reasons:
-                major_r_key = (majorReasonObj.major_reason_id)
-                all_major_minor_reasons[major_r_key] = []
-                POOGI_minor_reasons = POOGIMinorReason.objects.filter(major_reason = majorReasonObj.major_reason_id)
-                minor_reasons = []
-                if POOGI_minor_reasons:
-                    for minorReasonObject in POOGI_minor_reasons:
-                        minor_reasons.append({
-                            "id": minorReasonObject.minor_reason_id,
-                            "code": minorReasonObject.minor_reason_code,
-                            "desc": minorReasonObject.minor_reason_desc
-                        })
-                all_major_minor_reasons[major_r_key].append({
-                    "id": majorReasonObj.major_reason_id,
-                    "code": majorReasonObj.major_reason_code,
-                    "desc": majorReasonObj.major_reason_desc,
-                    "min_r": minor_reasons
-                })
+            for data in poogi_major_reasons:
+                mjr_id = data["major_reason_id"]
+
+                if mjr_id not in all_major_minor_reasons:
+                    all_major_minor_reasons[mjr_id] = {
+                        'mjr_id': data['major_reason_id'],
+                        'mjr_code': data['major_reason_code'],
+                        'mjr_desc': data['major_reason_desc'],
+                        'plant_name': data['plant__plant_name'],
+                        'min_r': []
+                    }
+                all_major_minor_reasons[mjr_id]['min_r'].append(
+                    {
+                        "id" : data['poogi_minor_reason_poogi_major_reason__minor_reason_id'],
+                        "code" : data['poogi_minor_reason_poogi_major_reason__minor_reason_code'],
+                        "desc" : data['poogi_minor_reason_poogi_major_reason__minor_reason_desc']    
+                    }
+                )
+            response_data = list(all_major_minor_reasons.values())
             if all_major_minor_reasons:
                 logger.info("Fetched Major and minor reasons from POOGIMajorReason and POOGIMinorReason")
-                return api_response(data=all_major_minor_reasons, msg="POOGI Major and Minor Reasons data fetched successfully", status_code=status.HTTP_200_OK)
+                return api_response(data=response_data, msg="POOGI Major and Minor Reasons data fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(msg="No records found", status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred at POOGIMajorMinorReasonView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class DeptMasterView(APIView):
 
