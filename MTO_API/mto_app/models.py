@@ -66,10 +66,10 @@ class BufferMaster(models.Model):
     buffer_size = models.IntegerField()
     SLT = models.IntegerField() 
     MLT = models.IntegerField() 
-    is_blue = models.BinaryField(default=b'\x00')
-    is_prod_buff = models.BinaryField(default=b'\x00')
-    is_proc_buff = models.BinaryField(default=b'\x00')
-    is_valid = models.BinaryField(default=b'\x01')
+    is_blue = models.BooleanField(default=b'\x00')
+    is_prod_buff = models.BooleanField(default=b'\x00')
+    is_proc_buff = models.BooleanField(default=b'\x00')
+    is_valid = models.BooleanField(default=b'\x01')
  
     class Meta:
         db_table = 'Master_Buffer'
@@ -88,7 +88,7 @@ class PlantMaster(models.Model):
     plant_id = models.IntegerField(primary_key=True)
     plant_code = models.CharField(max_length=100)
     plant_name = models.CharField(max_length=200)
-    is_valid = models.BinaryField(default=b'\x01')
+    is_valid = models.BooleanField(default=b'\x01')
  
     class Meta:
         db_table = 'Master_Plant'
@@ -143,7 +143,7 @@ class CCRMaster(models.Model):
     ccr_attr8 = models.CharField(max_length=200, null= True, blank= True)
     ccr_attr9 = models.CharField(max_length=200, null= True, blank= True)
     ccr_attr10 = models.CharField(max_length=200, null= True, blank= True)
-    is_valid = models.BinaryField(default=b'\x01')
+    is_valid = models.BooleanField(default=b'\x01')
  
     class Meta:
         db_table = 'Master_CCR'
@@ -162,8 +162,8 @@ class DeptMaster(models.Model):
     dept_id = models.IntegerField(primary_key=True)
     dept_code = models.CharField(max_length=100)
     dept_name = models.CharField(max_length=200)
-    is_valid = models.BinaryField(default=b'\x01')
-    need_confirmation = models.BinaryField(default=b'\x00')
+    is_valid = models.BooleanField(default=b'\x01')
+    need_confirmation = models.BooleanField(default=b'\x00')
  
     class Meta:
         db_table = 'Master_Dept'
@@ -460,9 +460,9 @@ class MTOOrderData(models.Model):
     bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     color = models.CharField(max_length=20, null=True, blank=True)
     delay_days = models.IntegerField(null=True, blank=True)
-    is_rm_released = models.BinaryField(max_length=1)
-    can_finish_from_ui = models.BinaryField(max_length=1)
-    is_manual_buffer_assigned = models.BinaryField(max_length=1)
+    is_rm_released = models.BooleanField()
+    can_finish_from_ui = models.BooleanField()
+    is_manual_buffer_assigned = models.BooleanField()
     expected_due_date = models.DateField(null=True, blank=True)
     cust_code = models.CharField(max_length=20, null=True, blank=True)
     order_clearance_flag = models.CharField(max_length=1)
@@ -974,7 +974,7 @@ class POOGIMajorReason(models.Model):
     major_reason_code = models.CharField(max_length=50)
     major_reason_desc = models.CharField(max_length=200)
     plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='poogi_major_reason_master_plant', null=True, blank= True)
-    is_valid = models.BinaryField(default=b'\x01')
+    is_valid = models.BooleanField(default=b'\x01')
     class Meta:
         db_table = 'POOGI_MajorReason'
         constraints = [
@@ -994,7 +994,7 @@ class POOGIMinorReason(models.Model):
     minor_reason_code = models.CharField(max_length=50)
     minor_reason_desc = models.CharField(max_length=200)
     major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='poogi_minor_reason_poogi_major_reason')
-    is_valid = models.BinaryField(default=b'\x01')
+    is_valid = models.BooleanField(default=b'\x01')
     class Meta:
         db_table = 'POOGI_MinorReason'
         constraints = [
@@ -1120,9 +1120,9 @@ class MarkToBeDeleted(models.Model):
     bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     color = models.CharField(max_length=20, null=True, blank=True)
     delay_days = models.IntegerField(null=True, blank=True)
-    is_rm_released = models.BinaryField(max_length=1)
-    can_finish_from_ui = models.BinaryField(max_length=1)
-    is_manual_buffer_assigned = models.BinaryField(max_length=1)
+    is_rm_released = models.BooleanField()
+    can_finish_from_ui = models.BooleanField()
+    is_manual_buffer_assigned = models.BooleanField()
     expected_due_date = models.DateField(null=True, blank=True)
     cust_code = models.CharField(max_length=20, null=True, blank=True)
     cust_name = models.CharField(max_length=200, null=True, blank=True)
@@ -1157,7 +1157,7 @@ class OverallBMReport(models.Model):
     minor_r_id = models.IntegerField()
     major_r_desc = models.CharField(max_length=125)
     minor_r_desc = models.CharField(max_length=125)
-    need_confirmation = models.BinaryField()
+    need_confirmation = models.BooleanField()
     ask_reason = models.IntegerField(null=True, blank=True)
     route_name = models.CharField(max_length=200, null=True, blank=True)
     ccr_name = models.CharField(max_length=200, null=True, blank=True)
@@ -1165,8 +1165,8 @@ class OverallBMReport(models.Model):
     item_desc = models.CharField(max_length=200, null=True, blank=True)
     item_group = models.CharField(max_length=50, null=True, blank=True)
     order_type = models.CharField(max_length=50, null=True, blank=True)
-    can_finish_from_ui = models.BinaryField(max_length=1)
-    is_finished = models.BinaryField(max_length=1)
+    can_finish_from_ui = models.BooleanField()
+    is_finished = models.BooleanField()
     delay_days = models.IntegerField(null=True, blank=True)
     plant_name = models.CharField(max_length=200, null=True, blank=True)
     buffer_days = models.IntegerField(null=True, blank=True)

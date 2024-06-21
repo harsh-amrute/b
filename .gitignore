@@ -1,2 +1,25 @@
 # Environment
 venv/
+/.vs/VFlow_MTO_Backend/FileContentIndex/1ef4adbc-226c-45d1-826b-3ac912333fa3.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/9f9b8131-49a3-47aa-8d81-2a7ab981cbb3.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/074250fc-e48e-4582-bda5-574ddd232c75.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/read.lock
+/.vs/slnx.sqlite
+/.vs/VFlow_MTO_Backend/FileContentIndex/da55f5bc-da22-42c7-aed5-c82db491b8f1.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/b89234a8-b6c3-41dc-884f-ca5026ea5e86.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/bf9f4ce5-442f-4447-86b3-ce864a27dbd7.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/90384d8c-6210-4519-9286-6cd0b2628fc0.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/fcb50cba-ddf2-4974-a3d4-bd0b9202f7c5.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/aa28a49e-b12f-41d3-86b0-03e9ef1f65fb.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/27966d41-d799-4423-a096-cab10b5c88be.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/d230c588-ca55-4ca6-b024-4080a5c15b5d.vsidx
+/.vs/VFlow_MTO_Backend/FileContentIndex/c321337d-56ac-4621-b7f8-ee7cefe6767a.vsidx
+*.vsidx
+/MTO_API/mto_app/common/__pycache__
+/MTO_API/poogi/migrations/__pycache__
+/MTO_API/procurement/migrations/__pycache__
+/MTO_API/production/migrations/__pycache__
+*.pyc
+/MTO_API/.vs
+/MTO_API/logs
+/.vs
