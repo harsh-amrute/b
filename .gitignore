@@ -1,2 +1,7 @@
 # Environment
 venv/
+/.vs
+*.vsidx
+/MTO_API/.vs
+/MTO_API/logs
+*.pyc
