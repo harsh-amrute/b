@@ -34,11 +34,21 @@ class UIReportConfigurationsView(APIView):
 
     def get(self, request):
         try:
-            report_name = request.GET.get('report_name')
-            report_config = UIReportConfigurations.objects.filter(reportName=report_name)
+            rep_name = request.GET.get('report_name')
+            report_config = UIReportConfigurations.objects.filter(report_name=rep_name).values()
             if report_config.exists():
-                serializer = UIReportConfigurationsSerializer(report_config, many=True)
-                return api_response(data=serializer.data, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
+                result = [
+                    {
+                        "cc":item['col_code'],
+                        "cp":item['col_position'],
+                        "hd":item['header'],
+                        "v":item['visible'],
+                        "cla":item['cell_alignment'],
+                        "scc":item['short_col_code'],
+                    }
+                    for item in report_config
+                ]
+                return api_response(data=result, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(msg="No records found", status_code=status.HTTP_200_OK)
         except Exception as e:

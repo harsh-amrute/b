@@ -15,8 +15,8 @@ class UIReportConfigurationsResource(resources.ModelResource):
         model = UIReportConfigurations
         skip_unchanged = True
         report_skipped = False
-        import_id_fields = ['ReportName', 'Col_Code', 'Col_Position', 'Header']
-        fields = ('ReportName', 'Col_Code', 'Col_Position', 'Header', 'Visible', 'CellAlignment', 'Value', 'TagID')
+        import_id_fields = ['report_name', 'col_code', 'col_position', 'header']
+        fields = ('report_name', 'col_code', 'col_position', 'header', 'visible', 'cell_alignment', 'value','short_col_code')
 
 class UIReportConfigurationsAdmin(ImportExportModelAdmin):
     resource_class = UIReportConfigurationsResource

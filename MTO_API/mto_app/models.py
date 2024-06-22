@@ -1080,13 +1080,13 @@ class UIReportConfigurations(models.Model):
     visible = models.BooleanField()
     cell_alignment = models.CharField(max_length=50, blank=True, null=True)
     value = models.CharField(max_length=50, blank=True, null=True)
-    tag_id = models.CharField(max_length=50, blank=True, null=True)
+    short_col_code = models.CharField(max_length=10,null=True)
    
     class Meta:
         db_table = 'UI_ReportConfigurations'
  
     def __str__(self):
-        return {self.reportName}
+        return "{}".format(self.report_name)
 
 # ========================================================
 # UserwiseUIReportConfigurations model
