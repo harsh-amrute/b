@@ -293,7 +293,7 @@ class GetProdDataAfterSimulationView(APIView):
             openapi.Parameter(
                 'releaseDate',
                 openapi.IN_QUERY,
-                description="Pass the relesase date",
+                description="Pass the release date",
                 type=openapi.TYPE_STRING,
                 
             ),
@@ -321,13 +321,8 @@ class GetProdDataAfterSimulationView(APIView):
             projection_order_dict = {po['order_id']: po for po in projection_orders}
             logger.info("Fetched projection orders")
 
-            #fetch leaf nodes from BOMDetail
-            parent_item_codes = BOMHeader.objects.values_list('parent_item_code', flat=True)
-            filtered_bom_details = BOMDetail.objects.exclude(component_item_code__in=parent_item_codes)
-            
-            filtered_bom_details_list = list(filtered_bom_details.values())
-            component_item_codes = {detail['component_item_code'] for detail in filtered_bom_details_list}
-            logger.info("Fetched leaf nodes from BOMDetail")
+            # Call the common function to fetch leaf nodes
+            component_item_codes = fetch_leaf_nodes()
 
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
@@ -477,13 +472,8 @@ class GetOpenSOSummaryDataView(APIView):
             projection_order_dict = {po['order_id']: po for po in projection_orders}
             logger.info("Fetched projection orders")
 
-            #fetch leaf nodes from BOMDetail
-            parent_item_codes = BOMHeader.objects.values_list('parent_item_code', flat=True)
-            filtered_bom_details = BOMDetail.objects.exclude(component_item_code__in=parent_item_codes)
-            
-            filtered_bom_details_list = list(filtered_bom_details.values())
-            component_item_codes = {detail['component_item_code'] for detail in filtered_bom_details_list}
-            logger.info("Fetched leaf nodes from BOMDetail")
+            # Call the common function to fetch leaf nodes
+            component_item_codes = fetch_leaf_nodes()
 
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
@@ -666,13 +656,8 @@ class GetOpenSODetailsView(APIView):
             projection_order_dict = {po['order_id']: po for po in projection_orders}
             logger.info("Fetched projection orders")
 
-            #fetch leaf nodes from BOMDetail
-            parent_item_codes = BOMHeader.objects.values_list('parent_item_code', flat=True)
-            filtered_bom_details = BOMDetail.objects.exclude(component_item_code__in=parent_item_codes)
-            
-            filtered_bom_details_list = list(filtered_bom_details.values())
-            component_item_codes = {detail['component_item_code'] for detail in filtered_bom_details_list}
-            logger.info("Fetched leaf nodes from BOMDetail")
+            # Call the common function to fetch leaf nodes
+            component_item_codes = fetch_leaf_nodes()
 
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
