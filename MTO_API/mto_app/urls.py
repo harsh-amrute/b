@@ -1,7 +1,7 @@
 from django.urls import path
 
-from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, ProcurementPlanningView, GetMaterialRequirementDataView
-from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, UIReportConfigurationsView, CCRMasterView,PlantMasterView
+from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, ProcurementPlanningView, GetMaterialRequirementDataView
+from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView
 
 urlpatterns = [
     path('getUIReportConfiguration/', UIReportConfigurationsView.as_view(), name='Get UIReport Configuration'),
@@ -17,4 +17,6 @@ urlpatterns = [
     path('getMaterialRequirementData/', GetMaterialRequirementDataView.as_view(), name='Get Material Requirement Data'),
     path('getPOOGIMajorMinorReason/', POOGIMajorMinorReasonView.as_view(), name='Get POOGI Major Reason'),
     path('getDeptMasterData/', DeptMasterView.as_view(), name='Get Department Master Data'),
+    path('getMaterialRequirementDayWiseData/', GetMaterialRequirementDayWiseDataView.as_view(), name='Get Material Requirement day wise Data'),
+    path('getRunDate/', RunDateTimeView.as_view(), name='Get run date from RunDateTime'),
 ]

@@ -1298,18 +1298,22 @@ class RunAbortReasons(models.Model):
     def __str__(self):
         return f'RunAbortReasons {self.file}-{self.run_date_time}-{self.reason}'
 
+
+
 # ========================================================
 # RunDateTime model
 # ========================================================
 class RunDateTime(models.Model):
-    run_date = models.DateField(primary_key=True)
-    run_time = models.DateTimeField()
+    run_date = models.DateField(null=False)
+    dbr_run_time = models.DateTimeField(null=True)
+    bom_run_time = models.DateTimeField(null=True)
 
     class Meta:
         db_table = 'Run_DateTime'
+        get_latest_by = ['run_date']
  
     def __str__(self):
-        return f'RunDateTime {self.run_date}-{self.run_time}'
+            return f'- {self.run_date}'
 
 
 # =======================================================
@@ -1545,5 +1549,6 @@ class ReportConfiguration(models.Model):
  
     def __str__(self):
             return f'- {self.report_name}'
+
 
 

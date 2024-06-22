@@ -890,8 +890,7 @@ class GetMaterialRequirementDataView(APIView):
                     "rmd": description if description else '',
                     "nooi": summary["nooi"],
                     "rmr": summary["rmr"],
-                    "msrm": summary["rmr"],
-                    "rd": release_date
+                    "msrm": summary["rmr"]
                 })                        
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
@@ -900,4 +899,98 @@ class GetMaterialRequirementDataView(APIView):
             return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class GetMaterialRequirementDayWiseDataView(APIView):
+    pagination_class = CustomPagination
+
+    @swagger_auto_schema(
+        manual_parameters=[
+            openapi.Parameter(
+                'releaseDate',
+                openapi.IN_QUERY,
+                description="Pass the release date",
+                type=openapi.TYPE_STRING,
+                
+            ),
+        ],
+        responses={200: 'Success', 404: 'Not Found'}
+    )
+    def get(self, request, format=None):
+        try:
+            release_date = request.GET.get('releaseDate')
+            logger.info(f"Received GET request with releaseDate: {release_date}")
+
+            if not release_date:
+                logger.error("releaseDate parameter is required")
+                return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
+
+            orders = MTOOrderData.objects.filter(actual_released_date = release_date).values('order_id', 'color', 'actual_released_date')
+            order_ids = [order['order_id'] for order in orders]
+            order_color_map = {order['order_id']: order['color'] for order in orders}
+            logger.info("Fetched no of orders")
+
+            # Call the common function to fetch leaf nodes
+            component_item_codes = fetch_leaf_nodes()
+
+            # Fetch SKUMaster descriptions
+            skumaster_map = {sku.item_code: sku.item_description for sku in SKUMaster.objects.filter(item_code__in=component_item_codes)}
+            logger.info("Fetched SKUMaster descriptions")
+
+            # Fetch data from BatchwiseComponentAllocation records based on orders and leaf nodes
+            batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
+                order_id__in=order_ids,
+                item_code__in=component_item_codes
+            ).values('order_id', 'item_code','order_remaining')
+            logger.info("Fetched Batchwise Component Allocations data")
+
+             # Prepare allocation summary
+            allocation_summary = defaultdict(lambda: {
+                "nooi": 0,
+                "rmr": 0,
+                "colors": defaultdict(int)
+            })
+
+            for allocation in batchwise_component_allocations:
+                item_code = allocation['item_code']
+                order_remaining = allocation['order_remaining']
+                order_id = allocation['order_id']
+                color = order_color_map.get(order_id, None)
+
+                allocation_summary[item_code]["nooi"] += 1
+                allocation_summary[item_code]["rmr"] += order_remaining
+
+                #Fetch color based on item_code 
+                if color:
+                    allocation_summary[item_code]["colors"][color] += 1
+
+            # Define a mapping dictionary for colors
+            color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
+            logger.info("Defined color mapping dictionary")
+
+            # Create the response data
+            data = []
+            for item_code, summary in allocation_summary.items():
+                description = skumaster_map.get(item_code)
+
+                #Calculate color percentage for colors 
+                total_orders = summary["nooi"]
+                color_percentages = {color_mapping.get(color, color):round((count / total_orders) * 100, 2) for color, count in summary["colors"].items()}
+
+                data.append({
+                    "cp": [color_percentages],
+                    "rmc": item_code,
+                    "rmd": description if description else '',
+                    "nooi": summary["nooi"],
+                    "rmr": summary["rmr"],
+                    "msrm": summary["rmr"]
+                })                        
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(data, request)
+
+            logger.info("Prepared response data successfully")
+            return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred GetMaterialRequirementDayWiseDataView : {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)

@@ -237,3 +237,27 @@ class DeptMasterView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred at DeptMasterView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class RunDateTimeView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Get records from RunDateTime table",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            date = RunDateTime.objects.latest('run_date')
+            response_data = str(date.run_date)
+            if response_data:
+                logger.info("Fetched run date from RunDateTime")
+                return api_response(data=response_data, msg="RunDateTime data fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No records found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred at RunDateTimeView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
