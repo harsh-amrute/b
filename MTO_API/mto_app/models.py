@@ -1304,7 +1304,7 @@ class RunAbortReasons(models.Model):
 # RunDateTime model
 # ========================================================
 class RunDateTime(models.Model):
-    run_date = models.DateField(null=False)
+    run_date = models.DateField(null=False, primary_key=True)
     dbr_run_time = models.DateTimeField(null=True)
     bom_run_time = models.DateTimeField(null=True)
 
