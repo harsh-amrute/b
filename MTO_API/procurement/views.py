@@ -12,6 +12,7 @@ from django.db.models import Prefetch
 import logging
 from django.db.models import Sum, Q
 from django.utils import timezone
+import re
 
 
 logger = logging.getLogger(__name__)
@@ -876,7 +877,13 @@ class GetMaterialRequirementDataView(APIView):
                     "nooi": summary["nooi"],
                     "rmr": summary["rmr"],
                     "msrm": summary["rmr"]
-                })                        
+                }) 
+
+            # Sort the data based on "rmc": item_code in alphabetical order
+            def sort_key(s):                 
+                return [int(text) if text.isdigit() else text.lower() for text in re.split('(\d+)', s)]
+            data.sort(key=lambda x: sort_key(x["rmc"]))
+
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -970,7 +977,13 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                     "nooi": summary["nooi"],
                     "rmr": summary["rmr"],
                     "msrm": summary["rmr"]
-                })                        
+                })  
+
+            # Sort the data based on "rmc": item_code in alphabetical order
+            def sort_key(s):                 
+                return [int(text) if text.isdigit() else text.lower() for text in re.split('(\d+)', s)]
+            data.sort(key=lambda x: sort_key(x["rmc"]))  
+                                
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
