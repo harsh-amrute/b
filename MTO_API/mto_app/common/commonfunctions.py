@@ -4,11 +4,12 @@ from rest_framework import status
 import math
 from mto_app.models import *
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
 class CustomPagination(PageNumberPagination):
-    page_size = 5
+    page_size = 10
     page_size_query_param = 'page_size'
     max_page_size = 1000
 
@@ -48,3 +49,7 @@ def fetch_leaf_nodes():
     component_item_codes = {detail['component_item_code'] for detail in filtered_bom_details_list}
     logger.info("Fetched leaf nodes from BOMDetail")
     return component_item_codes
+
+# Sort the data based on "rmc": item_code in alphabetical order
+def sort_key(s):                 
+    return [int(text) if text.isdigit() else text.lower() for text in re.split('(\d+)', s)] 

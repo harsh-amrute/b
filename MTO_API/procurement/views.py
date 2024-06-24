@@ -4,7 +4,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -876,7 +876,9 @@ class GetMaterialRequirementDataView(APIView):
                     "nooi": summary["nooi"],
                     "rmr": summary["rmr"],
                     "msrm": summary["rmr"]
-                })                        
+                }) 
+
+            data.sort(key=lambda x: sort_key(x["rmc"]))
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -970,7 +972,9 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                     "nooi": summary["nooi"],
                     "rmr": summary["rmr"],
                     "msrm": summary["rmr"]
-                })                        
+                })  
+
+            data.sort(key=lambda x: sort_key(x["rmc"]))                                 
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
