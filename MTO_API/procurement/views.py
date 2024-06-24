@@ -4,7 +4,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -12,7 +12,6 @@ from django.db.models import Prefetch
 import logging
 from django.db.models import Sum, Q
 from django.utils import timezone
-import re
 
 
 logger = logging.getLogger(__name__)
@@ -879,11 +878,7 @@ class GetMaterialRequirementDataView(APIView):
                     "msrm": summary["rmr"]
                 }) 
 
-            # Sort the data based on "rmc": item_code in alphabetical order
-            def sort_key(s):                 
-                return [int(text) if text.isdigit() else text.lower() for text in re.split('(\d+)', s)]
             data.sort(key=lambda x: sort_key(x["rmc"]))
-
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -979,11 +974,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                     "msrm": summary["rmr"]
                 })  
 
-            # Sort the data based on "rmc": item_code in alphabetical order
-            def sort_key(s):                 
-                return [int(text) if text.isdigit() else text.lower() for text in re.split('(\d+)', s)]
-            data.sort(key=lambda x: sort_key(x["rmc"]))  
-                                
+            data.sort(key=lambda x: sort_key(x["rmc"]))                                 
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
