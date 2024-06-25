@@ -1,4 +1,5 @@
 from django.urls import path
+from production.views import EnquiryResponseView
 
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, ProcurementPlanningView, GetMaterialRequirementDataView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView
@@ -19,4 +20,5 @@ urlpatterns = [
     path('getDeptMasterData/', DeptMasterView.as_view(), name='Get Department Master Data'),
     path('getMaterialRequirementDayWiseData/', GetMaterialRequirementDayWiseDataView.as_view(), name='Get Material Requirement day wise Data'),
     path('getRunDate/', RunDateTimeView.as_view(), name='Get run date from RunDateTime'),
+    path('getEnquiryResponseData/', EnquiryResponseView.as_view(), name='Get Enquiry Response Data'),
 ]
