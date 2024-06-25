@@ -261,3 +261,35 @@ class RunDateTimeView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred at RunDateTimeView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class UserwiseUIReportConfigurationView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Get records from UserwiseUiReportConfiguration table",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        },
+        manual_parameters=[
+            openapi.Parameter(
+                'reportName',
+                openapi.IN_QUERY,
+                description="report for which logged in user have saved the settings ",
+                type=openapi.TYPE_STRING,
+            ),
+        ],
+    )
+
+    def get(self, request):
+        try:
+            report_name = request.GET.get('reportName')
+            response_data = UserwiseUIReportConfigurations.objects.filter(report_name = report_name).values('columns_settings')
+            if response_data:
+                logger.info("Fetched userwise UI report configuration data from UserwiseUiReportConfiguration")
+                return api_response(data=response_data, msg="UserwiseUiReportConfiguration data fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No records found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred at UserwiseUiReportConfiguration: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)

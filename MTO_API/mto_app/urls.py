@@ -1,8 +1,8 @@
 from django.urls import path
 from production.views import EnquiryResponseView
 
-from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView,  GetProdDataForRmPmCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView
-from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView
+from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRmPmCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView
+from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UserwiseUIReportConfigurationView
 
 urlpatterns = [
     path('getUIReportConfiguration/', UIReportConfigurationsView.as_view(), name='Get UIReport Configuration'),
@@ -22,4 +22,5 @@ urlpatterns = [
     path('getRunDate/', RunDateTimeView.as_view(), name='Get run date from RunDateTime'),
     path('getEnquiryResponseData/', EnquiryResponseView.as_view(), name='Get Enquiry Response Data'),
     path('getRmPmCoverageData/', GetProdDataForRmPmCoverageView.as_view(), name='RM PM wise coverage'),
+    path('getUserwiseUIReportConfigurationData/', UserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
 ]

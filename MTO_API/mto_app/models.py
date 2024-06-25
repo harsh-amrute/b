@@ -1124,20 +1124,6 @@ class UIReportConfigurations(models.Model):
         return "{}".format(self.report_name)
 
 # ========================================================
-# UserwiseUIReportConfigurations model
-# ========================================================
-class UserwiseUIReportConfigurations(models.Model):
-    user_name = models.CharField(max_length=200)
-    report_name = models.CharField(max_length=200)
-    state = models.JSONField()
-   
-    class Meta:
-        db_table = 'Userwise_UIReportConfigurations'
- 
-    def __str__(self):
-        return {self.user_name}-{self.reportName}-{self.state}
-
-# ========================================================
 # MarkToBeDeleted model
 # ========================================================
 class MarkToBeDeleted(models.Model):
@@ -1349,6 +1335,22 @@ class RunDateTime(models.Model):
  
     def __str__(self):
             return f'- {self.run_date}'
+
+# ========================================================
+# UserwiseUIReportConfiguration model
+# ========================================================
+
+class UserwiseUIReportConfigurations(models.Model):
+    userwise_ui_report_config_id = models.IntegerField(primary_key=True)
+    user_name = models.CharField(max_length=200)
+    report_name = models.CharField(max_length=200)
+    columns_settings = models.JSONField()
+    update_on = models.DateTimeField()
+    class Meta:
+        db_table = 'Userwise_UIReportConfigurations'
+ 
+    def __str__(self):
+        return {self.user_name}-{self.reportName}-{self.state}
 
 
 # =======================================================
