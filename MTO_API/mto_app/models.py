@@ -1345,7 +1345,7 @@ class UserwiseUIReportConfigurations(models.Model):
     user_name = models.CharField(max_length=200)
     report_name = models.CharField(max_length=200)
     columns_settings = models.JSONField()
-    update_on = models.DateTimeField()
+    updated_on = models.DateTimeField()
     class Meta:
         db_table = 'Userwise_UIReportConfigurations'
  
