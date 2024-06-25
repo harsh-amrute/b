@@ -66,10 +66,10 @@ class BufferMaster(models.Model):
     buffer_size = models.IntegerField()
     SLT = models.IntegerField() 
     MLT = models.IntegerField() 
-    is_blue = models.BooleanField(default=b'\x00')
-    is_prod_buff = models.BooleanField(default=b'\x00')
-    is_proc_buff = models.BooleanField(default=b'\x00')
-    is_valid = models.BooleanField(default=b'\x01')
+    is_blue = models.BooleanField(default=False)
+    is_prod_buff = models.BooleanField(default=False)
+    is_proc_buff = models.BooleanField(default=False)
+    is_valid = models.BooleanField(default=True)
  
     class Meta:
         db_table = 'Master_Buffer'
@@ -88,7 +88,7 @@ class PlantMaster(models.Model):
     plant_id = models.IntegerField(primary_key=True)
     plant_code = models.CharField(max_length=100)
     plant_name = models.CharField(max_length=200)
-    is_valid = models.BooleanField(default=b'\x01')
+    is_valid = models.BooleanField(default=True)
  
     class Meta:
         db_table = 'Master_Plant'
@@ -107,7 +107,7 @@ class CCRGroupMaster(models.Model):
     ccr_group_id = models.IntegerField(primary_key=True)
     ccr_group_code = models.CharField(max_length=100)
     ccr_group_name = models.CharField(max_length=200)
-    is_valid = models.BooleanField(default= b'\x01')
+    is_valid = models.BooleanField(default= True)
 
     class Meta:
         db_table = 'Master_CCRGroup'
@@ -126,8 +126,8 @@ class DeptMaster(models.Model):
     dept_id = models.IntegerField(primary_key=True)
     dept_code = models.CharField(max_length=100)
     dept_name = models.CharField(max_length=200)
-    is_valid = models.BooleanField(default=b'\x01')
-    need_confirmation = models.BooleanField(default=b'\x00')
+    is_valid = models.BooleanField(default=True)
+    need_confirmation = models.BooleanField(default=False)
  
     class Meta:
         db_table = 'Master_Dept'
@@ -339,11 +339,11 @@ class DailyWorkingCalendar(models.Model):
 class PlantHolidayList(models.Model):
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_master_plant')
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_master_ccr')
-    is_week_day = models.BooleanField(default=b'\x00')
+    is_week_day = models.BooleanField(default=False)
     day_of_week = models.CharField(max_length=200, blank=True, null= True)    
     holiday_start_date = models.DateField(blank=True, null= True)
     holiday_end_date = models.DateField(blank=True, null= True)
-    is_working_day = models.BooleanField(default= b'\x00')    
+    is_working_day = models.BooleanField(default= False)    
     description = models.CharField(max_length=200, blank=True)
 
     class Meta:
@@ -527,7 +527,7 @@ class MTOLineItemData(models.Model):
     route_id = models.IntegerField(null=True, blank=True)
     ccr_id = models.IntegerField(null=True, blank=True)   
     line_entry_date = models.DateField()
-    is_finished = models.BooleanField(default=b'\x00')
+    is_finished = models.BooleanField(default=False)
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
 
     class Meta:
@@ -586,8 +586,8 @@ class DDQChangesLog(models.Model):
     order_id = models.CharField(max_length=200)
     line_id = models.CharField(max_length= 250, null=True, blank= True)
     org_due_date = models.DateField()
-    is_unscheduled = models.BooleanField(default=b'\x00')
-    is_due_date_changed = models.BooleanField(default=b'\x00')
+    is_unscheduled = models.BooleanField(default=False)
+    is_due_date_changed = models.BooleanField(default=False)
     user_name = models.CharField(max_length=200)
     updated_on = models.DateTimeField()
 
@@ -1009,7 +1009,7 @@ class POOGIMajorReason(models.Model):
     major_reason_code = models.CharField(max_length=50)
     major_reason_desc = models.CharField(max_length=200)
     plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='poogi_major_reason_master_plant', null=True, blank= True)
-    is_valid = models.BooleanField(default=b'\x01')
+    is_valid = models.BooleanField(default=True)
     class Meta:
         db_table = 'POOGI_MajorReason'
         constraints = [
@@ -1029,7 +1029,7 @@ class POOGIMinorReason(models.Model):
     minor_reason_code = models.CharField(max_length=50)
     minor_reason_desc = models.CharField(max_length=200)
     major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='poogi_minor_reason_poogi_major_reason')
-    is_valid = models.BooleanField(default=b'\x01')
+    is_valid = models.BooleanField(default=True)
     class Meta:
         db_table = 'POOGI_MinorReason'
         constraints = [
@@ -1465,12 +1465,13 @@ class BatchwiseOrderAllocation(models.Model):
     line_item = models.CharField(max_length=200)
     item_code = models.CharField(max_length=50)
     plant_code = models.CharField(max_length=50)
-    order_qty = models.DecimalField(max_digits=13, decimal_places=0)
-    stock_on_hand = models.IntegerField(null=True, blank=True)
-    stock_in_qc = models.IntegerField(null=True, blank=True)
-    stock_in_transit = models.IntegerField(null=True, blank=True)
-    order_remaining = models.DecimalField(max_digits=13, decimal_places=0)
+    order_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_on_hand = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_qc = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3)
+    order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50)
+    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
  
     class Meta:
         db_table = 'Batchwise_OrderAllocation'
@@ -1505,7 +1506,7 @@ class CalculateBOMRequirement(models.Model):
     parent_item_code = models.CharField(max_length=50)
     plant_code = models.CharField(max_length=50)
     component_item_code = models.CharField(max_length=50)
-    component_requirement = models.DecimalField(max_digits=18, decimal_places=3)
+    component_requirement = models.DecimalField(max_digits=13, decimal_places=3)
     bom_level = models.IntegerField()
     prev_srl_no = models.CharField(max_length=50)
 
@@ -1530,12 +1531,13 @@ class BatchwiseComponentAllocation(models.Model):
     parent_code = models.CharField(max_length=50)
     bom_level = models.IntegerField()
     order_qty = models.DecimalField(max_digits=13, decimal_places=3)
-    stock_on_hand = models.IntegerField(null=True, blank=True)
-    stock_in_qc = models.IntegerField(null=True, blank=True)
-    stock_in_transit = models.IntegerField(null=True, blank=True)
+    stock_on_hand = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_qc = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3)
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50, null=True, blank=True)
     simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
 
     class Meta:
         db_table = 'Batchwise_ComponentAllocation'

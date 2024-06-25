@@ -1,9 +1,9 @@
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration
+from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
@@ -791,8 +791,7 @@ class GetOpenSODetailsView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
-        
-        
+             
 class GetMaterialRequirementDataView(APIView):
     pagination_class = CustomPagination
 
@@ -888,7 +887,6 @@ class GetMaterialRequirementDataView(APIView):
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
-
 class GetMaterialRequirementDayWiseDataView(APIView):
     pagination_class = CustomPagination
 
@@ -982,4 +980,144 @@ class GetMaterialRequirementDayWiseDataView(APIView):
             return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred GetMaterialRequirementDayWiseDataView : {str(e)}")
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+#GET API for RM/PM coverage 
+class GetProdDataForRmPmCoverageView(APIView):
+    pagination_class = CustomPagination
+    def get(self, request,filter_body = None):
+        try:
+            ninety_days_from_today = date.today() + timedelta(days=90)
+            orders = MTOOrderData.objects.filter(actual_released_date__gt = date.today(),is_rm_released = False,planned_release_date__lte = ninety_days_from_today).values('order_id','color', 'due_date', 'bpp', 'cust_code','planned_release_date')
+            logger.info('Orders fetched from the orderData')
+            order_ids = [order['order_id'] for order in orders]
+            
+            #Getting the projection orders based on filtered orders
+            projection_orders = ProjectionOrder.objects.filter(order_id__in=order_ids).prefetch_related('projection_orders').values(
+                    'order_id', 'cust_code', 'cust_name',  
+                    'projection_orders__line_item', 'projection_orders__item_code','projection_orders__quantity'
+            )
+            projection_order_list = {po['order_id']: po for po in projection_orders}
+
+            #fetching the leaf nodes using common fucntions
+            component_item_codes = fetch_leaf_nodes()
+            logger.info("Fetched projection orders")
+            
+            #Getting the RM quanitity from Batchwise Allocation
+            batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
+                    order_id__in=order_ids,
+                    line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
+            ).values('order_id', 'line_item', 'item_code', 'order_qty','order_remaining','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','plant_code','open_PO')
+            batchwise_data_fk = {(fk['order_id'],fk['item_code']) : fk for fk in batchwise_component_allocations}
+            
+
+            # calculating the RMs for the each order and line item
+            rm_allocation = {}
+            for items in batchwise_component_allocations:
+                rm_keys = (items["order_id"],items["line_item"])
+                if items["item_code"] in component_item_codes:
+                    if rm_keys not in rm_allocation:
+                        rm_allocation[rm_keys] = []
+                    rm_allocation[rm_keys].append(
+                            {
+                                "rmc" : items['item_code'],
+                                "oq" : items['order_qty'],
+                                "soh" : items['stock_on_hand'],
+                                "sit" : items['stock_in_qc'] + items['stock_in_transit'],
+                                "po" : items['open_PO'],
+                                "or" : items['order_remaining'],
+                                'rmto' : items['stock_in_qc'] + items['stock_in_transit'] + items['stock_on_hand'] 
+                            }
+                    )
+
+            all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
+
+            #getting item description for each order
+            sku_descriptions = {sku['item_code']: sku['item_description'] for sku in SKUMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
+            logger.info("Fetched SKU descriptions from SKUMaster")
+            
+
+            #Getting CCR details for the Rm orders 
+            ccr_id_data = MTOLineItemData.objects.filter(order_id__in = order_ids).values('order_id','plant_id','ccr_id')
+            ccr_data = {cc['order_id'] : cc for cc in ccr_id_data}
+            ccr_ids = [ccr_id['ccr_id'] for ccr_id in ccr_id_data]
+            ccr_master_data = CCRMaster.objects.filter(ccr_id__in = ccr_ids).prefetch_related('ccr_group').prefetch_related('plant').values('ccr_id','ccr_code','ccr_name','ccr_group__ccr_group_id','ccr_group__ccr_group_name','ccr_group__ccr_group_code','plant__plant_id','plant__plant_name')
+            ccr_data_map = {ccr['ccr_id'] : ccr for ccr in ccr_master_data}
+            logger.info('CCR deatils fetched succesfully')
+
+
+            # print(ccr_data_map)
+            data = []
+            for order in orders:
+                order_id = order['order_id']
+                projection_order = projection_order_list.get(order_id,{})
+                rm_data_key = (order_id,projection_order.get("projection_orders__line_item"))
+                ccr = ccr_data.get(order_id,{})
+                ccr_items = ccr_data_map.get(ccr.get('ccr_id'),{})
+                combined_data = {
+                    "oid" : order["order_id"],
+                    "lid" : projection_order.get("projection_orders__line_item"),
+                    "ic" : projection_order.get("projection_orders__item_code"),
+                    "id" : sku_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
+                    "dd" : order["due_date"],
+                    "rd" : order["planned_release_date"],
+                    "oq" : 0,
+                    "bs" : 0,
+                    "fk" : 0,
+                    "cc" : projection_order.get("cust_code"),
+                    "cn" : projection_order.get("cust_name"),
+                    "bpp" : order["bpp"],
+                    "clr" : order["color"],
+                    "pid" : ccr_items.get('plant__plant_id'),
+                    "pnm" : ccr_items.get('plant__plant_name'),
+                    "ccrid" : ccr_items.get('ccr_id'),  
+                    "ccrname" : ccr_items.get('ccr_name'),
+                    "ccrgrnm" : ccr_items.get('ccr_group__ccr_group_name'),
+                    "ccrgrid":ccr_items.get('ccr_group__ccr_group_id'),
+                    "soh" : 0,
+                    "sit" : 0,
+                    "po" : 0,
+                    "or" : 0,
+
+                }
+                data.append(combined_data)
+            for combined_data in data:
+                order_id = combined_data['oid']
+                projection_order = projection_order_list.get(order_id,{}) 
+                rm_data_key = (order_id,projection_order.get("projection_orders__line_item"))
+                rm_data = rm_allocation.get(rm_data_key,{})
+
+                #separation of all values in the rms
+                values_to_be_added = [(child['oq'],child['or'],child['soh'],child['sit'],child['po']) for child in rm_data]
+
+                # adding all the quantities in the rm
+                order_qt, order_rem, soh, sit,po = (sum(values) for values in zip(*values_to_be_added))
+                adjusted_rmall_values = [(child['rmto'],child['rmc']) for child in rm_data]
+
+                #calculating the minimum batchsize in the rm
+                bsize,min_rm =  min(adjusted_rmall_values,key = lambda x:x[0]) if adjusted_rmall_values else (0,0)
+                batchwise_key = (order_id,min_rm)
+                batchwise_order_data = batchwise_data_fk.get(batchwise_key, {})
+                combined_data['oq'] = order_qt
+                combined_data['bs'] = bsize
+                combined_data['soh'] = soh
+                combined_data['sit'] = sit
+                combined_data['po'] = po
+                combined_data['or'] = order_rem
+
+                #calculating the full kit availability percentage
+                if order_qt != 0:
+                    fka_cal = (order_rem / order_qt)*100
+                    fka_percentage = 100 - fka_cal
+                else:
+                    fka_percentage = 0
+                combined_data['fk'] = round(fka_percentage,2)
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(data, request)
+
+            logger.info("Returning the paginated response")
+            return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as e: 
+            logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
