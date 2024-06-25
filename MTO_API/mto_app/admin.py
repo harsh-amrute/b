@@ -6,7 +6,9 @@ from django.contrib import admin
 from import_export import resources, fields
 from import_export.widgets import BooleanWidget
 from import_export.admin import ImportExportModelAdmin
-from .models import BufferMaster, CCRGroupMaster, CCRMaster, POOGIMajorReason, POOGIMinorReason, PlantHolidayList, PlantMaster, ProjectionOrder, UIReportConfigurations, ProjectionOrderDetails, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData
+
+from mto_app.views import DeptMasterView
+from .models import BufferMaster, CCRGroupMaster, CCRMaster, POOGIMajorReason, POOGIMinorReason, PlantHolidayList, PlantMaster, ProjectionOrder, UIReportConfigurations, ProjectionOrderDetails, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData, DeptMaster, FOL_Data, BufferItemTypeMapping, CCRItemTypeMapping
 
 class UIReportConfigurationsResource(resources.ModelResource):
     Visible = fields.Field(attribute='Visible', column_name='Visible', widget=BooleanWidget())
@@ -21,6 +23,49 @@ class UIReportConfigurationsResource(resources.ModelResource):
 class UIReportConfigurationsAdmin(ImportExportModelAdmin):
     resource_class = UIReportConfigurationsResource
 
+class PlantMasterResource(resources.ModelResource):
+    # is_valid = fields.Field(attribute='is_valid', column_name='Is Valid', widget=BooleanWidget())
+
+    class Meta:
+        model = PlantMaster
+        skip_unchanged = True
+        report_skipped = False
+        import_id_fields = ['plant_id']
+        fields = ('plant_id','plant_code','plant_name', 'is_valid')
+
+
+class PlantMasterAdmin(ImportExportModelAdmin):
+    resource_class = PlantMasterResource
+
+class CCRGroupMasterResource(resources.ModelResource):
+    # is_valid = fields.Field(attribute='is_valid', column_name='Is Valid', widget=BooleanWidget())
+
+    class Meta:
+        model = CCRGroupMaster
+        skip_unchanged = True
+        report_skipped = False
+        import_id_fields = ['ccr_group_id']
+        fields = ('ccr_group_id','ccr_group_code','ccr_group_name', 'is_valid')
+
+
+class CCRGroupMasterAdmin(ImportExportModelAdmin):
+    resource_class = CCRGroupMasterResource
+
+
+class CCRMasterResource(resources.ModelResource):
+
+    class Meta:
+        model = CCRMaster
+        skip_unchanged = True
+        report_skipped = False
+        import_id_fields = ['ccr_id','ccr_code','ccr_name', 'capacity_per_day','working_hours_per_day','schedule_horizon','fol_horizon','residual_buffer','ccr_attr1', 'ccr_attr2','ccr_attr3', 'ccr_attr4', 'ccr_attr5', 'ccr_attr6', 'ccr_attr7', 'ccr_attr8', 'ccr_attr9', 'ccr_attr10','is_valid', 'ccr_group_id','dept_id','plant_id']
+        fields = ('ccr_id','ccr_code','ccr_name', 'capacity_per_day','working_hours_per_day','schedule_horizon','fol_horizon','residual_buffer','ccr_attr1', 'ccr_attr2','ccr_attr3', 'ccr_attr4', 'ccr_attr5', 'ccr_attr6', 'ccr_attr7', 'ccr_attr8', 'ccr_attr9', 'ccr_attr10','is_valid', 'ccr_group','dept','plant')
+
+
+class CCRMasterAdmin(ImportExportModelAdmin):
+    resource_class = CCRMasterResource
+
+
 admin.site.register(UIReportConfigurations, UIReportConfigurationsAdmin)
 admin.site.register(ProjectionOrderDetails)
 admin.site.register(BOMDetail)
@@ -29,10 +74,15 @@ admin.site.register(PendingOrder)
 admin.site.register(BatchwiseOrderAllocation)
 admin.site.register(MTOOrderData)
 admin.site.register(ProjectionOrder)
-admin.site.register(PlantMaster)
-admin.site.register(CCRGroupMaster)
-admin.site.register(CCRMaster)
+admin.site.register(PlantMaster, PlantMasterAdmin)
+admin.site.register(CCRGroupMaster, CCRGroupMasterAdmin)
+admin.site.register(CCRMaster, CCRMasterAdmin)
 admin.site.register(BufferMaster)
 admin.site.register(PlantHolidayList)
 admin.site.register(POOGIMajorReason)
 admin.site.register(POOGIMinorReason)
+admin.site.register(DeptMaster)
+admin.site.register(FOL_Data)
+admin.site.register(BufferItemTypeMapping)
+admin.site.register(CCRItemTypeMapping)
+

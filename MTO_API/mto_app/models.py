@@ -120,42 +120,6 @@ class CCRGroupMaster(models.Model):
         return f'{self.ccr_group_id}-{self.ccr_group_code}'
 
 # ========================================================
-# CCRMaster model
-# ======================================================== 
-class CCRMaster(models.Model):
-    ccr_id = models.IntegerField(primary_key=True)
-    ccr_group = models.ForeignKey(CCRGroupMaster, on_delete=models.RESTRICT, related_name='Master_CCRGroup')
-    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='Master_Plant')
-    ccr_code = models.CharField(max_length=100)
-    ccr_name = models.CharField(max_length=200)    
-    capacity_per_day = models.DecimalField(max_digits=13, decimal_places=2)
-    working_hours_per_day = models.DecimalField(max_digits=13, decimal_places=2)
-    schedule_horizon = models.IntegerField()
-    fol_horizon = models.IntegerField()
-    residual_buffer = models.DecimalField(max_digits=13, decimal_places=2) 
-    ccr_attr1 = models.CharField(max_length=200, null= True, blank= True)
-    ccr_attr2 = models.CharField(max_length=200, null= True, blank= True)
-    ccr_attr3 = models.CharField(max_length=200, null= True, blank= True)
-    ccr_attr4 = models.CharField(max_length=200, null= True, blank= True)
-    ccr_attr5 = models.CharField(max_length=200, null= True, blank= True)
-    ccr_attr6 = models.CharField(max_length=200, null= True, blank= True)
-    ccr_attr7 = models.CharField(max_length=200, null= True, blank= True)
-    ccr_attr8 = models.CharField(max_length=200, null= True, blank= True)
-    ccr_attr9 = models.CharField(max_length=200, null= True, blank= True)
-    ccr_attr10 = models.CharField(max_length=200, null= True, blank= True)
-    is_valid = models.BooleanField(default=b'\x01')
- 
-    class Meta:
-        db_table = 'Master_CCR'
-
-    constraints = [
-            models.UniqueConstraint(fields=['ccr_id', 'ccr_code','ccr_group'], name='Master_CCR_PK')
-        ]
- 
-    def __str__(self):
-        return f'{self.ccr_id}-{self.ccr_code}'
-
-# ========================================================
 # DeptMaster model
 # ========================================================
 class DeptMaster(models.Model):
@@ -174,6 +138,43 @@ class DeptMaster(models.Model):
  
     def __str__(self):
         return f'{self.dept_id}-{self.dept_code}-{self.dept_name}'
+
+# ========================================================
+# CCRMaster model
+# ======================================================== 
+class CCRMaster(models.Model):
+    ccr_id = models.IntegerField(primary_key=True)
+    ccr_code = models.CharField(max_length=100)
+    ccr_name = models.CharField(max_length=200)    
+    capacity_per_day = models.DecimalField(max_digits=13, decimal_places=2)
+    working_hours_per_day = models.DecimalField(max_digits=13, decimal_places=2)
+    schedule_horizon = models.IntegerField()
+    fol_horizon = models.IntegerField()
+    residual_buffer = models.DecimalField(max_digits=13, decimal_places=2) 
+    ccr_attr1 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr2 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr3 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr4 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr5 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr6 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr7 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr8 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr9 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr10 = models.CharField(max_length=200, null= True, blank= True)
+    is_valid = models.BooleanField(default=True)
+    ccr_group = models.ForeignKey(CCRGroupMaster, on_delete=models.RESTRICT, related_name='Master_CCRGroup')
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='Master_Plant')
+    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='Master_Dept')
+
+    class Meta:
+        db_table = 'Master_CCR'
+
+    constraints = [
+            models.UniqueConstraint(fields=['ccr_id', 'ccr_code','ccr_group'], name='Master_CCR_PK')
+        ]
+ 
+    def __str__(self):
+        return f'{self.ccr_id}-{self.ccr_code}'
 
 # ========================================================
 # OrderStageMaster model
@@ -246,7 +247,26 @@ class CCRItemTypeMapping(models.Model):
         ]
  
     def __str__(self):
-        return f'{self.ccr_id}-{self.item_type}-{self.touch_time_in_mins}' 
+        return f'{self.ccr_id}-{self.item_type}-{self.touch_time_in_mins}'
+
+# ========================================================
+# BufferItemTypeMapping model
+# ========================================================
+class BufferItemTypeMapping(models.Model):
+
+    item_type = models.CharField(max_length=50)
+    prod_buff = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='buffer_item_type_mapping_master_proc_buffer', null=True)
+    proc_buff = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='buffer_item_type_mapping_master_prod_buffer', null=True)
+  
+    class Meta:
+        db_table = 'Map_Buffer_ItemType'
+
+    constraints = [
+            models.UniqueConstraint(fields=['item_type'], name='Map_Buffer_ItemType_PK')
+        ]
+ 
+    def __str__(self):
+        return f'{self.prod_buff}-{self.proc_buff}-{self.item_type}' 
 
 # ========================================================
 # OrderStageMapping model
@@ -266,6 +286,21 @@ class OrderStageMapping(models.Model):
  
     def __str__(self):
         return f'{self.plant}-{self.dept}-{self.stage}'
+
+# ========================================================
+# UserPlantDeptMapping model
+# ========================================================
+class UserPlantDeptMapping(models.Model):
+
+    user_name = models.CharField(max_length=200)
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='user_plant_dept_mapping_master_plant')
+    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='user_plant_dept_mapping_master_dept') 
+
+    class Meta:
+        db_table = 'Map_User_Plant_Dept'
+ 
+    def __str__(self):
+        return f'{self.user_name}-{self.plant}-{self.dept}'
 
 # ========================================================
 # UserPlantDeptMapping model
