@@ -423,7 +423,7 @@ class GetProdDataAfterSimulationView(APIView):
                 bs_value, min_rm, min_rmall = min(adjusted_rmall_values, key=lambda x: x[0])
 
                 # Find parent_code based on min_rm_item_code
-                parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm), None)
+                parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm and allocation['order_id'] == order_id), None)
 
                 # Fetch component_qty from bom_detail_dict and calculate fka_value
                 component_qty = bom_detail_dict.get((min_rm, parent_code))
@@ -755,7 +755,7 @@ class GetOpenSODetailsView(APIView):
                 bs_value, min_rm, min_rmall = min(adjusted_rmall_values, key=lambda x: x[0])
 
                 # Find parent_code based on min_rm_item_code
-                parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm), None)
+                parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm and allocation['order_id'] == order_id), None)
                 
                 # Fetch component_qty from bom_detail_dict and calculate fka_value
                 component_qty = bom_detail_dict.get((min_rm, parent_code))
