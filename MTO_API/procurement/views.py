@@ -3,14 +3,14 @@ from datetime import date, timedelta
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration
+from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Prefetch
 import logging
-from django.db.models import Sum, Q
+from django.db.models import Sum, Q ,Count
 from django.utils import timezone
 
 
@@ -1121,3 +1121,28 @@ class GetProdDataForRmPmCoverageView(APIView):
         except Exception as e: 
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+
+#Get RM/PM MTO Buffer Trend API
+class GetRmPmBufferTrendMTOView(APIView):
+    def get(self,request):
+        if request.GET:
+            return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
+        try:
+            ninety_days_back_date = date.today() - timedelta(days=90)
+            run_dates = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values('run_date','color').annotate(color_count = Count('id')).order_by('run_date')
+            logger.info("Order History fetched for previous 90 days in GetRmPmBufferTrendMTOView")
+            grouped_data = {}
+            for entry in run_dates:
+                run_date = entry['run_date']
+                #conversion of date into standard format
+                run_date_str = run_date.isoformat()
+                color = entry['color']
+                if run_date_str not in grouped_data:
+                    grouped_data[run_date_str] = {}
+                count = entry['color_count']
+                grouped_data[run_date_str][color] = count
+            return api_response(data = grouped_data,msg='Data fetched successfully for GetRmPmBufferTrendMTOView',status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred in GetRmPmBufferTrendMTOView: {str(e)}")
+            return api_response(error=f"Failed due to the exception {str(e)}",status_code=status.HTTP_400_BAD_REQUEST)
