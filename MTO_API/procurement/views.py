@@ -4,6 +4,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory
+
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
@@ -85,12 +86,12 @@ class ProcurementPlanningView(APIView):
 
             response_data = []
             pending_orders_map = {po['item_code']: po['order_qty'] for po in PendingOrder.objects.filter(item_code__in=final_component_item_codes, type="Purchase").values('item_code', 'order_qty')}
-            skumaster_map = {sku['item_code']: sku['item_description'] for sku in SKUMaster.objects.filter(item_code__in=final_component_item_codes).values('item_code', 'item_description')}
+            itemmaster_map = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=final_component_item_codes).values('item_code', 'item_description')}
             bomdetail_map = {bd['component_item_code']: bd['component_uom'] for bd in BOMDetail.objects.filter(component_item_code__in=final_component_item_codes).values('component_item_code', 'component_uom')}
-            logger.info("Fetched maps for pending orders, SKU master, and BOM details")
+            logger.info("Fetched maps for pending orders, Item master, and BOM details")
 
             for component_item_code, order_ids in component_to_order_map.items():
-                description = skumaster_map.get(component_item_code)
+                description = itemmaster_map.get(component_item_code)
                 component_detail = bomdetail_map.get(component_item_code)
                 total_pending_order_qty = pending_orders_map.get(component_item_code, 0)
 
@@ -359,11 +360,11 @@ class GetProdDataAfterSimulationView(APIView):
                 kbs_value = allocation['stock_on_hand'] + allocation['stock_in_qc'] + allocation['stock_in_transit']
                 kbs_dict[kbs_key] = kbs_value
 
-            # Fetch item descriptions from SKUMaster
+            # Fetch item descriptions from ItemMaster
             all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
             all_item_codes.update(component_item_codes)
-            sku_descriptions = {sku['item_code']: sku['item_description'] for sku in SKUMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
-            logger.info("Fetched SKU descriptions from SKUMaster")
+            item_descriptions = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
+            logger.info("Fetched Item descriptions from ItemMaster")
 
             # Fetch data from EcoStock
             eco_stock_data = EcoStock.objects.filter(
@@ -397,7 +398,7 @@ class GetProdDataAfterSimulationView(APIView):
                     "oli": projection_order.get("projection_orders__line_item"),
                     "on": order_id,
                     "item": projection_order.get("projection_orders__item_code"),
-                    "id": sku_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
+                    "id": item_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
                     "oq": projection_order.get("projection_orders__balance_order_qty"),
                     "bs": 0,
                     "kbs": kbs_dict.get(kbs_key, 0),
@@ -438,7 +439,7 @@ class GetProdDataAfterSimulationView(APIView):
                     elif combined_data["fka"] > 0 and combined_data["fka"] == combined_data["bs"]:
                         child["clr"] = "Green"
 
-                    child["rmd"] = sku_descriptions.get(child["rm"], "")
+                    child["rmd"] = item_descriptions.get(child["rm"], "")
                     child["rma"] = eco_stock_dict.get(child["rm"], 0)
                     
             # Define the custom sorting order based on colors
@@ -681,11 +682,11 @@ class GetOpenSODetailsView(APIView):
                         "order_remaining": allocation['order_remaining']
                     })
 
-            # Fetch item descriptions from SKUMaster
+            # Fetch item descriptions from ItemMaster
             all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
             all_item_codes.update(component_item_codes)
-            sku_descriptions = {sku['item_code']: sku['item_description'] for sku in SKUMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
-            logger.info("Fetched SKU descriptions from SKUMaster")
+            item_descriptions = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
+            logger.info("Fetched Item descriptions from ItemMaster")
 
             # Fetch data from EcoStock
             eco_stock_data = EcoStock.objects.filter(
@@ -726,7 +727,7 @@ class GetOpenSODetailsView(APIView):
                     "oli": projection_order.get("projection_orders__line_item"),
                     "on": order_id,
                     "fgc": projection_order.get("projection_orders__item_code"),
-                    "fgd": sku_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
+                    "fgd": item_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
                     "oq": projection_order.get("projection_orders__balance_order_qty"),
                     "bs": 0,
                     "fka": 0,
@@ -770,7 +771,7 @@ class GetOpenSODetailsView(APIView):
                     elif kit_status == "FK":
                         child["clr"] = "Purple"
 
-                    child["rmd"] = sku_descriptions.get(child["rm"], "")
+                    child["rmd"] = item_descriptions.get(child["rm"], "")
                     child["rma"] = eco_stock_dict.get(child["rm"], 0)
 
                     del child["order_remaining"]
@@ -824,9 +825,9 @@ class GetMaterialRequirementDataView(APIView):
             # Call the common function to fetch leaf nodes
             component_item_codes = fetch_leaf_nodes()
 
-            # Fetch SKUMaster descriptions
-            skumaster_map = {sku.item_code: sku.item_description for sku in SKUMaster.objects.filter(item_code__in=component_item_codes)}
-            logger.info("Fetched SKUMaster descriptions")
+            # Fetch ItemMaster descriptions
+            itemmaster_map = {item.item_code: item.item_description for item in ItemMaster.objects.filter(item_code__in=component_item_codes)}
+            logger.info("Fetched ItemMaster descriptions")
 
             # Fetch data from BatchwiseComponentAllocation records based on orders and leaf nodes
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
@@ -862,7 +863,7 @@ class GetMaterialRequirementDataView(APIView):
             # Create the response data
             data = []
             for item_code, summary in allocation_summary.items():
-                description = skumaster_map.get(item_code)
+                description = itemmaster_map.get(item_code)
 
                 #Calculate color percentage for colors 
                 total_orders = summary["nooi"]
@@ -919,9 +920,9 @@ class GetMaterialRequirementDayWiseDataView(APIView):
             # Call the common function to fetch leaf nodes
             component_item_codes = fetch_leaf_nodes()
 
-            # Fetch SKUMaster descriptions
-            skumaster_map = {sku.item_code: sku.item_description for sku in SKUMaster.objects.filter(item_code__in=component_item_codes)}
-            logger.info("Fetched SKUMaster descriptions")
+            # Fetch ItemMaster descriptions
+            itemmaster_map = {item.item_code: item.item_description for item in ItemMaster.objects.filter(item_code__in=component_item_codes)}
+            logger.info("Fetched ItemMaster descriptions")
 
             # Fetch data from BatchwiseComponentAllocation records based on orders and leaf nodes
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
@@ -957,7 +958,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
             # Create the response data
             data = []
             for item_code, summary in allocation_summary.items():
-                description = skumaster_map.get(item_code)
+                description = itemmaster_map.get(item_code)
 
                 #Calculate color percentage for colors 
                 total_orders = summary["nooi"]
@@ -1033,8 +1034,8 @@ class GetProdDataForRmPmCoverageView(APIView):
             all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
 
             #getting item description for each order
-            sku_descriptions = {sku['item_code']: sku['item_description'] for sku in SKUMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
-            logger.info("Fetched SKU descriptions from SKUMaster")
+            item_descriptions = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
+            logger.info("Fetched Item descriptions from ItemMaster")
             
 
             #Getting CCR details for the Rm orders 
@@ -1058,7 +1059,7 @@ class GetProdDataForRmPmCoverageView(APIView):
                     "oid" : order["order_id"],
                     "lid" : projection_order.get("projection_orders__line_item"),
                     "ic" : projection_order.get("projection_orders__item_code"),
-                    "id" : sku_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
+                    "id" : item_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
                     "dd" : order["due_date"],
                     "rd" : order["planned_release_date"],
                     "oq" : 0,

@@ -8,7 +8,7 @@ from import_export.widgets import BooleanWidget
 from import_export.admin import ImportExportModelAdmin
 
 from mto_app.views import DeptMasterView
-from .models import BufferMaster, CCRGroupMaster, CCRMaster, POOGIMajorReason, POOGIMinorReason, PlantHolidayList, PlantMaster, ProjectionOrder, UIReportConfigurations, ProjectionOrderDetails, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData, DeptMaster, FOL_Data, BufferItemTypeMapping, CCRItemTypeMapping
+from .models import BufferMaster, CCRGroupMaster, CCRMaster, POOGIMajorReason, POOGIMinorReason, PlantHolidayList, PlantMaster, ProjectionOrder, UIReportConfigurations, ProjectionOrderDetails, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData, DeptMaster, FOL_Data, BufferItemTypeMapping, CCRItemTypeMapping, ItemTypeMaster
 
 class UIReportConfigurationsResource(resources.ModelResource):
     Visible = fields.Field(attribute='Visible', column_name='Visible', widget=BooleanWidget())
@@ -36,6 +36,20 @@ class PlantMasterResource(resources.ModelResource):
 
 class PlantMasterAdmin(ImportExportModelAdmin):
     resource_class = PlantMasterResource
+
+class DeptMasterResource(resources.ModelResource):
+    # is_valid = fields.Field(attribute='is_valid', column_name='Is Valid', widget=BooleanWidget())
+
+    class Meta:
+        model = DeptMaster
+        skip_unchanged = True
+        report_skipped = False
+        import_id_fields = ['dept_id']
+        fields = ('dept_id','dept_code','dept_name', 'is_valid', 'need_confirmation')
+
+
+class DeptMasterAdmin(ImportExportModelAdmin):
+    resource_class = DeptMasterResource
 
 class CCRGroupMasterResource(resources.ModelResource):
     # is_valid = fields.Field(attribute='is_valid', column_name='Is Valid', widget=BooleanWidget())
@@ -65,6 +79,35 @@ class CCRMasterResource(resources.ModelResource):
 class CCRMasterAdmin(ImportExportModelAdmin):
     resource_class = CCRMasterResource
 
+class ItemTypeMasterResource(resources.ModelResource):
+    # is_valid = fields.Field(attribute='is_valid', column_name='Is Valid', widget=BooleanWidget())
+
+    class Meta:
+        model = PlantMaster
+        skip_unchanged = True
+        report_skipped = False
+        import_id_fields = ['item_type_id']
+        fields = ('item_type_id','item_type')
+
+
+class ItemTypeMasterAdmin(ImportExportModelAdmin):
+    resource_class = ItemTypeMasterResource
+
+
+class BufferMasterResource(resources.ModelResource):
+    # is_valid = fields.Field(attribute='is_valid', column_name='Is Valid', widget=BooleanWidget())
+
+    class Meta:
+        model = BufferMaster
+        skip_unchanged = True
+        report_skipped = False
+        import_id_fields = ['buffer_id']
+        fields = ('buffer_id','buffer_code','buffer_desc','buffer_size','SLT','MLT','is_blue','is_prod_buff','is_proc_buff','is_valid')
+
+
+class BufferMasterAdmin(ImportExportModelAdmin):
+    resource_class = BufferMasterResource
+
 
 admin.site.register(UIReportConfigurations, UIReportConfigurationsAdmin)
 admin.site.register(ProjectionOrderDetails)
@@ -77,12 +120,13 @@ admin.site.register(ProjectionOrder)
 admin.site.register(PlantMaster, PlantMasterAdmin)
 admin.site.register(CCRGroupMaster, CCRGroupMasterAdmin)
 admin.site.register(CCRMaster, CCRMasterAdmin)
-admin.site.register(BufferMaster)
+admin.site.register(BufferMaster, BufferMasterAdmin)
 admin.site.register(PlantHolidayList)
 admin.site.register(POOGIMajorReason)
 admin.site.register(POOGIMinorReason)
-admin.site.register(DeptMaster)
+admin.site.register(DeptMaster, DeptMasterAdmin)
 admin.site.register(FOL_Data)
+admin.site.register(ItemTypeMaster, ItemTypeMasterAdmin)
 admin.site.register(BufferItemTypeMapping)
 admin.site.register(CCRItemTypeMapping)
 

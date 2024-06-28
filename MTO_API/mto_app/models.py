@@ -232,11 +232,43 @@ class RouteMaster(models.Model):
         return f'{self.route_code}-{self.route_name}'
 
 # ========================================================
+# ItemTypeMaster model
+# ========================================================
+class ItemTypeMaster(models.Model):
+    item_type_id = models.IntegerField(primary_key=True)
+    item_type = models.CharField(max_length=100)
+ 
+    class Meta:
+        db_table = 'Master_ItemType'
+
+    constraints = [
+            models.UniqueConstraint(fields=['item_type_id', 'item_type'], name='Master_ItemType_PK')
+        ]
+ 
+    def __str__(self):
+        return f'{self.item_type_id}-{self.item_type}'
+
+# ========================================================
+# ItemMaster model
+# ======================================================== 
+class ItemMaster(models.Model):
+    item_code = models.CharField(max_length=50, primary_key=True) 
+    item_description = models.CharField(max_length=100)
+    item_type = models.ForeignKey(ItemTypeMaster, on_delete=models.RESTRICT, related_name='master_item_master_item_type')
+    attributes = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'Master_Item'
+
+    def __str__(self):
+        return f'{self.item_code}'
+
+# ========================================================
 # CCRItemTypeMapping model
 # ========================================================
 class CCRItemTypeMapping(models.Model):
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='ccr_item_type_mapping_master_ccr')
-    item_type = models.CharField(max_length=50)
+    item_type = models.ForeignKey(ItemTypeMaster, on_delete=models.RESTRICT, related_name='ccr_item_type_mapping_master_item_type')
     touch_time_in_mins = models.DecimalField(max_digits=13, decimal_places=2, null=True)
 
     class Meta:
@@ -254,7 +286,7 @@ class CCRItemTypeMapping(models.Model):
 # ========================================================
 class BufferItemTypeMapping(models.Model):
 
-    item_type = models.CharField(max_length=50)
+    item_type = models.ForeignKey(ItemTypeMaster, on_delete=models.RESTRICT, related_name='buffer_item_type_mapping_master_item_type')
     prod_buff = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='buffer_item_type_mapping_master_proc_buffer', null=True)
     proc_buff = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='buffer_item_type_mapping_master_prod_buffer', null=True)
   
@@ -509,14 +541,12 @@ class MTOOrderData(models.Model):
         return f'Order {self.order_id}'
 
 # ========================================================
-# MTO_LineItemData model
+# MTOLineItemData model
 # ========================================================
 class MTOLineItemData(models.Model):
     order_id = models.CharField(max_length=200)
     line_id = models.CharField(max_length=250)
-    item_code = models.CharField(max_length=200)
-    item_desc = models.CharField(max_length=200, null=True, blank=True)
-    item_grp = models.CharField(max_length=50, null=True, blank=True)
+    item_code = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='line_item_data_master_item')
     plant_id = models.IntegerField() 
     dept_id = models.IntegerField()
     major_id = models.IntegerField(null=True, blank=True)
@@ -1485,20 +1515,6 @@ class BatchwiseOrderAllocation(models.Model):
         return f'{self.order_id} - {self.line_item}'
             
 # ========================================================
-# SKU_Master model
-# ======================================================== 
-class SKUMaster(models.Model):
-    item_code = models.CharField(max_length=50, primary_key=True) 
-    item_description = models.CharField(max_length=100)
-    attributes = models.JSONField(null=True, blank=True)
-
-    class Meta:
-        db_table = 'SKUMaster'
-
-    def __str__(self):
-        return f'{self.item_code}'
-
-# ========================================================
 # Calculate_BOMRequirement model
 # ======================================================== 
 class CalculateBOMRequirement(models.Model):
@@ -1554,7 +1570,7 @@ class BatchwiseComponentAllocation(models.Model):
 # EcoStock model
 # ========================================================
 class EcoStock(models.Model):
-    item_code = models.ForeignKey(SKUMaster, on_delete=models.CASCADE, related_name="sku_master", related_query_name="sku_master")
+    item_code = models.ForeignKey(ItemMaster, on_delete=models.CASCADE, related_name="sku_master", related_query_name="sku_master")
     plant_code = models.ForeignKey(PlantMaster, on_delete=models.CASCADE, related_name="master_plant", related_query_name="master_plant")
     identifier = models.CharField(max_length=50, null=True, blank=True)
     quantity = models.DecimalField(max_digits=13, decimal_places=3)
