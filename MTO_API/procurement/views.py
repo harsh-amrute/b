@@ -507,7 +507,7 @@ class GetOpenSOSummaryDataView(APIView):
                 # Determine the value for "kit"
                 if all(child['order_remaining'] == 0 for child in children):
                     kit_value = "FK"
-                elif any(child['order_remaining'] == 0 for child in children):
+                elif any(child['order_remaining'] == 0 for child in children) and not all(child['order_remaining'] == 0 for child in children):
                     kit_value = "PK"
                 else:
                     kit_value = "NK"
@@ -553,6 +553,9 @@ class GetOpenSOSummaryDataView(APIView):
     #For orders having color Yellow, Red, Green, Black
     def process_summary_data(self, data_with_color_kit):
         summary_data = {}
+        colors = ["Green", "Red", "Black", "Yellow"]
+        kits = ["PK", "NK", "FK"]
+        
         for item in data_with_color_kit:
             color_kit_key = (item["col"], item["kit"])
 
@@ -570,6 +573,22 @@ class GetOpenSOSummaryDataView(APIView):
             summary_data[color_kit_key]["ordcnt"] += 1
             summary_data[color_kit_key]["custcnt"].add(item["cust_code"])
             summary_data[color_kit_key]["ordval"] += item["order_value"]
+        
+        #Add all color-kit combinations are present
+        for color in colors:
+            for kit in kits:
+                color_kit_key = (color, kit)
+                if color_kit_key not in summary_data:
+                    summary_data[color_kit_key] = {
+                        "col": color,
+                        "kit": kit,
+                        "ordcnt": 0,
+                        "custcnt": set(),
+                        "ordval": 0,
+                        "bkt": 0,
+                        "S": 0,
+                        "E": 0,
+                    }
 
         logger.info("Data for orders with colors Yellow, Red, Green, Black fetched successfully")
         return summary_data
@@ -578,6 +597,9 @@ class GetOpenSOSummaryDataView(APIView):
     def process_grouped_data(self,other_orders, reports):
         other_orders_grouped = {}
         today = timezone.now().date()
+        colors = ["Blue", "White"]
+        kits = ["PK", "NK", "FK"]
+
         for order in other_orders:
             due_date = order["due_date"]
             date_difference = (due_date - today).days
@@ -610,6 +632,23 @@ class GetOpenSOSummaryDataView(APIView):
             other_orders_grouped[group_key]["ordcnt"] += 1
             other_orders_grouped[group_key]["custcnt"].add(order["cust_code"])
             other_orders_grouped[group_key]["ordval"] += order["order_value"]
+
+        # All color-kit combinations are present for Blue and White
+        for color in colors:
+            for kit in kits:
+                for report in reports:
+                    group_key = (color, kit, report.flag, report.start, report.end)
+                    if group_key not in other_orders_grouped:
+                        other_orders_grouped[group_key] = {
+                            "col": color,
+                            "kit": kit,
+                            "ordcnt": 0,
+                            "custcnt": set(),
+                            "ordval": 0,
+                            "bkt": report.flag,
+                            "S": report.start,
+                            "E": report.end,
+                        }
 
         logger.info("Data for orders with colors Blue and White fetched successfully")
         return other_orders_grouped
@@ -717,7 +756,7 @@ class GetOpenSODetailsView(APIView):
                 # Determine the value for "kit"
                 if all(child['order_remaining'] == 0 for child in children):
                     kit_value = "FK"
-                elif any(child['order_remaining'] == 0 for child in children):
+                elif any(child['order_remaining'] == 0 for child in children) and not all(child['order_remaining'] == 0 for child in children):
                     kit_value = "PK"
                 else:
                     kit_value = "NK"
