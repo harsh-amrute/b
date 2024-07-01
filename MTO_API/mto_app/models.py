@@ -57,6 +57,25 @@ class InputTableList(models.Model):
         return f'{self.database_name}-{self.tbl_name}'
 
 # ========================================================
+# BufferTypeMaster model
+# ======================================================== 
+class BufferTypeMaster(models.Model):
+    buffer_type_id = models.IntegerField(primary_key=True)
+    buffer_type = models.CharField(max_length=100)
+    buffer_type_desc = models.CharField(max_length=200)
+    is_valid = models.BooleanField(default=True)
+ 
+    class Meta:
+        db_table = 'Master_Buffer_Type'
+
+    constraints = [
+            models.UniqueConstraint(fields=['buffer_type_id', 'buffer_type'], name='Master_Buffer_Type_PK')
+        ]
+ 
+    def __str__(self):
+        return f'{self.buffer_type_id}-{self.buffer_type}'
+
+# ========================================================
 # BufferMaster model
 # ======================================================== 
 class BufferMaster(models.Model):
@@ -67,8 +86,7 @@ class BufferMaster(models.Model):
     SLT = models.IntegerField() 
     MLT = models.IntegerField() 
     is_blue = models.BooleanField(default=False)
-    is_prod_buff = models.BooleanField(default=False)
-    is_proc_buff = models.BooleanField(default=False)
+    buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='master_buffer_master_buffer_type')
     is_valid = models.BooleanField(default=True)
  
     class Meta:
@@ -264,6 +282,66 @@ class ItemMaster(models.Model):
         return f'{self.item_code}'
 
 # ========================================================
+# POOGIMajorReason model
+# ========================================================
+class POOGIMajorReason(models.Model):
+    major_reason_id = models.IntegerField(primary_key=True)
+    major_reason_code = models.CharField(max_length=50)
+    major_reason_desc = models.CharField(max_length=200)
+    plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='poogi_major_reason_master_plant', null=True, blank= True)
+    is_valid = models.BooleanField(default=True)
+    class Meta:
+        db_table = 'POOGI_MajorReason'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["major_reason_id", "major_reason_code"], name="POOGI_MajorReason_PK"
+            )
+        ]
+ 
+    def __str__(self):
+        return f'POOGIMajorReason {self.major_reason_id}-{self.major_reason_desc}'
+
+# ========================================================
+# POOGIMinorReason model
+# ========================================================
+class POOGIMinorReason(models.Model):
+    minor_reason_id = models.IntegerField(primary_key=True)
+    minor_reason_code = models.CharField(max_length=50)
+    minor_reason_desc = models.CharField(max_length=200)
+    major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='poogi_minor_reason_poogi_major_reason')
+    is_valid = models.BooleanField(default=True)
+    class Meta:
+        db_table = 'POOGI_MinorReason'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["minor_reason_id", "minor_reason_code", "major_reason"], name="POOGI_MinorReason_PK"
+            )
+        ]
+ 
+    def __str__(self):
+        return f'POOGIMinorReason {self.minor_reason_id}-{self.minor_reason_desc}-{self.major_reason}'
+
+# ========================================================
+# CustomerMaster model
+# ========================================================
+class CustomerMaster(models.Model):
+    cust_code = models.CharField(max_length=200)
+    cust_name = models.CharField(max_length=250)
+    attribute = models.CharField()
+    
+    class Meta:
+        db_table = 'Master_Customer'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cust_code", "cust_name"], name="Master_Customer_PK"
+            )
+        ]
+ 
+    def __str__(self):
+        return f'CustomerMaster {self.cust_code}-{self.cust_name}'
+
+
+# ========================================================
 # CCRItemTypeMapping model
 # ========================================================
 class CCRItemTypeMapping(models.Model):
@@ -383,27 +461,6 @@ class PlantHolidayList(models.Model):
  
     def __str__(self):
         return f'{self.plant}-{self.ccr}'
-
-# ========================================================
-# MTAOrderData model
-# ========================================================
-class MTAOrderData(models.Model):
-
-    order_id = models.CharField(primary_key=True,max_length=200)
-    order_date = models.DateField()
-    bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
-    color = models.CharField(max_length=10, null=True, blank=True)
-    sku_code = models.CharField(max_length=100, null=True, blank=True)
-    wh_code = models.CharField(max_length=100, null=True, blank=True)
-    total_pending_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
-    plant = models.ForeignKey(PlantMaster, related_name='mta_order_data_master_plant', on_delete=models.RESTRICT)
-    order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
-
-    class Meta:
-        db_table = 'MTA_OrderData'
- 
-    def __str__(self):
-        return f'{self.order_id}'
 
 # ========================================================
 # MTAOrderDataRaw model
@@ -541,33 +598,67 @@ class MTOOrderData(models.Model):
         return f'Order {self.order_id}'
 
 # ========================================================
-# MTOLineItemData model
+# OrderData model
 # ========================================================
-class MTOLineItemData(models.Model):
+class OrderData(models.Model):
     order_id = models.CharField(max_length=200)
     line_id = models.CharField(max_length=250)
-    item_code = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='line_item_data_master_item')
-    plant_id = models.IntegerField() 
-    dept_id = models.IntegerField()
-    major_id = models.IntegerField(null=True, blank=True)
-    minor_id = models.IntegerField(null=True, blank=True)
+    order_key = models.CharField(primary_key=True ,max_length=500)
+    item = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='order_data_master_item')
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='order_data_master_plant') 
+    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='order_data_master_dept')
+    due_date = models.DateField(null=True, blank=True)
+    planned_release_date = models.DateField(null=True, blank=True)
+    actual_released_date = models.DateField(null=True, blank=True)
+    order_entry_date = models.DateField()
+    pre_order_buffer_size = models.IntegerField(null=True, blank=True)
+    post_order_buffer_size = models.IntegerField(null=True, blank=True)
+    bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
+    color = models.CharField(max_length=20, null=True, blank=True)
+    delay_days = models.IntegerField(null=True, blank=True)
+    is_rm_released = models.BooleanField()
+    major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='order_data_poogi_major_reason', null=True, blank=True)
+    minor_reason = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='order_data_poogi_minor_reason', null=True, blank=True)
     total_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     pending_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
-    route_id = models.IntegerField(null=True, blank=True)
-    ccr_id = models.IntegerField(null=True, blank=True)   
-    line_entry_date = models.DateField()
-    is_finished = models.BooleanField(default=False)
+    route = models.ForeignKey(RouteMaster,on_delete=models.RESTRICT, related_name='order_data_master_route', null=True, blank=True)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='order_data_master_ccr', null=True, blank=True)
+    is_line_finished = models.BooleanField(default=False)
+    computed_DD = models.DateField(null=True, blank=True)
+    can_finish_from_ui = models.BooleanField(default=False)
+    is_manual_buffer_assigned = models.BooleanField(default=False)
+    expected_due_date = models.DateField(null=True, blank=True)
+    customer = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='order_data_master_customer', null=True, blank=True)
+    order_stage = models.ForeignKey(OrderStageMaster, on_delete=models.RESTRICT, related_name='order_data_master_order_stage', null=True, blank=True)
+    order_type = models.CharField(max_length=10)
+    scheduled_on = models.DateField(null=True, blank=True)
+    order_clearance_flag = models.CharField(max_length=1)
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
 
     class Meta:
-        db_table = 'MTO_LineItemData'
+        db_table = 'OrderData'
+
         constraints = [
-            models.UniqueConstraint(fields=['order_id', 'line_id'], name='MTO_LineItemData_PK')
+            models.UniqueConstraint(fields=['order_id', 'line_id'], name='Order_Data_PK')
         ]
  
     def __str__(self):
-        return f'{self.order_id}-{self.line_id}'
+        return f'Order {self.order_id}-{self.line_id}'
+
+# ========================================================
+# OrderBufferMapping model
+# ========================================================
+class OrderBufferMapping(models.Model):
+    order = models.ForeignKey(OrderData, on_delete=models.RESTRICT, related_name='order_buffer_mapping_order_data')
+    buffer = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='order_buffer_mapping_master_buffer')
+    buffer_date = models.DecimalField(max_digits=13, decimal_places=2, null=True)
+
+    class Meta:
+        db_table = 'Map_Order_Buffer'
+
+    def __str__(self):
+        return f'{self.order}-{self.buffer}-{self.buffer_date}'
     
 # ========================================================
 # LineCCRDetails model
@@ -613,8 +704,7 @@ class DDQMultiStage(models.Model):
 # ========================================================
 class DDQChangesLog(models.Model):
 
-    order_id = models.CharField(max_length=200)
-    line_id = models.CharField(max_length= 250, null=True, blank= True)
+    order = models.ForeignKey(OrderData, on_delete=models.RESTRICT, related_name='ddq_changes_log_order_data')
     org_due_date = models.DateField()
     is_unscheduled = models.BooleanField(default=False)
     is_due_date_changed = models.BooleanField(default=False)
@@ -625,7 +715,7 @@ class DDQChangesLog(models.Model):
         db_table = 'DDQChanges_Log'  
  
     def __str__(self):
-        return f'{self.order_id}-{self.line_id}'
+        return f'{self.order}'
 
 # ========================================================
 # Attributes_Order model
@@ -1032,46 +1122,6 @@ class RouteDetails(models.Model):
         return f'Order {self.route}-{self.ccr}-{self.position}'
 
 # ========================================================
-# POOGIMajorReason model
-# ========================================================
-class POOGIMajorReason(models.Model):
-    major_reason_id = models.IntegerField(primary_key=True)
-    major_reason_code = models.CharField(max_length=50)
-    major_reason_desc = models.CharField(max_length=200)
-    plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='poogi_major_reason_master_plant', null=True, blank= True)
-    is_valid = models.BooleanField(default=True)
-    class Meta:
-        db_table = 'POOGI_MajorReason'
-        constraints = [
-            models.UniqueConstraint(
-                fields=["major_reason_id", "major_reason_code"], name="POOGI_MajorReason_PK"
-            )
-        ]
- 
-    def __str__(self):
-        return f'POOGIMajorReason {self.major_reason_id}-{self.major_reason_desc}'
-
-# ========================================================
-# POOGIMinorReason model
-# ========================================================
-class POOGIMinorReason(models.Model):
-    minor_reason_id = models.IntegerField(primary_key=True)
-    minor_reason_code = models.CharField(max_length=50)
-    minor_reason_desc = models.CharField(max_length=200)
-    major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='poogi_minor_reason_poogi_major_reason')
-    is_valid = models.BooleanField(default=True)
-    class Meta:
-        db_table = 'POOGI_MinorReason'
-        constraints = [
-            models.UniqueConstraint(
-                fields=["minor_reason_id", "minor_reason_code", "major_reason"], name="POOGI_MinorReason_PK"
-            )
-        ]
- 
-    def __str__(self):
-        return f'POOGIMinorReason {self.minor_reason_id}-{self.minor_reason_desc}-{self.major_reason}'
-
-# ========================================================
 # POOGIDailyData model
 # ========================================================
 class POOGIDailyData(models.Model):
@@ -1157,11 +1207,12 @@ class UIReportConfigurations(models.Model):
 # MarkToBeDeleted model
 # ========================================================
 class MarkToBeDeleted(models.Model):
-    order_id = models.CharField(max_length=200, primary_key=True)
-    prod_buff_id = models.IntegerField()    
-    prod_buff_date = models.DateField(null=True, blank=True)
-    proc_rope_id = models.IntegerField(null=True, blank=True)
-    proc_rope_date = models.DateField(null=True, blank=True)
+    order_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=250)
+    order_key = models.CharField(primary_key=True ,max_length=500)
+    item = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='order_data_master_item')
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='order_data_master_plant') 
+    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='order_data_master_dept')
     due_date = models.DateField(null=True, blank=True)
     planned_release_date = models.DateField(null=True, blank=True)
     actual_released_date = models.DateField(null=True, blank=True)
@@ -1172,14 +1223,25 @@ class MarkToBeDeleted(models.Model):
     color = models.CharField(max_length=20, null=True, blank=True)
     delay_days = models.IntegerField(null=True, blank=True)
     is_rm_released = models.BooleanField()
-    can_finish_from_ui = models.BooleanField()
-    is_manual_buffer_assigned = models.BooleanField()
+    major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='order_data_poogi_major_reason', null=True, blank=True)
+    minor_reason = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='order_data_poogi_minor_reason', null=True, blank=True)
+    total_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    pending_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    route = models.ForeignKey(RouteMaster,on_delete=models.RESTRICT, related_name='order_data_master_route', null=True, blank=True)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='order_data_master_ccr', null=True, blank=True)
+    is_line_finished = models.BooleanField(default=False)
+    computed_DD = models.DateField(null=True, blank=True)
+    can_finish_from_ui = models.BooleanField(default=False)
+    is_manual_buffer_assigned = models.BooleanField(default=False)
     expected_due_date = models.DateField(null=True, blank=True)
-    cust_code = models.CharField(max_length=20, null=True, blank=True)
-    cust_name = models.CharField(max_length=200, null=True, blank=True)
+    customer = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='order_data_master_customer', null=True, blank=True)
+    order_stage = models.ForeignKey(OrderStageMaster, on_delete=models.RESTRICT, related_name='order_data_master_order_stage', null=True, blank=True)
+    order_type = models.CharField(max_length=10)
+    scheduled_on = models.DateField(null=True, blank=True)
     order_clearance_flag = models.CharField(max_length=1)
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
-    deleteion_date = models.DateField()
+    deletion_date = models.DateField()
    
     class Meta:
         db_table = 'Mark_To_Be_Deleted'
@@ -1381,7 +1443,6 @@ class UserwiseUIReportConfigurations(models.Model):
  
     def __str__(self):
         return {self.user_name}-{self.reportName}-{self.state}
-
 
 # =======================================================
 # BOM Tables
