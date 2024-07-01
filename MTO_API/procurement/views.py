@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, SKUMaster, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory
+from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster
 
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
@@ -1178,6 +1178,11 @@ class GetRmPmBufferTrendMTOView(APIView):
                 #conversion of date into standard format
                 run_date_str = run_date.isoformat()
                 color = entry['color']
+                color  = color.capitalize()
+                if color == 'Blue':
+                    color = color[:2]
+                else:
+                    color = color[:1]
                 if run_date_str not in grouped_data:
                     grouped_data[run_date_str] = {}
                 count = entry['color_count']
