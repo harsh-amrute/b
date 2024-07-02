@@ -327,7 +327,7 @@ class POOGIMinorReason(models.Model):
 class CustomerMaster(models.Model):
     cust_code = models.CharField(max_length=200)
     cust_name = models.CharField(max_length=250)
-    attribute = models.CharField()
+    attribute = models.JSONField(null=True, blank=True)
     
     class Meta:
         db_table = 'Master_Customer'
