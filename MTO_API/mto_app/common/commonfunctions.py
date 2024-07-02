@@ -42,8 +42,11 @@ def api_response(data=None, msg=None, error=None, status_code=status.HTTP_200_OK
 
 
 #common function to fetch leaf nodes from BOMDetail
-def fetch_leaf_nodes():
-    parent_item_codes = BOMHeader.objects.values_list('parent_item_code', flat=True)
+def fetch_leaf_nodes(order_item_code = None):
+    if order_item_code:
+        parent_item_codes = BOMHeader.objects.filter(parent_item_code__in = order_item_code).values_list('parent_item_code', flat=True)
+    else:
+        parent_item_codes = BOMHeader.objects.values_list('parent_item_code', flat=True)
     filtered_bom_details = BOMDetail.objects.exclude(component_item_code__in=parent_item_codes)
     filtered_bom_details_list = list(filtered_bom_details.values())
     component_item_codes = {detail['component_item_code'] for detail in filtered_bom_details_list}
