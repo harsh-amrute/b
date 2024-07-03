@@ -1,7 +1,7 @@
 from django.urls import path
 from production.views import EnquiryResponseView, GetOrderReshedulingDataView
 
-from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRmPmCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRmPmBufferTrendMTOView
+from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRmPmCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRmPmBufferTrendMTOView , ExpiditingRmView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UserwiseUIReportConfigurationView
 
 urlpatterns = [
@@ -23,6 +23,6 @@ urlpatterns = [
     path('getEnquiryResponseData/', EnquiryResponseView.as_view(), name='Get Enquiry Response Data'),
     path('getRmPmCoverageData/', GetProdDataForRmPmCoverageView.as_view(), name='RM PM wise coverage'),
     path('getUserwiseUIReportConfigurationData/', UserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
-    path('getRmPmBufferTrendData/',GetRmPmBufferTrendMTOView.as_view(),name = ' Get RM PM buffer trend Data')
-    
+    path('getRmPmBufferTrendData/',GetRmPmBufferTrendMTOView.as_view(),name = ' Get RM PM buffer trend Data'),
+    path('getExpiditingRmData/',ExpiditingRmView.as_view(),name = ' Get expiditing Rm supplier graph data')
 ]

@@ -432,7 +432,7 @@ class UserPlantDeptMapping(models.Model):
 # ========================================================
 class DailyWorkingCalendar(models.Model):
 
-    lno = models.IntegerField(primary_key=True)
+    lno = models.IntegerField()
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='daily_working_calendar_master_plant')
     ccr = ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='daily_working_calendar_master_ccr')
     working_date = models.DateField()
@@ -645,6 +645,34 @@ class OrderData(models.Model):
  
     def __str__(self):
         return f'Order {self.order_id}-{self.line_id}'
+
+#MTOLineItem Data Model 
+# ========================================================
+# MTOLineItemData model
+# ========================================================
+class MTOLineItemData(models.Model):
+    order_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=250)
+    item_code = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='line_item_data_master_item')
+    plant_id = models.IntegerField() 
+    dept_id = models.IntegerField()
+    major_id = models.IntegerField(null=True, blank=True)
+    minor_id = models.IntegerField(null=True, blank=True)
+    total_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    pending_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    route_id = models.IntegerField(null=True, blank=True)
+    ccr_id = models.IntegerField(null=True, blank=True)   
+    line_entry_date = models.DateField()
+    is_finished = models.BooleanField(default=False)
+ 
+    class Meta:
+        db_table = 'MTO_LineItemData'
+        constraints = [
+            models.UniqueConstraint(fields=['order_id', 'line_id'], name='MTO_LineItemData_PK')
+        ]
+    def __str__(self):
+        return f'{self.order_id}-{self.line_id}'
 
 # ========================================================
 # OrderBufferMapping model
@@ -1013,7 +1041,7 @@ class OrderHistory(models.Model):
     minor_id = models.IntegerField(null=True, blank=True)    
     dept = models.CharField(max_length=200, null=True, blank=True)
     plant = models.CharField(max_length=200, null=True, blank=True)
-    cust_code = models.CharField(max_length=200, null=True, blank=True)
+    cust_code = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='order_history_master_customer', null=True, blank=True)
     cust_name = models.CharField(max_length=200, null=True, blank=True)
     oc01 = models.CharField(max_length=200, null=True, blank=True)
     oc02 = models.CharField(max_length=200, null=True, blank=True)
@@ -1284,7 +1312,7 @@ class OverallBMReport(models.Model):
     plant_name = models.CharField(max_length=200, null=True, blank=True)
     buffer_days = models.IntegerField(null=True, blank=True)
     expected_due_date = models.DateField(null=True, blank=True)
-    cust_code = models.CharField(max_length=20, null=True, blank=True)
+    cust_code = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='overall_bm_report_master_customer', null=True, blank=True)
     cust_name = models.CharField(max_length=200, null=True, blank=True)
     actual_released_date = models.DateField(null=True, blank=True)
     order_entry_date = models.DateField(null=True, blank=True)
@@ -1453,7 +1481,7 @@ class UserwiseUIReportConfigurations(models.Model):
 # ========================================================
 class ProjectionOrder(models.Model):
     order_id = models.CharField(max_length=200, primary_key=True)
-    cust_code = models.CharField(max_length=50, null=True, blank=True)
+    cust_code = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='projection_order_master_customer', null=True, blank=True)
     cust_name = models.CharField(max_length=50, null=True, blank=True)
     customer_expected_date = models.DateField()
     order_date = models.CharField(max_length=50)
