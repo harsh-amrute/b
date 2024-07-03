@@ -1163,29 +1163,31 @@ class GetProdDataForRMPMCoverageView(APIView):
 
 
 #Get RM/PM MTO Buffer Trend API
-class GetRMPMBufferTrendMTOView(APIView):
+class GetRMPMBufferTrendMTOMTAView(APIView):
     def get(self,request):
+        default_horizon = 90
         if request.GET:
             return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
         try:
-            ninety_days_back_date = date.today() - timedelta(days=90)
-            run_dates = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values('run_date','color').annotate(color_count = Count('id')).order_by('run_date')
+            ninety_days_back_date = date.today() - timedelta(days=default_horizon)
+            run_dates = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values('run_date','color','vf_order_type').annotate(color_count = Count('id')).order_by('run_date')
             logger.info("Order History fetched for previous 90 days in GetRmPmBufferTrendMTOView")
             grouped_data = {}
+            #color mapping for storing the color initiales in the response data
+            color_mapping = {'Black' : 'B','Blue': 'Bl','White':'W','Yellow':'Y','Red' : 'R','Green':'G'}
             for entry in run_dates:
                 run_date = entry['run_date']
                 #conversion of date into standard format
                 run_date_str = run_date.isoformat()
                 color = entry['color']
                 color  = color.capitalize()
-                if color == 'Blue':
-                    color = color[:2]
-                else:
-                    color = color[:1]
-                if run_date_str not in grouped_data:
-                    grouped_data[run_date_str] = {}
+                color = color_mapping.get(color)
+                if entry['vf_order_type'] not in grouped_data:
+                    grouped_data[entry['vf_order_type']] = {}
+                if run_date_str not in grouped_data[entry['vf_order_type']]:
+                    grouped_data[entry['vf_order_type']][run_date_str] = {}
                 count = entry['color_count']
-                grouped_data[run_date_str][color] = count
+                grouped_data[entry['vf_order_type']][run_date_str][color] = count
             return api_response(data = grouped_data,msg='Data fetched successfully for GetRmPmBufferTrendMTOView',status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred in GetRmPmBufferTrendMTOView: {str(e)}")
