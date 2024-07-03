@@ -1,8 +1,8 @@
 from django.urls import path
-from production.views import EnquiryResponseView, GetOrderReshedulingDataView
+from production.views import EnquiryResponseView
 
-from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRmPmCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRmPmBufferTrendMTOView , ExpiditingRmView
-from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UserwiseUIReportConfigurationView
+from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOView , ExpiditingRMView
+from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView
 
 urlpatterns = [
     path('getUIReportConfiguration/', UIReportConfigurationsView.as_view(), name='Get UIReport Configuration'),
@@ -21,8 +21,9 @@ urlpatterns = [
     path('getMaterialRequirementDayWiseData/', GetMaterialRequirementDayWiseDataView.as_view(), name='Get Material Requirement day wise Data'),
     path('getRunDate/', RunDateTimeView.as_view(), name='Get run date from RunDateTime'),
     path('getEnquiryResponseData/', EnquiryResponseView.as_view(), name='Get Enquiry Response Data'),
-    path('getRmPmCoverageData/', GetProdDataForRmPmCoverageView.as_view(), name='RM PM wise coverage'),
+    path('getRMPMCoverageData/', GetProdDataForRMPMCoverageView.as_view(), name='RM PM wise coverage'),
     path('getUserwiseUIReportConfigurationData/', UserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
-    path('getRmPmBufferTrendData/',GetRmPmBufferTrendMTOView.as_view(),name = ' Get RM PM buffer trend Data'),
-    path('getExpiditingRmData/',ExpiditingRmView.as_view(),name = ' Get expiditing Rm supplier graph data')
+    path('getRMPMBufferTrendData/',GetRMPMBufferTrendMTOView.as_view(),name = ' Get RM PM buffer trend Data'),
+    path('getExpiditingRMData/',ExpiditingRMView.as_view(),name = ' Get expiditing Rm supplier graph data'),
+    path('UpdateUserwiseUIReportConfigurationData/', UpdateUserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
 ]

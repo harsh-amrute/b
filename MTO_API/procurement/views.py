@@ -1022,7 +1022,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
 #GET API for RM/PM coverage 
-class GetProdDataForRmPmCoverageView(APIView):
+class GetProdDataForRMPMCoverageView(APIView):
     pagination_class = CustomPagination
     def get(self, request,filter_body = None):
         try:
@@ -1163,7 +1163,7 @@ class GetProdDataForRmPmCoverageView(APIView):
 
 
 #Get RM/PM MTO Buffer Trend API
-class GetRmPmBufferTrendMTOView(APIView):
+class GetRMPMBufferTrendMTOView(APIView):
     def get(self,request):
         if request.GET:
             return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
@@ -1193,7 +1193,7 @@ class GetRmPmBufferTrendMTOView(APIView):
 
 
 #Get Expiditing RM supplier Data API
-class ExpiditingRmView(APIView):
+class ExpiditingRMView(APIView):
     @swagger_auto_schema(
         manual_parameters=[
             openapi.Parameter(
