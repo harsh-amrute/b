@@ -413,21 +413,6 @@ class UserPlantDeptMapping(models.Model):
         return f'{self.user_name}-{self.plant}-{self.dept}'
 
 # ========================================================
-# UserPlantDeptMapping model
-# ========================================================
-class UserPlantDeptMapping(models.Model):
-
-    user_name = models.CharField(max_length=200)
-    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='user_plant_dept_mapping_master_plant')
-    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='user_plant_dept_mapping_master_dept') 
-
-    class Meta:
-        db_table = 'Map_User_Plant_Dept'
- 
-    def __str__(self):
-        return f'{self.user_name}-{self.plant}-{self.dept}'
-
-# ========================================================
 # DailyWorkingCalendar model
 # ========================================================
 class DailyWorkingCalendar(models.Model):
@@ -1461,16 +1446,17 @@ class RunDateTime(models.Model):
 # ========================================================
 
 class UserwiseUIReportConfigurations(models.Model):
-    userwise_ui_report_config_id = models.IntegerField(primary_key=True)
+    userwise_ui_report_config_id = models.AutoField(primary_key=True)
     user_name = models.CharField(max_length=200)
-    report_name = models.CharField(max_length=200)
+    report_name_id = models.IntegerField()
     columns_settings = models.JSONField()
     updated_on = models.DateTimeField()
     class Meta:
         db_table = 'Userwise_UIReportConfigurations'
  
     def __str__(self):
-        return {self.user_name}-{self.reportName}-{self.state}
+        return {self.user_name}-{self.report_name}-{self.columns_settings}
+
 
 # =======================================================
 # BOM Tables
@@ -1496,7 +1482,7 @@ class ProjectionOrder(models.Model):
 # Projection_OrderDetails model
 # ========================================================
 class ProjectionOrderDetails(models.Model):
-    order_id = models.ForeignKey(ProjectionOrder, on_delete=models.CASCADE, related_name="projection_orders", related_query_name="projection_orders")
+    order = models.ForeignKey(ProjectionOrder, on_delete=models.CASCADE, related_name="projection_orders", related_query_name="projection_orders")
     line_item = models.CharField(max_length=200)
     item_code = models.CharField(max_length=50)
     quantity = models.DecimalField(max_digits=13, decimal_places=3)

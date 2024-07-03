@@ -53,3 +53,10 @@ class DeptMasterSerializer(serializers.ModelSerializer):
     class Meta:
         model = DeptMaster
         fields = '__all__'
+
+class UserwiseUIReportConfigurationsSerializer(serializers.Serializer):
+    un = serializers.CharField()
+    rn_id = serializers.IntegerField()
+    cs = serializers.JSONField()
+
+

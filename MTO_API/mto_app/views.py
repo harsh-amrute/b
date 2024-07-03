@@ -1,13 +1,14 @@
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer
+from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
 from .common.commonfunctions import api_response
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
 from .models import *
 import logging
+import datetime
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ class UIReportConfigurationsView(APIView):
         manual_parameters=[
             openapi.Parameter(
                 'report_name',
-                openapi.IN_PATH,
+                openapi.IN_QUERY,
                 description="Name of the report",
                 type=openapi.TYPE_STRING,
             ),
@@ -272,24 +273,67 @@ class UserwiseUIReportConfigurationView(APIView):
             400: openapi.Response(description="Bad Request"),
         },
         manual_parameters=[
-            openapi.Parameter(
-                'reportName',
-                openapi.IN_QUERY,
-                description="report for which logged in user have saved the settings ",
-                type=openapi.TYPE_STRING,
-            ),
+            openapi.Parameter('userName', openapi.IN_QUERY, description="logged in user name", type=openapi.TYPE_STRING),
+            openapi.Parameter('reportNameId', openapi.IN_QUERY, description="report for which logged in user have saved the settings", type=openapi.TYPE_STRING)
         ],
     )
 
     def get(self, request):
         try:
-            report_name = request.GET.get('reportName')
-            response_data = UserwiseUIReportConfigurations.objects.filter(report_name = report_name).values('columns_settings')
+            user_name = request.GET.get('userName')
+            report_name_id = request.GET.get('reportNameId')
+            response_data = UserwiseUIReportConfigurations.objects.filter(report_name_id = report_name_id, user_name = user_name).values('columns_settings')
             if response_data:
-                logger.info("Fetched userwise UI report configuration data from UserwiseUiReportConfiguration")
-                return api_response(data=response_data, msg="UserwiseUiReportConfiguration data fetched successfully", status_code=status.HTTP_200_OK)
+                logger.info("Fetched userwise UI report configuration data from User wise UI Report configuration")
+                return api_response(data=response_data, msg="User wise UI Report configuration data fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(msg="No records found", status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred at UserwiseUiReportConfiguration: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class UpdateUserwiseUIReportConfigurationView(APIView):
+    serializer_class = UserwiseUIReportConfigurationsSerializer
+
+    @swagger_auto_schema(
+        operation_description="Get records from UserwiseUiReportConfiguration table",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            400: openapi.Response(description="Bad Request"),
+        },
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'un': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'rn_id': openapi.Schema(type=openapi.TYPE_STRING, description='Report name id'),
+                    'cs': openapi.Schema(type=openapi.TYPE_STRING, description='columns settings')
+                },
+                required=['un', 'rn_id', 'cs']
+            )
+        ),
+    )
+
+    def put(self, request, *args, **kwargs):
+        try:
+            serializer = self.serializer_class(data=request.data, many=True)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            user_name = ''
+            report_name_id = ''
+            column_setting = ''
+            for item in data:
+                user_name = item['un']
+                report_name_id = item['rn_id']
+                column_setting=item['cs']
+            existing_record = UserwiseUIReportConfigurations.objects.filter(user_name = user_name, report_name_id = report_name_id)
+            if existing_record:
+                UserwiseUIReportConfigurations.objects.filter(user_name = user_name, report_name_id = report_name_id).update(columns_settings = column_setting)
+            else:
+                UserwiseUIReportConfigurations.objects.create(user_name = user_name, report_name_id = report_name_id, columns_settings = column_setting, updated_on = datetime.datetime.utcnow())
+            logger.info('All records updated successfully')
+            return api_response(msg='All records updated successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred at Update userwise UI report configuration: {e}')
+            return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
