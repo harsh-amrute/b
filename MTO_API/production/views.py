@@ -1,17 +1,73 @@
 from functools import reduce
 from operator import and_
-from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping
+from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, OrderData, OrderBufferMapping
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import api_response , CustomPagination
-from django.db.models import Q
+from django.db.models import Q, F
 
 #Create your views here.
 
 logger = logging.getLogger(__name__)
+
+
+class GetOrderReschedulingDataView(APIView):
+    pagination_class = CustomPagination
+
+    @swagger_auto_schema(
+        operation_description="Get data for Order Rescheduling screen",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }     
+    )
+
+    def get(self, request):
+        try:
+            print('Get Order Rescheduling data view processing started')
+
+            # Fetch all schedules orders
+            scheduledOrders =  OrderData.objects.filter(due_date__isnull = False).prefetch_related('route').annotate(oid=F('order_id'), lid=F('line_id') ,dd=F('due_date'), rnm=F('route__route_name'), odk=F('order_key')).values('oid','lid','odk','dd','rnm')
+            logger.info('All scheduled orders fetched')
+            #prepare order key list
+            order_key_list = [order['odk'] for order in scheduledOrders]
+
+            # Fetch buffer details for scheduled orders
+            order_buffer_data = OrderBufferMapping.objects.filter(order__in = order_key_list).prefetch_related('buffer').prefetch_related('buffer__buffer_type').values('order_id','buffer__buffer_size','buffer__buffer_type__buffer_type')
+            logger.info('Fetched buffer details for scheduled orders')
+            #create orderid bufferData map
+            order_id_buffer_map = {}
+            for data in order_buffer_data:
+                if data['order_id'] not in order_id_buffer_map:
+                    order_id_buffer_map[data['order_id']] = {}
+                typeName = data['buffer__buffer_type__buffer_type'].lower()
+                if 'prod' in typeName:
+                    order_id_buffer_map[data['order_id']]['PdSz'] = data['buffer__buffer_size']
+                elif 'proc' in typeName:
+                    order_id_buffer_map[data['order_id']]['PcSz'] = data['buffer__buffer_size']
+            logger.info('Order id and buffer mapping created')
+            
+            #prepare response data
+            response_data = []
+            for order in scheduledOrders:
+                order.update(order_id_buffer_map.get(order['odk']))
+                response_data.append(order)
+            logger.info('Response data for Get Order Rescheduling view created')
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(response_data, request)
+
+            logger.info("Returning the paginated response for Get Order Rescheduling view")
+            return paginator.get_paginated_response(paginated_response_data, msg="Order Rescheduling data fetched successfully", status_code=status.HTTP_200_OK)
+            
+        except Exception as ex:
+            logger.error(f"Exception occurred in Get Order Rescheduling Data Response : {str(ex)}")
+            return api_response(error=f"Object does not exist GetOrderReschedulingDataView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class EnquiryResponseView(APIView):
     pagination_class = CustomPagination
@@ -97,6 +153,7 @@ class EnquiryResponseView(APIView):
                         'proc_size' : itemType['proc_buff__buffer_size'], 
                         'prod_size' : itemType['prod_buff__buffer_size'], 
                     }
+
             logger.info("Fetched Item Types- Buffer mapping data")
 
             # create ccr-item_type-buffer mapping

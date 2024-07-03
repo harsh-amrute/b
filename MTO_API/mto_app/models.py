@@ -665,7 +665,7 @@ class MTOLineItemData(models.Model):
 class OrderBufferMapping(models.Model):
     order = models.ForeignKey(OrderData, on_delete=models.RESTRICT, related_name='order_buffer_mapping_order_data')
     buffer = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='order_buffer_mapping_master_buffer')
-    buffer_date = models.DecimalField(max_digits=13, decimal_places=2, null=True)
+    buffer_date = models.DateField(null=True, blank= True)
 
     class Meta:
         db_table = 'Map_Order_Buffer'
