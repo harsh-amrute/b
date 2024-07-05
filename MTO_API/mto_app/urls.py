@@ -26,5 +26,5 @@ urlpatterns = [
     path('getRMPMBufferTrendData/',GetRMPMBufferTrendMTOMTAView.as_view(),name = ' Get RM PM buffer trend Data'),
     path('getExpiditingRMData/',ExpiditingRMView.as_view(),name = ' Get expiditing Rm supplier graph data'),
     path('UpdateUserwiseUIReportConfigurationData/', UpdateUserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
-    path('GetOrderReschedulingData/',GetOrderReschedulingDataView.as_view(),name = 'Get Order Rescheduling Data')
+    path('GetOrderReschedulingData/',GetOrderReschedulingDataView.as_view(),name = 'Get Order Rescheduling Data'),
 ]

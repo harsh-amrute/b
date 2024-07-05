@@ -1223,7 +1223,10 @@ class ExpiditingRMView(APIView):
             order_ids = [order['order_id'] for order in orders]
             component_item_codes = fetch_leaf_nodes(order_item_codes)
             batchwise_component = BatchwiseComponentAllocation.objects.filter(order_id__in = order_ids,item_code__in = component_item_codes).values(
-                'order_id','line_item','item_code','order_remaining')    
+                'order_id','line_item','item_code','order_remaining')  
+            item_codes_for_desc = [batch['item_code'] for batch in batchwise_component]
+            item_desc = ItemMaster.objects.filter(item_code__in = item_codes_for_desc).values('item_code','item_description')  
+            item_desc_map = {item['item_code'] : item['item_description'] for item in item_desc}
             rm_count_dict = defaultdict(int)
             unique_entries = set()
             for component in batchwise_component:
@@ -1241,7 +1244,15 @@ class ExpiditingRMView(APIView):
                 rmCount = len(sorted_item_code_dict)
             rm_order_count_dict = dict(list(sorted_item_code_dict.items())[:rmCount])
             response_data = []
-            response_data.append(rm_order_count_dict)
+            for rm,value in rm_order_count_dict.items():
+                rmdesc = item_desc_map.get(rm)
+                data = {
+                    'rmname' : rm,
+                    'rmCount' : value,
+                    'rmDesc' : rmdesc
+                }
+                response_data.append(data)
+            # response_data.append(rm_order_count_dict)
             return api_response(data = response_data,msg="Data fetched Successfully for the ExpiditingRmSupplierView",status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred in ExpiditingRmSupplierView: {str(e)}")
