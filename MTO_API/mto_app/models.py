@@ -325,12 +325,17 @@ class POOGIMinorReason(models.Model):
 # CustomerMaster model
 # ========================================================
 class CustomerMaster(models.Model):
-    cust_code = models.CharField(max_length=200, primary_key=True)
+    cust_code = models.CharField(max_length=200)
     cust_name = models.CharField(max_length=250)
     attribute = models.JSONField(null=True, blank=True)
     
     class Meta:
         db_table = 'Master_Customer'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cust_code", "cust_name"], name="Master_Customer_PK"
+            )
+        ]
  
     def __str__(self):
         return f'CustomerMaster {self.cust_code}-{self.cust_name}'
@@ -480,7 +485,7 @@ class OrderAttributeDataRaw(models.Model):
 # ========================================================
 class LineAttributeDataRaw(models.Model):
     order_id = models.CharField(max_length=200)
-    line_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=250)
     attributes = models.JSONField()
 
     class Meta:
@@ -870,7 +875,7 @@ class BMReportRemarks(models.Model):
 # ========================================================
 class OrderDataProcessed(models.Model):
     order_id = models.CharField(max_length=200, null=True, blank=True)
-    line_id = models.CharField(max_length=200, null=True, blank=True)
+    line_id = models.CharField(max_length=250, null=True, blank=True)
     order_key = models.CharField(max_length=200, null=True, blank=True)
     item_code = models.CharField(max_length=100, null=True, blank=True)
     item_desc = models.CharField(max_length=200, null=True, blank=True)
@@ -940,7 +945,7 @@ class HolidayCalendar(models.Model):
 # ========================================================
 class OrderDataRaw(models.Model):
     order_id = models.CharField(max_length=200, null=True, blank=True)
-    line_id = models.CharField(max_length=200, null=True, blank=True)
+    line_id = models.CharField(max_length=250, null=True, blank=True)
     order_key = models.CharField(max_length=200, null=True, blank=True)
     item_code = models.CharField(max_length=100, null=True, blank=True)
     item_desc = models.CharField(max_length=200, null=True, blank=True)
@@ -970,7 +975,7 @@ class OrderDataRaw(models.Model):
 # ========================================================
 class MTOExclusion(models.Model):
     order_id = models.CharField(max_length=200, null=True, blank=True)
-    line_id = models.CharField(max_length=200, null=True, blank=True)
+    line_id = models.CharField(max_length=250, null=True, blank=True)
     exclusion_type = models.CharField(max_length=200, null=True, blank=True)
     c01 = models.CharField(max_length=200, null=True, blank=True)
     c02 = models.CharField(max_length=200, null=True, blank=True)
@@ -993,7 +998,7 @@ class MTOExclusion(models.Model):
 # ========================================================
 class OrderExclusion(models.Model):
     order_id = models.CharField(max_length=200, null=True, blank=True)
-    line_id = models.CharField(max_length=200, null=True, blank=True)
+    line_id = models.CharField(max_length=250, null=True, blank=True)
     c01 = models.CharField(max_length=200, null=True, blank=True)
     c02 = models.CharField(max_length=200, null=True, blank=True)
     c03 = models.CharField(max_length=200, null=True, blank=True)
@@ -1016,7 +1021,7 @@ class OrderExclusion(models.Model):
 class OrderHistory(models.Model):
     run_date =  models.DateField(null=True, blank=True)
     order_id = models.CharField(max_length=200, null=True, blank=True)
-    line_id = models.CharField(max_length=200, null=True, blank=True)
+    line_id = models.CharField(max_length=250, null=True, blank=True)
     delay_days = models.IntegerField(null=True, blank=True)
     total_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     pending_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
@@ -1031,46 +1036,8 @@ class OrderHistory(models.Model):
     cust_code = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='order_history_master_customer', null=True, blank=True)
     cust_name = models.CharField(max_length=200, null=True, blank=True)
     vf_order_type = models.CharField(max_length=10)
-    oc01 = models.CharField(max_length=200, null=True, blank=True)
-    oc02 = models.CharField(max_length=200, null=True, blank=True)
-    oc03 = models.CharField(max_length=200, null=True, blank=True)
-    oc04 = models.CharField(max_length=200, null=True, blank=True)
-    oc05 = models.CharField(max_length=200, null=True, blank=True)
-    oc06 = models.CharField(max_length=200, null=True, blank=True)
-    oc07 = models.CharField(max_length=200, null=True, blank=True)
-    oc08 = models.CharField(max_length=200, null=True, blank=True)
-    oc09 = models.CharField(max_length=200, null=True, blank=True)
-    oc10 = models.CharField(max_length=200, null=True, blank=True)
-    oc11 = models.CharField(max_length=200, null=True, blank=True)
-    oc12 = models.CharField(max_length=200, null=True, blank=True)
-    oc13 = models.CharField(max_length=200, null=True, blank=True)
-    oc14 = models.CharField(max_length=200, null=True, blank=True)
-    oc15 = models.CharField(max_length=200, null=True, blank=True)
-    oc16 = models.CharField(max_length=200, null=True, blank=True)
-    oc17 = models.CharField(max_length=200, null=True, blank=True)
-    oc18 = models.CharField(max_length=200, null=True, blank=True)
-    oc19 = models.CharField(max_length=200, null=True, blank=True)
-    oc20 = models.CharField(max_length=200, null=True, blank=True)
-    lc01 = models.CharField(max_length=200, null=True, blank=True)
-    lc02 = models.CharField(max_length=200, null=True, blank=True)
-    lc03 = models.CharField(max_length=200, null=True, blank=True)
-    lc04 = models.CharField(max_length=200, null=True, blank=True)
-    lc05 = models.CharField(max_length=200, null=True, blank=True)
-    lc06 = models.CharField(max_length=200, null=True, blank=True)
-    lc07 = models.CharField(max_length=200, null=True, blank=True)
-    lc08 = models.CharField(max_length=200, null=True, blank=True)
-    lc09 = models.CharField(max_length=200, null=True, blank=True)
-    lc10 = models.CharField(max_length=200, null=True, blank=True)
-    lc11 = models.CharField(max_length=200, null=True, blank=True)
-    lc12 = models.CharField(max_length=200, null=True, blank=True)
-    lc13 = models.CharField(max_length=200, null=True, blank=True)
-    lc14 = models.CharField(max_length=200, null=True, blank=True)
-    lc15 = models.CharField(max_length=200, null=True, blank=True)
-    lc16 = models.CharField(max_length=200, null=True, blank=True)
-    lc17 = models.CharField(max_length=200, null=True, blank=True)
-    lc18 = models.CharField(max_length=200, null=True, blank=True)
-    lc19 = models.CharField(max_length=200, null=True, blank=True)
-    lc20 = models.CharField(max_length=200, null=True, blank=True)
+    order_attributes = models.JSONField(null=True, blank=True)
+    line_attributes = models.JSONField(null=True, blank=True)
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     class Meta:
         db_table = 'Order_History'
@@ -1083,7 +1050,7 @@ class OrderHistory(models.Model):
 # ========================================================
 class OrderwiseMultiCCRQty(models.Model):
     order_id = models.CharField(max_length=200, null=True, blank=True)
-    line_id = models.CharField(max_length=200, null=True, blank=True)
+    line_id = models.CharField(max_length=250, null=True, blank=True)
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='orderwise_mulit_ccr_qty_master_ccr', null=True, blank=True)
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'), null=True, blank=True)
 
@@ -1103,7 +1070,7 @@ class OrderwiseMultiCCRQty(models.Model):
 # ========================================================
 class OrderwiseProcessingCCR(models.Model):
     order_id = models.CharField(max_length=200, null=True, blank=True)
-    line_id = models.CharField(max_length=200, null=True, blank=True)
+    line_id = models.CharField(max_length=250, null=True, blank=True)
     processing_ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='orderwise_processing_ccr_master_ccr', null=True, blank=True)
     processing_ccr_position = models.IntegerField(null=True, blank=True)
 
@@ -1465,12 +1432,16 @@ class UserwiseUIReportConfigurations(models.Model):
 # SupplierMaster model
 # ========================================================
 class SupplierMaster(models.Model):
-    supplier_code = models.CharField(max_length=200, primary_key=True)
+    supplier_code = models.CharField(max_length=200)
     supplier_name = models.CharField(max_length=250)
-    supplier_desc = models.CharField(max_length=200)
     
     class Meta:
         db_table = 'Master_Supplier'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["supplier_code", "supplier_name"], name="Master_Supplier_PK"
+            )
+        ]
  
     def __str__(self):
         return f'SupplierMaster {self.supplier_code}-{self.supplier_name}'
