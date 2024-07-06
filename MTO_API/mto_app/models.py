@@ -8,19 +8,19 @@ from django.db import models
 # ======================================================== 
 
 # ========================================================
-# Critical_Files model
+# Input_Files model
 # ========================================================
-class CriticalFiles(models.Model):
-
-    path = models.CharField(max_length=500)
-    file_name = models.CharField(max_length=500)
-    file_type = models.CharField(max_length=200)
-    is_exists = models.BooleanField()
-    resolved_path = models.CharField(max_length=200)
-    resolved_file_name = models.CharField(max_length=200)
+class InputFiles(models.Model):
+    file_name = models.CharField(max_length=50)
+    input_folder = models.CharField(max_length=100)
+    file_type = models.CharField(max_length=1)
+    day = models.IntegerField()
+    is_critical = models.BooleanField()
+    variable_name = models.CharField(max_length=100)
+    resolved_filename = models.CharField(max_length=50, null=True, blank=True)
 
     class Meta:
-        db_table = 'Critical_Files'
+        db_table = 'Input_Files'
 
     def __str__(self):
         return f'{self.file_name}'
@@ -325,17 +325,12 @@ class POOGIMinorReason(models.Model):
 # CustomerMaster model
 # ========================================================
 class CustomerMaster(models.Model):
-    cust_code = models.CharField(max_length=200)
+    cust_code = models.CharField(max_length=200, primary_key=True)
     cust_name = models.CharField(max_length=250)
     attribute = models.JSONField(null=True, blank=True)
     
     class Meta:
         db_table = 'Master_Customer'
-        constraints = [
-            models.UniqueConstraint(
-                fields=["cust_code", "cust_name"], name="Master_Customer_PK"
-            )
-        ]
  
     def __str__(self):
         return f'CustomerMaster {self.cust_code}-{self.cust_name}'
@@ -435,17 +430,64 @@ class PlantHolidayList(models.Model):
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_master_plant')
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_master_ccr')
     is_week_day = models.BooleanField(default=False)
-    day_of_week = models.CharField(max_length=200, blank=True, null= True)    
-    holiday_start_date = models.DateField(blank=True, null= True)
-    holiday_end_date = models.DateField(blank=True, null= True)
+    day_of_week = models.CharField(max_length=200)    
+    holiday_start_date = models.DateField()
+    holiday_end_date = models.DateField()
     is_working_day = models.BooleanField(default= False)    
-    description = models.CharField(max_length=200, blank=True)
+    description = models.CharField(max_length=200)
 
     class Meta:
         db_table = 'Plant_Holiday_List'   
  
     def __str__(self):
         return f'{self.plant}-{self.ccr}'
+
+# ========================================================
+# PlantHolidayListLog model
+# ========================================================
+class PlantHolidayListLog(models.Model):
+    is_week_day = models.BooleanField()
+    day_of_week = models.CharField(max_length=200)    
+    holiday_start_date = models.DateField()
+    holiday_end_date = models.DateField()
+    is_working_day = models.BooleanField()    
+    description = models.CharField(max_length=200)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_log_master_ccr')
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_log_master_plant')
+    execution_date = models.CharField(max_length=50)
+
+    class Meta:
+        db_table = 'Plant_Holiday_List_Log'   
+ 
+    def __str__(self):
+        return f'{self.plant}-{self.ccr}-{self.execution_date}'
+
+# ========================================================
+# OrderAttributeDataRaw model
+# ========================================================
+class OrderAttributeDataRaw(models.Model):
+    order_id = models.CharField(max_length=200)
+    attributes = models.JSONField()
+
+    class Meta:
+        db_table = 'Order_Attribute_Data_Raw'   
+ 
+    def __str__(self):
+        return f'{self.order_id}'
+
+# ========================================================
+# LineAttributeDataRaw model
+# ========================================================
+class LineAttributeDataRaw(models.Model):
+    order_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=200)
+    attributes = models.JSONField()
+
+    class Meta:
+        db_table = 'Line_Attribute_Data_Raw'   
+ 
+    def __str__(self):
+        return f'{self.order_id}'
 
 # ========================================================
 # MTAOrderDataRaw model
@@ -849,26 +891,6 @@ class OrderDataProcessed(models.Model):
     dept = models.CharField(max_length=200, null=True, blank=True)
     plant = models.CharField(max_length=200, null=True, blank=True)
     can_finish_from_ui = models.CharField(max_length=200, null=True, blank=True)
-    c01 = models.CharField(max_length=200, null=True, blank=True)
-    c02 = models.CharField(max_length=200, null=True, blank=True)
-    c03 = models.CharField(max_length=200, null=True, blank=True)
-    c04 = models.CharField(max_length=200, null=True, blank=True)
-    c05 = models.CharField(max_length=200, null=True, blank=True)
-    c06 = models.CharField(max_length=200, null=True, blank=True)
-    c07 = models.CharField(max_length=200, null=True, blank=True)
-    c08 = models.CharField(max_length=200, null=True, blank=True)
-    c09 = models.CharField(max_length=200, null=True, blank=True)
-    c10 = models.CharField(max_length=200, null=True, blank=True)
-    c11 = models.CharField(max_length=200, null=True, blank=True)
-    c12 = models.CharField(max_length=200, null=True, blank=True)
-    c13 = models.CharField(max_length=200, null=True, blank=True)
-    c14 = models.CharField(max_length=200, null=True, blank=True)
-    c15 = models.CharField(max_length=200, null=True, blank=True)
-    c16 = models.CharField(max_length=200, null=True, blank=True)
-    c17 = models.CharField(max_length=200, null=True, blank=True)
-    c18 = models.CharField(max_length=200, null=True, blank=True)
-    c19 = models.CharField(max_length=200, null=True, blank=True)
-    c20 = models.CharField(max_length=200, null=True, blank=True)
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     class Meta:
         db_table = 'OrderData_Processed'
@@ -936,26 +958,6 @@ class OrderDataRaw(models.Model):
     dept = models.CharField(max_length=200, null=True, blank=True)
     plant = models.CharField(max_length=200, null=True, blank=True)
     can_finish_from_ui = models.CharField(max_length=200, null=True, blank=True)
-    c01 = models.CharField(max_length=200, null=True, blank=True)
-    c02 = models.CharField(max_length=200, null=True, blank=True)
-    c03 = models.CharField(max_length=200, null=True, blank=True)
-    c04 = models.CharField(max_length=200, null=True, blank=True)
-    c05 = models.CharField(max_length=200, null=True, blank=True)
-    c06 = models.CharField(max_length=200, null=True, blank=True)
-    c07 = models.CharField(max_length=200, null=True, blank=True)
-    c08 = models.CharField(max_length=200, null=True, blank=True)
-    c09 = models.CharField(max_length=200, null=True, blank=True)
-    c10 = models.CharField(max_length=200, null=True, blank=True)
-    c11 = models.CharField(max_length=200, null=True, blank=True)
-    c12 = models.CharField(max_length=200, null=True, blank=True)
-    c13 = models.CharField(max_length=200, null=True, blank=True)
-    c14 = models.CharField(max_length=200, null=True, blank=True)
-    c15 = models.CharField(max_length=200, null=True, blank=True)
-    c16 = models.CharField(max_length=200, null=True, blank=True)
-    c17 = models.CharField(max_length=200, null=True, blank=True)
-    c18 = models.CharField(max_length=200, null=True, blank=True)
-    c19 = models.CharField(max_length=200, null=True, blank=True)
-    c20 = models.CharField(max_length=200, null=True, blank=True)
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     class Meta:
         db_table = 'OrderData_Raw'
@@ -1416,7 +1418,7 @@ class RejectedMaster(models.Model):
 # RunAbortReasons model
 # ========================================================
 class RunAbortReasons(models.Model):
-    file = models.ForeignKey(CriticalFiles, on_delete=models.RESTRICT, related_name='run_abort_reason_critical_files')
+    file = models.ForeignKey(InputFiles, on_delete=models.RESTRICT, related_name='run_abort_reason_input_files')
     run_date_time = models.DateTimeField()
     reason = models.CharField(max_length=512)
     class Meta:
@@ -1457,6 +1459,34 @@ class UserwiseUIReportConfigurations(models.Model):
  
     def __str__(self):
         return {self.user_name}-{self.report_name}-{self.columns_settings}
+
+
+# ========================================================
+# SupplierMaster model
+# ========================================================
+class SupplierMaster(models.Model):
+    supplier_code = models.CharField(max_length=200, primary_key=True)
+    supplier_name = models.CharField(max_length=250)
+    supplier_desc = models.CharField(max_length=200)
+    
+    class Meta:
+        db_table = 'Master_Supplier'
+ 
+    def __str__(self):
+        return f'SupplierMaster {self.supplier_code}-{self.supplier_name}'
+        
+# ========================================================
+# OrderSupplierMapping model
+# ========================================================
+class ItemSupplierMapping(models.Model):
+    item = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='item_supplier_mapping_master_item')
+    supplier = models.ForeignKey(SupplierMaster, on_delete=models.RESTRICT, related_name='item_supplier_mapping_master_supplier')
+
+    class Meta:
+        db_table = 'Map_Order_Supplier'
+
+    def __str__(self):
+        return f'{self.order}-{self.supplier}'
 
 
 # =======================================================
@@ -1602,7 +1632,8 @@ class CalculateBOMRequirement(models.Model):
     component_item_code = models.CharField(max_length=50)
     component_requirement = models.DecimalField(max_digits=13, decimal_places=3)
     bom_level = models.IntegerField()
-    prev_srl_no = models.CharField(max_length=50)
+    prev_srl_no = models.CharField(max_length=50, null=True, blank=True)
+    item_srl_no = models.CharField(max_length=50)
 
     class Meta:
         db_table = 'Calculate_BOMRequirement'
@@ -1632,6 +1663,7 @@ class BatchwiseComponentAllocation(models.Model):
     identifier = models.CharField(max_length=50, null=True, blank=True)
     simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
     open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    item_srl_no = models.CharField(max_length=100)
 
     class Meta:
         db_table = 'Batchwise_ComponentAllocation'
