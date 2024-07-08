@@ -1232,8 +1232,7 @@ class ExpiditingRMView(APIView):
             if int(rm_horizon)>maxAllowedHorizon or int(sup_horizon)>maxAllowedHorizon:
                     return api_response(msg="Data beyond 90 days cannot be shown",status_code=status.HTTP_400_BAD_REQUEST)
 
-            horizon_date = date.today() + timedelta(days=int(rm_horizon if rm_flag else sup_horizon))  
-            print(horizon_date)          
+            horizon_date = date.today() + timedelta(days=int(rm_horizon if rm_flag else sup_horizon))          
             orders = OrderData.objects.filter(planned_release_date__lte = horizon_date,planned_release_date__gte = date.today(),is_rm_released = False).values('order_id','item','line_id') 
             logger.info('Order data is fetched from the order data model')
 
