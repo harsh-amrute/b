@@ -56,3 +56,8 @@ def fetch_leaf_nodes(order_item_code = None):
 # Sort the data based on "rmc": item_code in alphabetical order
 def sort_key(s):                 
     return [int(text) if text.isdigit() else text.lower() for text in re.split('(\d+)', s)] 
+
+# Color mapping for API's to avoid bigger json structure and get color initials
+def color_mapping():
+    color_map = {'Black':'B',"Blue":'Bl','Yellow':'Y','Red':'R','Green':'G','White':'W'}
+    return color_map

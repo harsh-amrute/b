@@ -1195,7 +1195,7 @@ class GetRMPMBufferTrendMTOMTAView(APIView):
 
 
 #Get Expiditing RM supplier Data API
-class ExpiditingRMView(APIView):
+class ExpiditingRMAndSupplierView(APIView):
     @swagger_auto_schema(
         manual_parameters=[
             openapi.Parameter(
@@ -1294,3 +1294,4 @@ class ExpiditingRMView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred in ExpiditingRmSupplierView: {str(e)}")
             return api_response(error=f"Failed due to the exception in ExpiditingRmSupplierView {str(e)}",status_code=status.HTTP_400_BAD_REQUEST)
+
