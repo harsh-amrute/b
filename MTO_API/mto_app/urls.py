@@ -1,7 +1,7 @@
 from django.urls import path
-from production.views import EnquiryResponseView, GetOrderReschedulingDataView
+from production.views import EnquiryResponseView, GetOrderReschedulingDataView,BMTrendDataView
 
-from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMView
+from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView
 
 urlpatterns = [
@@ -24,7 +24,9 @@ urlpatterns = [
     path('getRMPMCoverageData/', GetProdDataForRMPMCoverageView.as_view(), name='RM PM wise coverage'),
     path('getUserwiseUIReportConfigurationData/', UserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
     path('getRMPMBufferTrendData/',GetRMPMBufferTrendMTOMTAView.as_view(),name = ' Get RM PM buffer trend Data'),
-    path('getExpiditingRMData/',ExpiditingRMView.as_view(),name = ' Get expiditing Rm supplier graph data'),
+    path('getExpiditingRMData/',ExpiditingRMAndSupplierView.as_view(),name = ' Get expiditing Rm supplier graph data'),
     path('UpdateUserwiseUIReportConfigurationData/', UpdateUserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
     path('GetOrderReschedulingData/',GetOrderReschedulingDataView.as_view(),name = 'Get Order Rescheduling Data'),
+    path('getBMTrendData/',BMTrendDataView.as_view(),name = 'Get BM trend data '),
+    
 ]

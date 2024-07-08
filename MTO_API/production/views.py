@@ -1,13 +1,15 @@
 from functools import reduce
 from operator import and_
-from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, OrderData, OrderBufferMapping
+from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, OrderData, OrderBufferMapping , OrderHistory
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response , CustomPagination
-from django.db.models import Q, F
+from mto_app.common.commonfunctions import api_response , CustomPagination,color_mapping
+from django.db.models import Q, F,Count
+from datetime import date,timedelta
+
 
 #Create your views here.
 
@@ -208,3 +210,32 @@ class EnquiryResponseView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in Enquiry Response View: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+# Get BM Trend API
+class BMTrendDataView(APIView):
+    def get(self,request):
+        default_horizon = 90
+        if request.GET:
+            return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
+        try:
+            ninety_days_back_date = date.today() - timedelta(days = default_horizon)
+            distinct_orders = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values('order_id','line_id','color','run_date').distinct().order_by('run_date')
+            logger.info('Distinct orders have been fetched for previous 90 days from orderhistory')
+            orders = distinct_orders.values('run_date','color').annotate(color_count = Count('color')).order_by('run_date','color')
+            logger.info('Color count for a specific run date')
+            result = {}
+            color_map = color_mapping()
+            for order in orders:
+                run_date = order['run_date']
+                run_date = run_date.isoformat()
+                color = order['color']
+                color = color.capitalize()
+                color_initials = color_map.get(color)
+                colorcount = order['color_count']
+                if run_date not in result:
+                    result[run_date] = {}
+                result[run_date][color_initials] = colorcount
+            return api_response(data = result,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.info(f'An Exception has occurred in the BM Trend Data because of {str(e)}')
+            return api_response(msg=f'An Exception has occurred in the BM Trend Data because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
