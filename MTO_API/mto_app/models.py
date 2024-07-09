@@ -727,8 +727,8 @@ class LineCCRDetails(models.Model):
 
     order_id = models.CharField(max_length=200)
     line_id = models.CharField(max_length=250)
-    item_grp = models.CharField(max_length=50)
-    route = models.ForeignKey(RouteMaster, on_delete=models.RESTRICT, related_name='line_ccr_details_master_route')
+    item_grp = models.CharField(max_length=50, null=True, blank=True)
+    route = models.ForeignKey(RouteMaster, on_delete=models.RESTRICT, related_name='line_ccr_details_master_route', null=True)
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='line_ccr_details_master_ccr')
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
     order_load = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
@@ -1683,6 +1683,27 @@ class ReportConfiguration(models.Model):
  
     def __str__(self):
             return f'- {self.report_name}'
+
+# ========================================================
+# AttributeConfiguration model
+# ========================================================
+class AttributeConfiguration(models.Model):
+    attribute_type = models.CharField(max_length=50)
+    col_code = models.CharField(max_length=50)
+    short_name = models.CharField(max_length=10)
+    attribute_name = models.CharField(max_length=50)
+    filter_sequence = models.IntegerField()
+ 
+    class Meta:
+        db_table = 'Attribute_Config'
+        constraints = [
+                models.UniqueConstraint(
+                fields=["attribute_type", "col_code", "short_name", "attribute_name", "filter_sequence"], name="PK_attr_config"
+            )
+        ]
+ 
+    def __str__(self):
+            return f'- {self.attribute_type}-{self.attribute_name}'
 
 
 
