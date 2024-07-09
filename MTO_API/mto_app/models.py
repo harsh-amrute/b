@@ -716,6 +716,9 @@ class OrderBufferMapping(models.Model):
 
     class Meta:
         db_table = 'Map_Order_Buffer'
+        constraints = [
+            models.UniqueConstraint(fields=['order', 'buffer'], name='OrderBufferMapping_PK')
+        ]
 
     def __str__(self):
         return f'{self.order}-{self.buffer}-{self.buffer_date}'
