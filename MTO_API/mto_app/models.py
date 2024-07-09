@@ -770,6 +770,7 @@ class DDQChangesLog(models.Model):
     is_due_date_changed = models.BooleanField(default=False)
     user_name = models.CharField(max_length=200)
     updated_on = models.DateTimeField()
+    reason = models.CharField(max_length=1000, null=True, blank=True)
 
     class Meta:
         db_table = 'DDQChanges_Log'  
