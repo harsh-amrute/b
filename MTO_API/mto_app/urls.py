@@ -1,5 +1,5 @@
 from django.urls import path
-from production.views import EnquiryResponseView, GetOrderReschedulingDataView,BMTrendDataView
+from production.views import EnquiryResponseView, GetOrderReschedulingDataView,BMTrendDataView, UpdateOrderDueDateView
 
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView
@@ -28,5 +28,5 @@ urlpatterns = [
     path('UpdateUserwiseUIReportConfigurationData/', UpdateUserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
     path('GetOrderReschedulingData/',GetOrderReschedulingDataView.as_view(),name = 'Get Order Rescheduling Data'),
     path('getBMTrendData/',BMTrendDataView.as_view(),name = 'Get BM trend data '),
-    
+    path('UpdateOrderDueDate/' ,UpdateOrderDueDateView.as_view(),name = 'Update Order Due Date')
 ]
