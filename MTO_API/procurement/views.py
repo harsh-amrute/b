@@ -324,20 +324,21 @@ class GetProdDataAfterSimulationView(APIView):
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            orders = MTOOrderData.objects.filter(actual_released_date__lte=release_date).values('order_id', 'color', 'actual_released_date','due_date')
+            orders = OrderData.objects.filter(actual_released_date__lte=release_date).values('order_id', 'line_id','color', 'actual_released_date','due_date')
             order_ids = [order['order_id'] for order in orders]
+            distinct_order_ids = set(order_ids)
             logger.info("Fetched no of orders")
 
-            projection_orders = ProjectionOrder.objects.filter(order_id__in=order_ids).prefetch_related('projection_orders').values(
+            projection_orders = ProjectionOrder.objects.filter(order_id__in=distinct_order_ids).prefetch_related('projection_orders').values(
                 'order_id', 'cust_code', 'cust_name', 'order_date', 
                 'projection_orders__line_item', 'projection_orders__item_code', 'projection_orders__balance_order_qty'
             )
-
-            projection_order_dict = {po['order_id']: po for po in projection_orders}
+            
+            projection_order_dict = {(po['order_id'], po['projection_orders__line_item']): po for po in projection_orders}
             logger.info("Fetched projection orders")
 
             # Call the common function to fetch leaf nodes
-            component_item_codes = fetch_leaf_nodes()
+            leaf_item_codes = fetch_leaf_nodes()
 
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
@@ -350,7 +351,7 @@ class GetProdDataAfterSimulationView(APIView):
             allocation_dict = {}
             for allocation in batchwise_component_allocations:
                 allocation_key = (allocation['order_id'], allocation['line_item'])
-                if allocation['item_code'] in component_item_codes:
+                if allocation['item_code'] in leaf_item_codes:
                     if allocation_key not in allocation_dict:
                         allocation_dict[allocation_key] = []
                     allocation_dict[allocation_key].append({
@@ -363,26 +364,27 @@ class GetProdDataAfterSimulationView(APIView):
             # Fetch data from BatchwiseOrderAllocation
             batchwise_order_allocations = BatchwiseOrderAllocation.objects.filter(
                 order_id__in=order_ids,
+                line_item__in=[po['projection_orders__line_item'] for po in projection_orders],
                 item_code__in=[po['projection_orders__item_code'] for po in projection_orders]
-            ).values('order_id', 'item_code', 'stock_on_hand','stock_in_qc','stock_in_transit')
+            ).values('order_id', 'line_item','item_code', 'stock_on_hand','stock_in_qc','stock_in_transit')
             logger.info("Fetched Batchwise Order Allocations data")
 
-            # Organize BatchwiseOrderAllocation data by order_id and item_code
+            # Organize BatchwiseOrderAllocation data by order_id item_code and item_code
             kbs_dict = {}
             for allocation in batchwise_order_allocations:
-                kbs_key = (allocation['order_id'], allocation['item_code'])
+                kbs_key = (allocation['order_id'], allocation['line_item'], allocation['item_code'])
                 kbs_value = allocation['stock_on_hand'] + allocation['stock_in_qc'] + allocation['stock_in_transit']
                 kbs_dict[kbs_key] = kbs_value
-
+            
             # Fetch item descriptions from ItemMaster
             all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
-            all_item_codes.update(component_item_codes)
+            all_item_codes.update(leaf_item_codes)
             item_descriptions = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
-            logger.info("Fetched Item descriptions from ItemMaster")
+            logger.info("Fetched SKU descriptions from ItemMaster")
 
             # Fetch data from EcoStock
             eco_stock_data = EcoStock.objects.filter(
-                item_code__in=component_item_codes,
+                item_code__in=leaf_item_codes,
                 type__in=['StockInHand', 'StockInQC', 'StockInTransit']
             ).values('item_code').annotate(total_qty=Sum('quantity'))
             logger.info("Fetched EcoStock data")
@@ -390,7 +392,7 @@ class GetProdDataAfterSimulationView(APIView):
             eco_stock_dict = {es['item_code']: es['total_qty'] for es in eco_stock_data}
 
             # Fetch all necessary BOMDetail objects in a single query
-            bom_details = BOMDetail.objects.filter(component_item_code__in=component_item_codes).values(
+            bom_details = BOMDetail.objects.filter(component_item_code__in=leaf_item_codes).values(
                 'component_item_code', 'bom_srl_no__parent_item_code', 'component_qty'
             )
             logger.info("Fetched BOMDetail data")
@@ -403,8 +405,11 @@ class GetProdDataAfterSimulationView(APIView):
             data = []
             for order in orders:
                 order_id = order["order_id"]
-                projection_order = projection_order_dict.get(order_id, {})
-                kbs_key = (order_id, projection_order.get("projection_orders__item_code"))
+                line_id = order["line_id"]
+                projection_order = projection_order_dict.get((order_id, line_id), {})
+                if not projection_order:
+                    continue # Skip if projection_order is empty
+                kbs_key = (order_id, line_id, projection_order.get("projection_orders__item_code"))
                 kbs_value = kbs_dict.get(kbs_key, 0)
 
                 combined_data = {
@@ -430,10 +435,13 @@ class GetProdDataAfterSimulationView(APIView):
             logger.info("Performing batch size calculations")
             for combined_data in data:
                 order_id = combined_data["on"]
-                projection_order = projection_order_dict.get(order_id, {})
+                line_id = combined_data["oli"]
+                projection_order = projection_order_dict.get((order_id, line_id), {})
 
                 # Calculate batch size
                 children_data = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                if not children_data:
+                    continue  # Skip if projection_order is empty or line_item is empt
                 adjusted_rmall_values = [(child['rmall'] - child['eas'], child['rm'], child['rmall']) for child in children_data]
                 bs_value, min_rm, min_rmall = min(adjusted_rmall_values, key=lambda x: x[0])
 
