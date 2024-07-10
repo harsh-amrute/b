@@ -1,13 +1,14 @@
 import datetime
 from functools import reduce
 from operator import and_
+from production.serializers import UpdateOrderDueDateSerializer
 from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response , CustomPagination,color_mapping
+from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping
 from django.db.models import Q, F,Count
 from datetime import date,timedelta
 from django.db import transaction
@@ -17,25 +18,57 @@ from django.db import transaction
 logger = logging.getLogger(__name__)
 
 class UpdateOrderDueDateView(APIView):
+    @swagger_auto_schema(
+        operation_description="Order Rescheduling - Overwrite Due Date or Unschedule Orders",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'isUnSch': openapi.Schema(type=openapi.TYPE_INTEGER, description='Operation Type - whether Unschedule or not'),
+                    'ordData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'ok': openapi.Schema(type=openapi.TYPE_STRING, description='Order Key'),
+                                'dd': openapi.Schema(type=openapi.TYPE_STRING, format=openapi.FORMAT_DATE, description='Due Date'),
+                                'r': openapi.Schema(type=openapi.TYPE_STRING, description='Reason')
+                            },
+                            required=['ok', 'r']
+                        )
+                    )
+                },
+                required=['unm', 'isUnSch', 'ordData']
+            )
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
 
-    def post(self, request):
+    def put(self, request):
         try:
-            logger.info("Order Rescheduling Processing started")
-           
-            user_name = request.data['unm']
-            isUnScheduled = bool(request.data['isUnSch'])
-            orders_to_be_rescheduled = request.data['ordData']
+            logger.info("Order Rescheduling Processing started")  
+
+            for data in request.data:
+                user_name = data.get('unm')
+                isUnScheduled = data.get('isUnSch')
+                orders_to_be_rescheduled = data.get('ordData', [])           
             logger.info('Read parameters for API')
-            
+
             if not isinstance(orders_to_be_rescheduled, list):
                 return api_response({"error": "Expected a list of JSON objects"}, status=status.HTTP_400_BAD_REQUEST)
         
             order_key_list = [order['ok'] for order in orders_to_be_rescheduled]        
             order_data_instances = OrderData.objects.filter(order_key__in=order_key_list).prefetch_related()
             logger.info('Order key list formed and fetched corresponding orderData instances')
-          
+            
             orders_to_update = []
-            orders_log_instances = []          
+            orders_log_instances = []
 
             if isUnScheduled: #Unschedule Orders
                 logger.info('Unscheduling Orders started')
