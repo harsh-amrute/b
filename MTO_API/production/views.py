@@ -249,8 +249,8 @@ class EnquiryResponseView(APIView):
             # Fetch Item Type (Product Group) for all CCRs
             ccr_item_types = CCRItemTypeMapping.objects.filter(ccr_id__in=ccr_id_list).prefetch_related('item_type').values('ccr_id','item_type__item_type_id','item_type__item_type')
             logger.info("Fetched Item Types for all CCRs")
-
-           #Get ccr_item_types based on applied filter
+            
+            # Get ccr_item_types based on applied filter
             if param_item_type is not None:
                 ccr_item_types = ccr_item_types.filter(item_type__item_type_id__in = param_item_type)
             logger.info("Item type filter applied on ccr_item_types collection")
@@ -258,7 +258,7 @@ class EnquiryResponseView(APIView):
             #Get ccr ids into ccr_id_list
             ccr_id_list = [ccr['ccr_id'] for ccr in ccr_item_types]
             logger.info("CCR id list created")
-
+            
             #Get CCRData based on ItemType filter
             ccr_data = ccr_data.filter(ccr_id__in=ccr_id_list)
             logger.info("ccr data filtered based on item type parameter")
@@ -266,17 +266,22 @@ class EnquiryResponseView(APIView):
             #Prepare Item type id list to get corresponding buffers
             item_type_id_list = [item['item_type__item_type_id'] for item in ccr_item_types]
             logger.info("Item type filter applied on ccr_item_types collection")
-
-            # Fetch Item Type (Product Group) and buffer mapping data
-            item_types_buffer = BufferItemTypeMapping.objects.filter(item_type__in=item_type_id_list).prefetch_related('prod_buff').prefetch_related('proc_buff').values('item_type','prod_buff__buffer_size','proc_buff__buffer_size')
+            
+            # Fetch Item Type (Product Group) and buffer mapping data          
+            item_types_buffer = BufferItemTypeMapping.objects.filter(item_type__in=item_type_id_list).prefetch_related('buffer').prefetch_related('buffer__buffer_type').values('item_type','buffer__buffer_size','buffer__buffer_type__buffer_type')
             buffer_item_type_map = {}
             for itemType in item_types_buffer:
                 if itemType['item_type'] not in buffer_item_type_map:
-                   buffer_item_type_map[itemType['item_type']] = {
-                        'id' : itemType['item_type'],
-                        'proc_size' : itemType['proc_buff__buffer_size'], 
-                        'prod_size' : itemType['prod_buff__buffer_size'], 
-                    }
+                   buffer_item_type_map[itemType['item_type']] = {'id' : itemType['item_type'],
+                                                                  'proc_size' : 0, 
+                                                                  'prod_size' : 0, 
+                                                                 }
+
+                buffer_type = itemType['buffer__buffer_type__buffer_type'].lower()
+                if 'prod' in buffer_type:
+                    buffer_item_type_map[itemType['item_type']]['prod_size'] =itemType['buffer__buffer_size']
+                elif 'proc' in buffer_type:
+                    buffer_item_type_map[itemType['item_type']]['proc_size'] =itemType['buffer__buffer_size']
 
             logger.info("Fetched Item Types- Buffer mapping data")
 

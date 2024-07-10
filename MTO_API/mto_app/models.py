@@ -365,14 +365,13 @@ class CCRItemTypeMapping(models.Model):
 class BufferItemTypeMapping(models.Model):
 
     item_type = models.ForeignKey(ItemTypeMaster, on_delete=models.RESTRICT, related_name='buffer_item_type_mapping_master_item_type')
-    prod_buff = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='buffer_item_type_mapping_master_proc_buffer', null=True)
-    proc_buff = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='buffer_item_type_mapping_master_prod_buffer', null=True)
+    buffer = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='buffer_item_type_mapping_master_buffer')
   
     class Meta:
         db_table = 'Map_Buffer_ItemType'
 
     constraints = [
-            models.UniqueConstraint(fields=['item_type'], name='Map_Buffer_ItemType_PK')
+            models.UniqueConstraint(fields=['item_type', 'buffer'], name='Map_Buffer_ItemType_PK')
         ]
  
     def __str__(self):
