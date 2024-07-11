@@ -303,13 +303,14 @@ class EnquiryResponseView(APIView):
             # Fetch Item Type (Product Group) and buffer mapping data          
             item_types_buffer = BufferItemTypeMapping.objects.filter(item_type__in=item_type_id_list).prefetch_related('buffer').prefetch_related('buffer__buffer_type').values('item_type','buffer__buffer_size','buffer__buffer_type__buffer_type')
             buffer_item_type_map = {}
-            for itemType in item_types_buffer:
-                if itemType['item_type'] not in buffer_item_type_map:
-                   buffer_item_type_map[itemType['item_type']] = {'id' : itemType['item_type'],
-                                                                  'proc_size' : 0, 
-                                                                  'prod_size' : 0, 
-                                                                 }
+            for item in item_type_id_list:
+                if item not in buffer_item_type_map:
+                    buffer_item_type_map[item] = { 'id' : item,
+                                                   'proc_size' : 0, 
+                                                   'prod_size' : 0, 
+                                                }
 
+            for itemType in item_types_buffer:
                 buffer_type = itemType['buffer__buffer_type__buffer_type'].lower()
                 if 'prod' in buffer_type:
                     buffer_item_type_map[itemType['item_type']]['prod_size'] =itemType['buffer__buffer_size']
