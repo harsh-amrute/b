@@ -550,7 +550,7 @@ class GetOpenSOSummaryDataView(APIView):
                     "col": order["color"],
                     "due_date": order["due_date"],
                     "cust_code": order["customer"],
-                    "order_value": order["order_value"],
+                    "order_value": int(0 if order["order_value"] is None else order["order_value"]),
                     "kit": kit_status,
                 }
 
