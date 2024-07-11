@@ -1,7 +1,6 @@
 import datetime
 from functools import reduce
 from operator import and_
-from production.serializers import UpdateOrderDueDateSerializer
 from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory
 import logging
 from drf_yasg.utils import swagger_auto_schema
