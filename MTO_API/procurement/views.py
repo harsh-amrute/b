@@ -1,10 +1,12 @@
 from collections import defaultdict
 from datetime import date, timedelta
+from functools import reduce
+from operator import and_
 import re
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping
+from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,OrderAttributes
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
@@ -13,7 +15,8 @@ from django.db.models import Prefetch
 import logging
 from django.db.models import Sum, Q ,Count
 from django.utils import timezone
-
+from math import modf
+from decimal import Decimal
 
 logger = logging.getLogger(__name__)
 
@@ -1088,16 +1091,12 @@ class GetProdDataForRMPMCoverageView(APIView):
     def get(self, request,filter_body = None):
         try:
             ninety_days_from_today = date.today() + timedelta(days=90)
-            orders = MTOOrderData.objects.filter(actual_released_date__gt = date.today(),is_rm_released = False,planned_release_date__lte = ninety_days_from_today).values('order_id','color', 'due_date', 'bpp', 'cust_code','planned_release_date')
+            orders = OrderData.objects.filter(actual_released_date__gt = date.today(),is_rm_released = False,planned_release_date__lte = ninety_days_from_today).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
+            'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name',
+            'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_description','line_id','total_qty')
             logger.info('Orders fetched from the orderData')
             order_ids = [order['order_id'] for order in orders]
-            
-            #Getting the projection orders based on filtered orders
-            projection_orders = ProjectionOrder.objects.filter(order_id__in=order_ids).prefetch_related('projection_orders').values(
-                    'order_id', 'cust_code', 'cust_name',  
-                    'projection_orders__line_item', 'projection_orders__item_code','projection_orders__quantity'
-            )
-            projection_order_list = {po['order_id']: po for po in projection_orders}
+            item_codes = [ord['item'] for ord in orders]
 
             #fetching the leaf nodes using common fucntions
             component_item_codes = fetch_leaf_nodes()
@@ -1106,18 +1105,36 @@ class GetProdDataForRMPMCoverageView(APIView):
             #Getting the RM quanitity from Batchwise Allocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
                     order_id__in=order_ids,
-                    line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
+                    line_item__in=[po['line_id'] for po in orders]
             ).values('order_id', 'line_item', 'item_code', 'order_qty','order_remaining','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','plant_code','open_PO')
             batchwise_data_fk = {(fk['order_id'],fk['item_code']) : fk for fk in batchwise_component_allocations}
             
+            
+            bom_details = BOMDetail.objects.filter(component_item_code__in=item_codes).values(
+                'component_item_code', 'bom_srl_no__parent_item_code', 'component_qty'
+            )
+
+            bom_details_dict = {}
+            for data in bom_details:
+                key = (data['component_item_code'],data['bom_srl_no__parent_item_code'])
+                bom_details_dict[key] = data['component_qty']
+            logger.info("Fetched BOMDetail data")
 
             # calculating the RMs for the each order and line item
             rm_allocation = {}
+            allocated_dict = {}
             for items in batchwise_component_allocations:
                 rm_keys = (items["order_id"],items["line_item"])
                 if items["item_code"] in component_item_codes:
                     if rm_keys not in rm_allocation:
                         rm_allocation[rm_keys] = []
+                        allocated_dict[rm_keys] = {
+                        'total_qt': 0,
+                        'total_soh': 0,
+                        'total_sit': 0,
+                        'total_or': 0,
+                        'total_po': 0,
+                    }
                     rm_allocation[rm_keys].append(
                             {
                                 "rmc" : items['item_code'],
@@ -1129,51 +1146,39 @@ class GetProdDataForRMPMCoverageView(APIView):
                                 'rmto' : items['stock_in_qc'] + items['stock_in_transit'] + items['stock_on_hand'] 
                             }
                     )
-
-            all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
-
-            #getting item description for each order
-            item_descriptions = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
-            logger.info("Fetched Item descriptions from ItemMaster")
+                    allocated_dict[rm_keys]['total_qt'] += items['order_qty']
+                    allocated_dict[rm_keys]['total_soh'] += items['stock_on_hand']
+                    allocated_dict[rm_keys]['total_sit'] += items['stock_in_transit'] + items['stock_in_qc']
+                    allocated_dict[rm_keys]['total_or'] += items['order_remaining']
+                    allocated_dict[rm_keys]['total_po'] += items['open_PO']
             
-
-            #Getting CCR details for the Rm orders 
-            ccr_id_data = MTOLineItemData.objects.filter(order_id__in = order_ids).values('order_id','plant_id','ccr_id')
-            ccr_data = {cc['order_id'] : cc for cc in ccr_id_data}
-            ccr_ids = [ccr_id['ccr_id'] for ccr_id in ccr_id_data]
-            ccr_master_data = CCRMaster.objects.filter(ccr_id__in = ccr_ids).prefetch_related('ccr_group').prefetch_related('plant').values('ccr_id','ccr_code','ccr_name','ccr_group__ccr_group_id','ccr_group__ccr_group_name','ccr_group__ccr_group_code','plant__plant_id','plant__plant_name')
-            ccr_data_map = {ccr['ccr_id'] : ccr for ccr in ccr_master_data}
-            logger.info('CCR deatils fetched succesfully')
-
-
-            # print(ccr_data_map)
             data = []
             for order in orders:
                 order_id = order['order_id']
-                projection_order = projection_order_list.get(order_id,{})
-                rm_data_key = (order_id,projection_order.get("projection_orders__line_item"))
-                ccr = ccr_data.get(order_id,{})
-                ccr_items = ccr_data_map.get(ccr.get('ccr_id'),{})
+                rm_data_key = (order_id,order['line_id'])
+                rm_data = rm_allocation.get(rm_data_key)
+                if not rm_data:
+                    continue
                 combined_data = {
                     "oid" : order["order_id"],
-                    "lid" : projection_order.get("projection_orders__line_item"),
-                    "ic" : projection_order.get("projection_orders__item_code"),
-                    "id" : item_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
+                    "lid" : order['line_id'],
+                    "ic" : order['item'],
+                    "id" : order['item__item_description'],
                     "dd" : order["due_date"],
                     "rd" : order["planned_release_date"],
-                    "oq" : 0,
+                    "oq" : order['total_qty'],
                     "bs" : 0,
                     "fk" : 0,
-                    "cc" : projection_order.get("cust_code"),
-                    "cn" : projection_order.get("cust_name"),
+                    "cc" : order['customer__cust_code'],
+                    "cn" : order['customer__cust_name'],
                     "bpp" : order["bpp"],
                     "clr" : order["color"],
-                    "pid" : ccr_items.get('plant__plant_id'),
-                    "pnm" : ccr_items.get('plant__plant_name'),
-                    "ccrid" : ccr_items.get('ccr_id'),  
-                    "ccrname" : ccr_items.get('ccr_name'),
-                    "ccrgrnm" : ccr_items.get('ccr_group__ccr_group_name'),
-                    "ccrgrid":ccr_items.get('ccr_group__ccr_group_id'),
+                    "pid" : order['plant'],
+                    "pnm" : order['plant__plant_name'],
+                    "ccrid" :  order['ccr__ccr_id'],
+                    "ccrname" : order['ccr__ccr_name'],
+                    "ccrgrnm" : order['ccr__ccr_group__ccr_group_name'],
+                    "ccrgrid":order['ccr__ccr_group__ccr_group_id'],
                     "soh" : 0,
                     "sit" : 0,
                     "po" : 0,
@@ -1183,32 +1188,30 @@ class GetProdDataForRMPMCoverageView(APIView):
                 data.append(combined_data)
             for combined_data in data:
                 order_id = combined_data['oid']
-                projection_order = projection_order_list.get(order_id,{}) 
-                rm_data_key = (order_id,projection_order.get("projection_orders__line_item"))
-                rm_data = rm_allocation.get(rm_data_key,{})
+                rm_data_key = (order_id,combined_data['lid'])
+                rm_data = rm_allocation.get(rm_data_key)
 
-                #separation of all values in the rms
-                values_to_be_added = [(child['oq'],child['or'],child['soh'],child['sit'],child['po']) for child in rm_data]
+                allocation_data = allocated_dict.get(rm_data_key)
+                adjusted_rmall_values = [(child['rmto'],child['rmc'],child['oq']) for child in rm_data]
 
-                # adding all the quantities in the rm
-                order_qt, order_rem, soh, sit,po = (sum(values) for values in zip(*values_to_be_added))
-                adjusted_rmall_values = [(child['rmto'],child['rmc']) for child in rm_data]
+                bsize,min_rm,rm_qty =  min(adjusted_rmall_values,key = lambda x:x[0]) if adjusted_rmall_values else (0,0,0)
+                parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm and allocation['order_id'] == order_id), None)
 
+                component_qty = bom_details_dict.get((min_rm,parent_code))
                 #calculating the minimum batchsize in the rm
-                bsize,min_rm =  min(adjusted_rmall_values,key = lambda x:x[0]) if adjusted_rmall_values else (0,0)
-                batchwise_key = (order_id,min_rm)
-                batchwise_order_data = batchwise_data_fk.get(batchwise_key, {})
-                combined_data['oq'] = order_qt
-                combined_data['bs'] = bsize
-                combined_data['soh'] = soh
-                combined_data['sit'] = sit
-                combined_data['po'] = po
-                combined_data['or'] = order_rem
+
+                batch_size = round((rm_qty / combined_data['oq']) * bsize,2)
+                fullkit_val = batch_size
+                fka_val = round(fullkit_val,0)
+                combined_data['bs'] = batch_size
+                combined_data['soh'] = allocation_data['total_soh']
+                combined_data['sit'] = allocation_data['total_sit']
+                combined_data['po'] = allocation_data['total_sit']
+                combined_data['or'] = allocation_data['total_or']
 
                 #calculating the full kit availability percentage
-                if order_qt != 0:
-                    fka_cal = (order_rem / order_qt)*100
-                    fka_percentage = 100 - fka_cal
+                if combined_data['oq'] != 0:
+                    fka_percentage = (fka_val / combined_data['oq'])*100
                 else:
                     fka_percentage = 0
                 combined_data['fk'] = round(fka_percentage,2)
