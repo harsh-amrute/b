@@ -104,7 +104,7 @@ class UpdateOrderDueDateView(APIView):
                     order.post_order_buffer_size = None
                     order.is_rm_released = False
                     order.is_line_finished =  False
-                    order.computed_DD = None
+                    order.computed_dd = None
                     order.scheduled_on = None
                     order.major_reason = None
                     order.minor_reason = None
@@ -187,7 +187,7 @@ class GetOrderReschedulingDataView(APIView):
             print('Get Order Rescheduling data view processing started')
 
             # Fetch all schedules orders
-            scheduledOrders =  OrderData.objects.filter(due_date__isnull = False).prefetch_related('route').annotate(oid=F('order_id'), lid=F('line_id') ,dd=F('due_date'), rnm=F('route__route_name'), odk=F('order_key')).values('oid','lid','odk','dd','rnm')
+            scheduledOrders =  OrderData.objects.filter(due_date__isnull = False).prefetch_related('route').annotate(oid=F('order_id'), lid=F('line_id') ,dd=F('due_date'), rnm=F('route__route_name'), odk=F('order_key')).values('oid','lid','odk','dd','rnm').order_by('odk')
             logger.info('All scheduled orders fetched')
             #prepare order key list
             order_key_list = [order['odk'] for order in scheduledOrders]
