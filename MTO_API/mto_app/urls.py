@@ -1,5 +1,5 @@
 from django.urls import path
-from production.views import EnquiryResponseView, GetOrderReschedulingDataView,BMTrendDataView, UpdateOrderDueDateView
+from production.views import EnquiryResponseView, GetOrderReschedulingDataView,BMTrendDataView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView
 
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView
@@ -28,5 +28,9 @@ urlpatterns = [
     path('UpdateUserwiseUIReportConfigurationData/', UpdateUserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
     path('GetOrderReschedulingData/',GetOrderReschedulingDataView.as_view(),name = 'Get Order Rescheduling Data'),
     path('getBMTrendData/',BMTrendDataView.as_view(),name = 'Get BM trend data '),
-    path('UpdateOrderDueDate/' ,UpdateOrderDueDateView.as_view(),name = 'Update Order Due Date')
+    path('UpdateOrderDueDate/' ,UpdateOrderDueDateView.as_view(),name = 'Update Order Due Date'),
+    path('getOrdersForDDQ/' ,GetOrdersForDDQView.as_view(),name = ' Get orders for Due Date Quatation'),
+    path('updateBufferAssignment/',AssignBufferView.as_view(),name='Update buffer for the orders'),
+    path('updateOrderDataRoute/',AssignRouteView.as_view(),name='Update routes for the orders'),
+    path('updateOrderDueDate/',AssignDueDateView.as_view(),name='Update due date for the orders')
 ]
