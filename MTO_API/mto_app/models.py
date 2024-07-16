@@ -235,7 +235,7 @@ class ReasonMaster(models.Model):
 # RouteMaster model
 # ========================================================
 class RouteMaster(models.Model):
-    route_id = models.IntegerField(primary_key=True)
+    route_id = models.AutoField(primary_key=True)
     route_code = models.CharField(max_length=100)
     route_name = models.CharField(max_length=200)
  
