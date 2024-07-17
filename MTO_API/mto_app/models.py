@@ -340,6 +340,24 @@ class CustomerMaster(models.Model):
     def __str__(self):
         return f'CustomerMaster {self.cust_code}-{self.cust_name}'
 
+# ========================================================
+# MarketOperatingLeadTimeMaster model
+# ========================================================
+class MarketOperatingLeadTimeMaster(models.Model):
+    item_type = models.ForeignKey(ItemTypeMaster, on_delete= models.RESTRICT, related_name='market_lead_time_master_item_type_master')
+    order_type = models.CharField(max_length=250, null=True, blank=True)
+    lead_time = models.IntegerField()
+    
+    class Meta:
+        db_table = 'Master_Market_Operating_Lead_Time'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["item_type", "order_type", "lead_time"], name="Master_Market_Operating_Lead_Time_PK"
+            )
+        ]
+ 
+    def __str__(self):
+        return f'MarketOperatingLeadTimeMaster {self.item_type}-{self.order_type}-{self.lead_time}'
 
 # ========================================================
 # CCRItemTypeMapping model
