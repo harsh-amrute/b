@@ -405,7 +405,8 @@ class GetOrdersForDDQView(APIView):
     @swagger_auto_schema(
         operation_description='DDQ - Get order data for scheduled and unscheduled orders',
         manual_parameters=[
-            openapi.Parameter('unSch', openapi.IN_QUERY, description="Fetch only Unscheduled Orders", type=openapi.TYPE_INTEGER),    
+            openapi.Parameter('unSch', openapi.IN_QUERY, description="Fetch only Unscheduled Orders", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('page_size', openapi.IN_QUERY, description="Number of orders per page", type=openapi.TYPE_INTEGER)    
         ],
          responses={
             200: openapi.Response(description="Successful response"),
@@ -416,7 +417,7 @@ class GetOrdersForDDQView(APIView):
     def get(self, request):
      try:
         isFetchOnlyUnScheduledOrders = request.GET.get('unSch')
-        isFetchOnlyUnScheduledOrders = bool(int(isFetchOnlyUnScheduledOrders))
+        isFetchOnlyUnScheduledOrders = bool(int(isFetchOnlyUnScheduledOrders)) if isFetchOnlyUnScheduledOrders is not None else False
         if isFetchOnlyUnScheduledOrders:
             filter_condition = {'due_date__isnull': True}
         else:
@@ -470,6 +471,7 @@ class GetOrdersForDDQView(APIView):
                 if rm_key not in rm_allocated:
                     rm_allocated[rm_key] = []
                 rm_allocated[rm_key].append({
+                    'rmc' : data['item_code'],
                     'qty' : data['order_qty'],
                     'soh' : data['stock_on_hand'],
                     'wip' : data['stock_in_qc'] + data['stock_in_transit'],
@@ -485,6 +487,7 @@ class GetOrdersForDDQView(APIView):
             buffer_proc_code = buffer_code_order_mapping.get((order['order_key'],'proc'),None)
             combined_data = {
                 'oid' : order['order_id'],
+                'ok' : order['order_key'],
                 'lid' : order['line_id'],
                 'edd' : order['expected_due_date'],
                 'in' : order['item__item_code'],

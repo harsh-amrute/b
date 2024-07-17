@@ -337,3 +337,36 @@ class UpdateUserwiseUIReportConfigurationView(APIView):
         except Exception as e:
             logger.error(f'Error occurred at Update userwise UI report configuration: {e}')
             return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class CCRGroupMasterView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get records from CCRGroupMaster",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self,request):
+        try:
+            ccr_group_data = CCRGroupMaster.objects.all().prefetch_related('Master_CCRGroup')
+            ccr_group_master_dict = {}
+            for data in ccr_group_data:
+                if data.ccr_group_name not in ccr_group_master_dict:
+                    ccr_group_master_dict[data.ccr_group_name] = {
+                        'ccr_group_code' : data.ccr_group_code,
+                        'ccr_group_id' : data.ccr_group_id,
+                        'ccrs' : []
+                    }
+                for ccr in data.Master_CCRGroup.all():
+                    ccr_group_master_dict[data.ccr_group_name]['ccrs'].append({
+                        'ccr_id' : ccr.ccr_id,
+                        'ccr_code': ccr.ccr_code,
+                        'ccr_name': ccr.ccr_name
+                    })
+
+            return api_response(data = ccr_group_master_dict,msg="All the ccr group master data has been fetched", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred in CCRGroupMasterView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
