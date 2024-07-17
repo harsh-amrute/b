@@ -183,6 +183,7 @@ class CCRMaster(models.Model):
     ccr_group = models.ForeignKey(CCRGroupMaster, on_delete=models.RESTRICT, related_name='Master_CCRGroup')
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='Master_Plant')
     dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='Master_Dept')
+    cumulative_wip_limit = models.IntegerField(null=True, blank=True)
 
     class Meta:
         db_table = 'Master_CCR'
@@ -528,46 +529,6 @@ class MTAOrderDataRaw(models.Model):
     plant = models.CharField(max_length=200, null=True, blank=True)
     item_group = models.CharField(max_length=50, null=True, blank=True)
     dept = models.CharField(max_length=200, null=True, blank=True)
-    c01 = models.CharField(max_length=200, null=True, blank=True)
-    c02 = models.CharField(max_length=200, null=True, blank=True)
-    c03 = models.CharField(max_length=200, null=True, blank=True)
-    c04 = models.CharField(max_length=200, null=True, blank=True)
-    c05 = models.CharField(max_length=200, null=True, blank=True)
-    c06 = models.CharField(max_length=200, null=True, blank=True)
-    c07 = models.CharField(max_length=200, null=True, blank=True)
-    c08 = models.CharField(max_length=200, null=True, blank=True)
-    c09 = models.CharField(max_length=200, null=True, blank=True)
-    c10 = models.CharField(max_length=200, null=True, blank=True)
-    c11 = models.CharField(max_length=200, null=True, blank=True)
-    c12 = models.CharField(max_length=200, null=True, blank=True)
-    c13 = models.CharField(max_length=200, null=True, blank=True)
-    c14 = models.CharField(max_length=200, null=True, blank=True)
-    c15 = models.CharField(max_length=200, null=True, blank=True)
-    c16 = models.CharField(max_length=200, null=True, blank=True)
-    c17 = models.CharField(max_length=200, null=True, blank=True)
-    c18 = models.CharField(max_length=200, null=True, blank=True)
-    c19 = models.CharField(max_length=200, null=True, blank=True)
-    c20 = models.CharField(max_length=200, null=True, blank=True)
-    c21 = models.CharField(max_length=200, null=True, blank=True)
-    c22 = models.CharField(max_length=200, null=True, blank=True)
-    c23 = models.CharField(max_length=200, null=True, blank=True)
-    c24 = models.CharField(max_length=200, null=True, blank=True)
-    c25 = models.CharField(max_length=200, null=True, blank=True)
-    c26 = models.CharField(max_length=200, null=True, blank=True)
-    c27 = models.CharField(max_length=200, null=True, blank=True)
-    c28 = models.CharField(max_length=200, null=True, blank=True)
-    c29 = models.CharField(max_length=200, null=True, blank=True)
-    c30 = models.CharField(max_length=200, null=True, blank=True)
-    c31 = models.CharField(max_length=200, null=True, blank=True)
-    c32 = models.CharField(max_length=200, null=True, blank=True)
-    c33 = models.CharField(max_length=200, null=True, blank=True)
-    c34 = models.CharField(max_length=200, null=True, blank=True)
-    c35 = models.CharField(max_length=200, null=True, blank=True)
-    c36 = models.CharField(max_length=200, null=True, blank=True)
-    c37 = models.CharField(max_length=200, null=True, blank=True)
-    c38 = models.CharField(max_length=200, null=True, blank=True)
-    c39 = models.CharField(max_length=200, null=True, blank=True)
-    c40 = models.CharField(max_length=200, null=True, blank=True)
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
 
     class Meta:
@@ -583,11 +544,13 @@ class MTAStockData(models.Model):
 
     sku_code = models.CharField(max_length=100)
     wh_code = models.CharField(max_length=100)
-    norm = models.IntegerField()
+    norm = models.IntegerField(null=True, blank=True)
     closing_stock = models.IntegerField()
     time_buffer = models.IntegerField()
-    virtual_norm = models.IntegerField()
+    virtual_norm = models.IntegerField(null=True, blank=True)
     blue_req = models.IntegerField()
+    cbr_days = models.IntegerField( null=True, blank=True)
+    dispatch_color = models.CharField(max_length=20, null=True, blank=True)
 
     class Meta:
         db_table = 'MTA_StockData'
@@ -684,6 +647,8 @@ class OrderData(models.Model):
     scheduled_on = models.DateField(null=True, blank=True)
     order_clearance_flag = models.CharField(max_length=1)
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
+    wh_code = models.CharField(max_length=100, null=True, blank=True)
+    mta_po_date = models.DateField(null=True, blank=True)
 
     class Meta:
         db_table = 'OrderData'
@@ -799,17 +764,36 @@ class DDQChangesLog(models.Model):
         return f'{self.order}'
 
 # ========================================================
-# Attributes_Order model
+# Attributes_Order_Computed model
 # ========================================================
-class OrderAttributes(models.Model):
+class ComputedOrderAttributes(models.Model):
     order_id = models.CharField(max_length=200)
-    attr_data = models.JSONField(null=True, blank=True)
+    c01 = models.CharField(max_length=150, null=True, blank=True)
+    c02 = models.CharField(max_length=150, null=True, blank=True)
+    c03 = models.CharField(max_length=150, null=True, blank=True)
+    c04 = models.CharField(max_length=150, null=True, blank=True)
+    c05 = models.CharField(max_length=150, null=True, blank=True)
+    c06 = models.CharField(max_length=150, null=True, blank=True)
+    c07 = models.CharField(max_length=150, null=True, blank=True)
+    c08 = models.CharField(max_length=150, null=True, blank=True)
+    c09 = models.CharField(max_length=150, null=True, blank=True)
+    c10 = models.CharField(max_length=150, null=True, blank=True)
+    c11 = models.CharField(max_length=150, null=True, blank=True)
+    c12 = models.CharField(max_length=150, null=True, blank=True)
+    c13 = models.CharField(max_length=150, null=True, blank=True)
+    c14 = models.CharField(max_length=150, null=True, blank=True)
+    c15 = models.CharField(max_length=150, null=True, blank=True)
+    c16 = models.CharField(max_length=150, null=True, blank=True)
+    c17 = models.CharField(max_length=150, null=True, blank=True)
+    c18 = models.CharField(max_length=150, null=True, blank=True)
+    c19 = models.CharField(max_length=150, null=True, blank=True)
+    c20 = models.CharField(max_length=150, null=True, blank=True)
 
     class Meta:
-        db_table = 'Attributes_Order'
+        db_table = 'Attributes_Order_Computed'
 
     constraints = [
-            models.UniqueConstraint(fields=['order_id'], name='Attributes_Order_PK')
+            models.UniqueConstraint(fields=['order_id'], name='Attributes_Order_Computed_PK')
         ]
  
     def __str__(self):
@@ -833,18 +817,37 @@ class OrderAttributes(models.Model):
 #       return f'{self.order_id}'
 
 # ========================================================
-# Attributes_Line model
+# Attributes_Line_Computed model
 # ========================================================
-class LineAttributes(models.Model):
+class ComputedLineAttributes(models.Model):
     order_id = models.CharField(max_length=200)
     line_id = models.CharField(max_length=250)
-    attr_data = models.JSONField(null=True, blank=True)
+    c01 = models.CharField(max_length=150, null=True, blank=True)
+    c02 = models.CharField(max_length=150, null=True, blank=True)
+    c03 = models.CharField(max_length=150, null=True, blank=True)
+    c04 = models.CharField(max_length=150, null=True, blank=True)
+    c05 = models.CharField(max_length=150, null=True, blank=True)
+    c06 = models.CharField(max_length=150, null=True, blank=True)
+    c07 = models.CharField(max_length=150, null=True, blank=True)
+    c08 = models.CharField(max_length=150, null=True, blank=True)
+    c09 = models.CharField(max_length=150, null=True, blank=True)
+    c10 = models.CharField(max_length=150, null=True, blank=True)
+    c11 = models.CharField(max_length=150, null=True, blank=True)
+    c12 = models.CharField(max_length=150, null=True, blank=True)
+    c13 = models.CharField(max_length=150, null=True, blank=True)
+    c14 = models.CharField(max_length=150, null=True, blank=True)
+    c15 = models.CharField(max_length=150, null=True, blank=True)
+    c16 = models.CharField(max_length=150, null=True, blank=True)
+    c17 = models.CharField(max_length=150, null=True, blank=True)
+    c18 = models.CharField(max_length=150, null=True, blank=True)
+    c19 = models.CharField(max_length=150, null=True, blank=True)
+    c20 = models.CharField(max_length=150, null=True, blank=True)
 
     class Meta:
-        db_table = 'Attributes_Line'
+        db_table = 'Attributes_Line_Computed'
 
     constraints = [
-            models.UniqueConstraint(fields=['order_id', 'line_id'], name='Attributes_Line_PK')
+            models.UniqueConstraint(fields=['order_id', 'line_id'], name='Attributes_Line_Computed_PK')
         ]
  
     def __str__(self):
@@ -1480,6 +1483,91 @@ class ItemSupplierMapping(models.Model):
     def __str__(self):
         return f'{self.order}-{self.supplier}'
 
+# ========================================================
+# Batchwise_Production_OrderAllocation model
+# ======================================================== 
+class BatchwiseProductionOrderAllocation(models.Model):
+    order_id = models.CharField(max_length=200)
+    line_item = models.CharField(max_length=200)
+    item_code = models.CharField(max_length=50)
+    plant_code = models.CharField(max_length=50)
+    order_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_on_hand = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_qc = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3)
+    order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
+    identifier = models.CharField(max_length=50)
+    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+ 
+    class Meta:
+        db_table = "Batchwise_Production_OrderAllocation"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order_id", "line_item"], name="orderallocation_batchwise_production_pkey"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.order_id} - {self.line_item}"
+
+# ========================================================
+# Calculate_Production_BOMRequirement model
+# ======================================================== 
+class CalculateProductionBOMRequirement(models.Model):
+    srl_no = models.CharField(max_length=50)
+    order_id = models.CharField(max_length=50)
+    line_item = models.CharField(max_length=50)
+    parent_item_code = models.CharField(max_length=50)
+    plant_code = models.CharField(max_length=50)
+    component_item_code = models.CharField(max_length=50)
+    component_requirement = models.DecimalField(max_digits=13, decimal_places=3)
+    bom_level = models.IntegerField()
+    prev_srl_no = models.CharField(max_length=50, null=True, blank=True)
+    item_srl_no = models.CharField(max_length=50)
+
+    class Meta:
+        db_table = "Calculate_Production_BOMRequirement"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order_id", "line_item", "srl_no"],
+                name="calculate_bom_requirement_production_key",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.order_id} - {self.line_item} - {self.srl_no}"
+    
+# ========================================================
+# Batchwise_Production_ComponentAllocation model
+# ======================================================== 
+class BatchwiseProductionComponentAllocation(models.Model):
+    srl_no = models.CharField(max_length=50)
+    order_id = models.CharField(max_length=200)
+    line_item = models.CharField(max_length=200)
+    item_code = models.CharField(max_length=50)
+    plant_code = models.CharField(max_length=50)
+    parent_code = models.CharField(max_length=50)
+    bom_level = models.IntegerField()
+    order_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_on_hand = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_qc = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3)
+    order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
+    identifier = models.CharField(max_length=50, null=True, blank=True)
+    simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    item_srl_no = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = 'Batchwise_Production_ComponentAllocation'
+        constraints = [
+            models.UniqueConstraint(fields=['srl_no', 'order_id', 'line_item'], 
+            name='componentallocation_batchwise_production_pkey')
+        ]
+
+    def __str__(self):
+        return f'{self.srl_no} - {self.order_id} - {self.line_item}'
+
 
 # =======================================================
 # BOM Tables
@@ -1725,6 +1813,26 @@ class AttributeConfiguration(models.Model):
  
     def __str__(self):
             return f'- {self.attribute_type}-{self.attribute_name}'
+
+# ========================================================
+# Master_ItemLocation model
+# ======================================================== 
+class Master_ItemLocation(models.Model):
+    item_code = models.CharField(max_length=100)
+    location_code = models.CharField(max_length=100)
+    parent_code = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = 'Master_ItemLocation'
+        constraints = [
+            models.UniqueConstraint(fields=['item_code', 'location_code'], 
+            name='Master_ItemLocation_pkey')
+        ]
+
+    def __str__(self):
+        return f'{self.item_code} - {self.location_code} - {self.parent_code}'
+
+
 
 
 
