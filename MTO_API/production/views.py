@@ -1,4 +1,3 @@
-import datetime
 from functools import reduce
 from operator import and_
 from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,OrderAttributes,BufferMaster,RouteMaster
@@ -92,7 +91,7 @@ class UpdateOrderDueDateView(APIView):
                 for order in order_data_instances:
                     #get DDQ chnage log data first as later due date is assigned to none and change log requires org DD
                     key = order.order_key
-                    order_log_instance = DDQChangesLog(order=order,org_due_date=order.due_date,is_unscheduled=True,is_due_date_changed=False,user_name=user_name, updated_on = datetime.datetime.utcnow(),reason = order_reason_dict.get(key))
+                    order_log_instance = DDQChangesLog(order=order,org_due_date=order.due_date,is_unscheduled=True,is_due_date_changed=False,user_name=user_name, updated_on = datetime.now(),reason = order_reason_dict.get(key))
                     orders_log_instances.append(order_log_instance)
 
                     # re-initialize orderdata fields
@@ -151,7 +150,7 @@ class UpdateOrderDueDateView(APIView):
                     requestData =  order_requestData_dict.get(key)
 
                     #get DDQ chnage log data first as later due date is assigned to new dd and change log requires org DD
-                    order_log_instance = DDQChangesLog(order=order,org_due_date=order.due_date,is_unscheduled=False,is_due_date_changed=True,user_name=user_name, updated_on = datetime.datetime.utcnow(), reason = requestData['r'])
+                    order_log_instance = DDQChangesLog(order=order,org_due_date=order.due_date,is_unscheduled=False,is_due_date_changed=True,user_name=user_name, updated_on = datetime.now(), reason = requestData['r'])
                     orders_log_instances.append(order_log_instance)
 
                     #assign new due date in Order Data and push order to array                  
