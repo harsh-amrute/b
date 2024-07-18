@@ -1,6 +1,6 @@
 from functools import reduce
 from operator import and_
-from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,OrderAttributes,BufferMaster,RouteMaster
+from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -51,21 +51,21 @@ class UpdateOrderDueDateView(APIView):
 
     def put(self, request):
         try:
-            logger.info("Order Rescheduling Processing started")  
+            logger.info("Order Rescheduling Processing started")
 
             for data in request.data:
                 user_name = data.get('unm')
                 isUnScheduled = data.get('isUnSch')
-                orders_to_be_rescheduled = data.get('ordData', [])           
+                orders_to_be_rescheduled = data.get('ordData', [])
             logger.info('Read parameters for API')
 
             if not isinstance(orders_to_be_rescheduled, list):
                 return api_response({"error": "Expected a list of JSON objects"}, status=status.HTTP_400_BAD_REQUEST)
-        
-            order_key_list = [order['ok'] for order in orders_to_be_rescheduled]        
+
+            order_key_list = [order['ok'] for order in orders_to_be_rescheduled]
             order_data_instances = OrderData.objects.filter(order_key__in=order_key_list).prefetch_related()
             logger.info('Order key list formed and fetched corresponding orderData instances')
-            
+
             orders_to_update = []
             orders_log_instances = []
 
@@ -86,7 +86,7 @@ class UpdateOrderDueDateView(APIView):
                 #create orderKey and reason dict
                 order_reason_dict = {order['ok']:order['r'] for order in orders_to_be_rescheduled}
                 logger.info('Order key and reason dictionary created')
-                      
+
                 #loop thorugh order_data_instances
                 for order in order_data_instances:
                     #get DDQ chnage log data first as later due date is assigned to none and change log requires org DD
@@ -111,8 +111,8 @@ class UpdateOrderDueDateView(APIView):
                     order.order_stage =  None
                     order.delay_days = None
 
-                    orders_to_update.append(order)      
-                logger.info('collected order data to be updated')              
+                    orders_to_update.append(order)
+                logger.info('collected order data to be updated')
 
                 fields_to_update = {
                                         'due_date',
@@ -132,8 +132,8 @@ class UpdateOrderDueDateView(APIView):
                                         'minor_reason',
                                         'order_stage',
                                         'delay_days'
-                                    } 
-                logger.info('created list of fields to be updated in orderData table')               
+                                    }
+                logger.info('created list of fields to be updated in orderData table')
 
                 with transaction.atomic():
                     OrderData.objects.bulk_update(orders_to_update, fields_to_update)
@@ -142,9 +142,9 @@ class UpdateOrderDueDateView(APIView):
                     logger.info('Unschedule data updated in Order Data table and log data inserted')
 
             else: #Overwrite DD
-                logger.info('Overwrite order Due Date started')                             
+                logger.info('Overwrite order Due Date started')
                 order_requestData_dict = {order['ok']:{ 'dd':order['dd'], 'r':order['r']} for order in orders_to_be_rescheduled}
-               
+
                 for order in order_data_instances:
                     key = order.order_key
                     requestData =  order_requestData_dict.get(key)
@@ -153,9 +153,9 @@ class UpdateOrderDueDateView(APIView):
                     order_log_instance = DDQChangesLog(order=order,org_due_date=order.due_date,is_unscheduled=False,is_due_date_changed=True,user_name=user_name, updated_on = datetime.now(), reason = requestData['r'])
                     orders_log_instances.append(order_log_instance)
 
-                    #assign new due date in Order Data and push order to array                  
+                    #assign new due date in Order Data and push order to array
                     order.due_date = requestData['dd']
-                    orders_to_update.append(order)                    
+                    orders_to_update.append(order)
 
                 with transaction.atomic():
                     OrderData.objects.bulk_update(orders_to_update, ['due_date'])
@@ -169,7 +169,7 @@ class UpdateOrderDueDateView(APIView):
             transaction.rollback()
             logger.error(f"Exception occurred in Updating Order Due Dates: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-            
+
 class GetOrderReschedulingDataView(APIView):
     pagination_class = CustomPagination
 
@@ -179,7 +179,7 @@ class GetOrderReschedulingDataView(APIView):
             200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No data Found"),
             400: openapi.Response(description="Bad Request"),
-        }     
+        }
     )
 
     def get(self, request):
@@ -206,7 +206,7 @@ class GetOrderReschedulingDataView(APIView):
                     elif 'proc' in typeName:
                         order_id_buffer_map[data['order_id']]['PcSz'] = data['buffer__buffer_size']
                 logger.info('Order id and buffer mapping created')
-            
+
             #prepare response data
             response_data = []
             for order in scheduledOrders:
@@ -220,7 +220,7 @@ class GetOrderReschedulingDataView(APIView):
 
             logger.info("Returning the paginated response for Get Order Rescheduling view")
             return paginator.get_paginated_response(paginated_response_data, msg="Order Rescheduling data fetched successfully", status_code=status.HTTP_200_OK)
-            
+
         except Exception as ex:
             logger.error(f"Exception occurred in Get Order Rescheduling Data Response : {str(ex)}")
             return api_response(error=f"Object does not exist GetOrderReschedulingDataView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
@@ -230,12 +230,12 @@ class EnquiryResponseView(APIView):
 
     @swagger_auto_schema(
         operation_description="Get data for Enquiry Response Screen",
-        manual_parameters=[        
-            openapi.Parameter('itemType', openapi.IN_QUERY, description="Item Type", type=openapi.TYPE_INTEGER),         
-            openapi.Parameter('plant', openapi.IN_QUERY, description="Plant", type=openapi.TYPE_INTEGER),         
-            openapi.Parameter('dept', openapi.IN_QUERY, description="Department", type=openapi.TYPE_INTEGER),         
+        manual_parameters=[
+            openapi.Parameter('itemType', openapi.IN_QUERY, description="Item Type", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('plant', openapi.IN_QUERY, description="Plant", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('dept', openapi.IN_QUERY, description="Department", type=openapi.TYPE_INTEGER),
             openapi.Parameter('ccrGp', openapi.IN_QUERY, description="CCR Group", type=openapi.TYPE_INTEGER),
-            openapi.Parameter('ccr', openapi.IN_QUERY, description="CCR", type=openapi.TYPE_INTEGER) 
+            openapi.Parameter('ccr', openapi.IN_QUERY, description="CCR", type=openapi.TYPE_INTEGER)
         ],
          responses={
             200: openapi.Response(description="Successful response"),
@@ -246,7 +246,7 @@ class EnquiryResponseView(APIView):
 
     def get(self, request):
         try:
-            logger.info("Enquiry Response View Porcessing started")  
+            logger.info("Enquiry Response View Porcessing started")
             #Read filter parameters
             param_item_type = request.GET.get('itemType')
             param_ccr = request.GET.get('ccr')
@@ -268,7 +268,7 @@ class EnquiryResponseView(APIView):
                 queryList.append(Q(plant_id = param_plant))
             if param_dept is not None:
                 queryList.append(Q(dept_id = param_dept))
-            
+
             if len(queryList) > 0:
                 combined_qer = reduce(and_, queryList)
                 ccr_data = ccr_data.filter(combined_qer)
@@ -281,7 +281,7 @@ class EnquiryResponseView(APIView):
             # Fetch Item Type (Product Group) for all CCRs
             ccr_item_types = CCRItemTypeMapping.objects.filter(ccr_id__in=ccr_id_list).prefetch_related('item_type').values('ccr_id','item_type__item_type_id','item_type__item_type')
             logger.info("Fetched Item Types for all CCRs")
-            
+
             # Get ccr_item_types based on applied filter
             if param_item_type is not None:
                 ccr_item_types = ccr_item_types.filter(item_type__item_type_id__in = param_item_type)
@@ -290,7 +290,7 @@ class EnquiryResponseView(APIView):
             #Get ccr ids into ccr_id_list
             ccr_id_list = [ccr['ccr_id'] for ccr in ccr_item_types]
             logger.info("CCR id list created")
-            
+
             #Get CCRData based on ItemType filter
             ccr_data = ccr_data.filter(ccr_id__in=ccr_id_list)
             logger.info("ccr data filtered based on item type parameter")
@@ -298,15 +298,15 @@ class EnquiryResponseView(APIView):
             #Prepare Item type id list to get corresponding buffers
             item_type_id_list = [item['item_type__item_type_id'] for item in ccr_item_types]
             logger.info("Item type filter applied on ccr_item_types collection")
-            
-            # Fetch Item Type (Product Group) and buffer mapping data          
+
+            # Fetch Item Type (Product Group) and buffer mapping data
             item_types_buffer = BufferItemTypeMapping.objects.filter(item_type__in=item_type_id_list).prefetch_related('buffer').prefetch_related('buffer__buffer_type').values('item_type','buffer__buffer_size','buffer__buffer_type__buffer_type')
             buffer_item_type_map = {}
             for item in item_type_id_list:
                 if item not in buffer_item_type_map:
                     buffer_item_type_map[item] = { 'id' : item,
-                                                   'proc_size' : 0, 
-                                                   'prod_size' : 0, 
+                                                   'proc_size' : 0,
+                                                   'prod_size' : 0,
                                                 }
 
             for itemType in item_types_buffer:
@@ -326,7 +326,7 @@ class EnquiryResponseView(APIView):
                 ccr_item_type_buffer_map[data['ccr_id']][data['item_type__item_type']] = buffer_item_type_map[data['item_type__item_type_id']]
             logger.info("Created CCR_ItemType_Buffer mapping")
 
-            # Fetch FOL data for all CCRs   
+            # Fetch FOL data for all CCRs
             fol_data = FOL_Data.objects.filter(ccr_id__in=ccr_id_list).values('ccr_id','fol_in_days')
             ccr_fol_map = {fol['ccr_id']: fol['fol_in_days'] for fol in fol_data}
             logger.info("Fetched fol data for all CCRs")
@@ -351,22 +351,22 @@ class EnquiryResponseView(APIView):
                     'gnm' : ccr_group_name,
                     'cnm' : ccr_name,
                     'fol' : fol,
-                    'it' : item_types  
+                    'it' : item_types
                 }
                 response_data.append(data)
-            logger.info("Response data created") 
+            logger.info("Response data created")
 
             # sort response data if it has more than 1 record
             if len(response_data) > 1:
                 response_data = sorted(response_data, key=lambda x: (x['fol'] is not None, x['fol']), reverse=True)
-                logger.info("Response data arranged in descending order based on FOL")             
-            
+                logger.info("Response data arranged in descending order based on FOL")
+
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(response_data, request)
 
             logger.info("Returning the paginated response for Enquiry response view")
             return paginator.get_paginated_response(paginated_response_data, msg="Enquiry response data fetched successfully", status_code=status.HTTP_200_OK)
-            
+
         except Exception as ex:
             logger.error(f"Exception occurred in Enquiry Response View: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
@@ -406,7 +406,7 @@ class GetOrdersForDDQView(APIView):
         operation_description='DDQ - Get order data for scheduled and unscheduled orders',
         manual_parameters=[
             openapi.Parameter('unSch', openapi.IN_QUERY, description="Fetch only Unscheduled Orders", type=openapi.TYPE_INTEGER),
-            openapi.Parameter('page_size', openapi.IN_QUERY, description="Number of orders per page", type=openapi.TYPE_INTEGER)    
+            openapi.Parameter('page_size', openapi.IN_QUERY, description="Number of orders per page", type=openapi.TYPE_INTEGER)
         ],
          responses={
             200: openapi.Response(description="Successful response"),
@@ -421,7 +421,7 @@ class GetOrdersForDDQView(APIView):
         if isFetchOnlyUnScheduledOrders:
             filter_condition = {'due_date__isnull': True}
         else:
-            filter_condition = {}  
+            filter_condition = {}
         orders_for_scheduling = OrderData.objects.filter(**filter_condition).values('order_id','line_id','order_key','item__attributes','item__item_code','item__item_description','total_qty','pending_qty','pending_ccr_qty','plant__plant_id','plant__plant_name','dept__dept_id','dept__dept_name',
         'customer__cust_code','customer__cust_name','customer__attribute','route__route_code','route__route_id','route__route_name','expected_due_date','order_value','ccr__ccr_id','ccr__ccr_code','ccr__ccr_name','ccr__capacity_per_day',
         )
@@ -432,16 +432,16 @@ class GetOrdersForDDQView(APIView):
         order_ids = [ order['order_id'] for order in orders_for_scheduling]
         buffer_data = OrderBufferMapping.objects.filter(order__in = order_keys).values('order','buffer__buffer_size','buffer__buffer_type__buffer_type','buffer__buffer_code')
         logger.info('Fetched buffer data for the orders')
-        
+
         buffer_code_order_mapping = { (order['order'],(order['buffer__buffer_type__buffer_type']).lower()) : order['buffer__buffer_code'] for order in buffer_data}
-        
+
         order_buffer_map = {}
         for data in buffer_data:
             if data['order'] not in order_buffer_map:
                 order_buffer_map[data['order']] = {}
             buffer_type = data['buffer__buffer_type__buffer_type'].lower()
             order_buffer_map[data['order']][buffer_type] = data['buffer__buffer_size']
-        
+
         leaf_nodes = fetch_leaf_nodes()
         logger.info('fetched the leaf nodes for the orders')
 
@@ -450,7 +450,7 @@ class GetOrdersForDDQView(APIView):
         )
         logger.info('Fetched the component allocation for the RM of the orders')
 
-        order_attributes = OrderAttributes.objects.filter(order_id__in = order_keys).values('order_id','attr_data')
+        order_attributes = ComputedOrderAttributes.objects.filter(order_id__in = order_keys).values('order_id','attr_data')
         order_attribute_map = {attr['order_id']: attr['attr_data'] for attr in order_attributes}
         logger.info('Fetched the order attributes for the order to be scheduled')
 
@@ -543,25 +543,25 @@ class AssignBufferView(APIView):
             if not order_data:
                 return api_response(msg= 'The order data for buffer assignment must not be empty', status_code=status.HTTP_400_BAD_REQUEST)
 
-            order_keys = [data['ok'] for data in order_data]            
-            
+            order_keys = [data['ok'] for data in order_data]
+
             orders = OrderData.objects.filter(order_key__in=order_keys)
             logger.info('orders from OrderData table fetched for buffer assignment')
             orders_dict = {order.order_key: order for order in orders}
             logger.info('order key and order data dictionary formed')
-            
+
             buffer_order_mapping = OrderBufferMapping.objects.filter(order__in=orders).select_related('buffer')
             logger.info('Order buffer mapping data fetched')
             buffer_order_mapping_dict = {(mapping.order.order_key, mapping.buffer.buffer_type_id): mapping for mapping in buffer_order_mapping}
-            
+
             buffer_ids = set()
             for data in order_data:
                 if 'prod_id' in data:
                     buffer_ids.add(data['prod_id'])
                 if 'proc_id' in data:
                     buffer_ids.add(data['proc_id'])
-            
-            
+
+
             buffer_buffer_type = BufferMaster.objects.filter(buffer_id__in=buffer_ids).select_related('buffer_type')
             logger.info('Fetched buffer type data from buffer master')
             buffers_dict = {buffer.buffer_id: buffer for buffer in buffer_buffer_type}
@@ -579,7 +579,7 @@ class AssignBufferView(APIView):
                     logger.error(f'Order with key {order_key} does not exist.')
                     continue
 
-                
+
                 if prod_id:
                     buffer = buffers_dict.get(prod_id)
                     if buffer and buffer.buffer_type.buffer_type.lower() == 'prod':
@@ -590,7 +590,7 @@ class AssignBufferView(APIView):
                         else:
                             order_buffer_mapping_to_create.append(OrderBufferMapping(order=order, buffer=buffer))
 
-                
+
                 if proc_id:
                     buffer = buffers_dict.get(proc_id)
                     if buffer and buffer.buffer_type.buffer_type.lower() == 'proc':
@@ -646,7 +646,7 @@ class AssignRouteView(APIView):
                 return api_response({'msg': 'The route name cannot be empty or null'}, status_code=status.HTTP_400_BAD_REQUEST)
             if not order_keys:
                 return api_response({'msg': 'There should be at least a one order to assign the route'}, status_code=status.HTTP_400_BAD_REQUEST)
-            
+
             route_master_instance, route_master_created = RouteMaster.objects.get_or_create(
                 route_name=route_name_data,
                 defaults={'route_code': f'r_{RouteMaster.objects.count() + 1}'} # this msy repeat route code instead get last route id and add 1 to it
@@ -654,7 +654,7 @@ class AssignRouteView(APIView):
             logger.info('Route data fetched if it exist otherwise created a new route in Route Master')
             if route_master_created:
                 logger.info(f'Created new route with name: {route_name_data} and code: {route_master_instance.route_code}')
-            
+
             route_id = route_master_instance.route_id
 
             # Fetch OrderData instances using order_keys
@@ -704,7 +704,7 @@ class AssignDueDateView(APIView):
             order_instances = OrderData.objects.filter(order_key__in = order_keys)
             logger.info('Orders has been fetched for which due date has to be assigned')
 
-            # Todays date for updating the scheduled on column 
+            # Todays date for updating the scheduled on column
             todays_date = date.today()
 
             order_info_dict = {order['ok'] : order for order in order_data}
@@ -739,3 +739,68 @@ class AssignDueDateView(APIView):
         except Exception as e:
             logger.info(f'An Exception has occurred in the assign due date view due to {str(e)}')
             return api_response(msg=f'An Exception has occurred in the assign due date view due to {str(e)}', status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class OrdersAtRiskView(APIView):
+    def get(self,request):
+        if request.GET:
+            return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
+        try:
+            default_no_of_reasons_to_display = 10
+            # Fetch impacted orders (orders with red and black color)
+            order_details = OrderData.objects.filter(color__in = ['Red','Black']).exclude(major_reason_id__isnull=True).values(
+                'color', 'bpp', 'plant__plant_name', 'dept__dept_name', 'order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 'total_qty',
+                'major_reason__major_reason_desc', 'minor_reason__minor_reason_desc', 'customer__cust_code', 'customer__cust_name'
+            )
+            logger.info('Order details fetched successfully')
+            reasons = {}
+            orders_at_risk = []
+
+            for order in order_details:
+                order_key = (order['plant__plant_name'], order['dept__dept_name'], order['major_reason__major_reason_desc'])
+                if order_key not in reasons:
+                    reason = order['plant__plant_name'] + " - " + order['dept__dept_name'] + " | " + (order['major_reason__major_reason_desc'] if order['major_reason__major_reason_desc'] else "-")
+                    reasons[order_key] = {
+                        'r': reason,
+                        'ro': 0,
+                        'bo': 0,
+                    }
+                reasons[order_key]['ro'] += 1 if order['color'].lower() == 'red' else 0
+                reasons[order_key]['bo'] +=1 if order['color'].lower() == 'black' else 0
+                logger.info('Reasosns based on plant, department and major reason fetched successfully')
+
+                orders_at_risk.append({
+                    'bpp': order['bpp'],
+                    'plnt': order['plant__plant_name'],
+                    'oid': order['order_id'],
+                    'otyp': order['vf_order_type'],
+                    'li_id': order['line_id'],
+                    'itmc': order['item_id'],
+                    'itmd': order['item__item_description'],
+                    'oqty': order['total_qty'],
+                    'mjr_r': order['major_reason__major_reason_desc'],
+                    'min_r': order['minor_reason__minor_reason_desc'],
+                    'cc': order['customer__cust_code'],
+                    'cn': order['customer__cust_name']
+                })
+                logger.info('Order at risk fetched successfully')
+
+            reasons_list = list(reasons.values())
+            sorted_reasons_list = sorted(reasons_list, key=lambda x : x['ro'] + x['bo'], reverse=True)
+            top_ten_reasons = []
+
+            if len(sorted_reasons_list) <= default_no_of_reasons_to_display:
+                top_ten_reasons = sorted_reasons_list
+            else :
+                top_ten_reasons = sorted_reasons_list[:default_no_of_reasons_to_display]
+
+            logger.info('Top 10 reasons fetched successfully')
+
+            response_data = {
+                    'r': top_ten_reasons,
+                    'g': orders_at_risk
+            }
+            return api_response(data = response_data,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.info(f'An Exception has occurred in the order at risk of {str(e)}')
+            return api_response(msg=f'An Exception has occurred in the order at risk because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
