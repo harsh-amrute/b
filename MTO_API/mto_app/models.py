@@ -346,14 +346,14 @@ class CustomerMaster(models.Model):
 # ========================================================
 class MarketOperatingLeadTimeMaster(models.Model):
     item_type = models.ForeignKey(ItemTypeMaster, on_delete= models.RESTRICT, related_name='market_lead_time_master_item_type_master')
-    order_type = models.CharField(max_length=250, null=True, blank=True)
+    market_based_order_type = models.CharField(max_length=250, null=True, blank=True)
     lead_time = models.IntegerField()
     
     class Meta:
         db_table = 'Master_Market_Operating_Lead_Time'
         constraints = [
             models.UniqueConstraint(
-                fields=["item_type", "order_type", "lead_time"], name="Master_Market_Operating_Lead_Time_PK"
+                fields=["item_type", "market_based_order_type", "lead_time"], name="Master_Market_Operating_Lead_Time_PK"
             )
         ]
  
@@ -644,6 +644,8 @@ class OrderData(models.Model):
     customer = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='order_data_master_customer', null=True, blank=True)
     order_stage = models.ForeignKey(OrderStageMaster, on_delete=models.RESTRICT, related_name='order_data_master_order_stage', null=True, blank=True)
     vf_order_type = models.CharField(max_length=10)
+    market_based_order_type = models.CharField(max_length=250, null=True, blank=True)
+    #Export-Urgent/Export-Normal/Domestic-Urgent/Domestic-Normal these types will be used in MarketLeadTimeMaster
     scheduled_on = models.DateField(null=True, blank=True)
     order_clearance_flag = models.CharField(max_length=1)
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)

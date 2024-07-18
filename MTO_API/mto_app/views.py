@@ -370,3 +370,30 @@ class CCRGroupMasterView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred in CCRGroupMasterView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class MarketOperatingLeadTimeMasterView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get records from Market Operating Lead Time Master",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self,request):
+        try:
+            market_lead_time_data = MarketOperatingLeadTimeMaster.objects.values('item_type','item_type__item_type','market_based_order_type','lead_time')
+            result = []
+            for data in market_lead_time_data:
+                combined_data = {
+                    'itid' : data['item_type'],
+                    'it' : data['item_type__item_type'],
+                    'mbot' : data['market_based_order_type'],
+                    'lt' : data['lead_time'] 
+                }
+                result.append(combined_data)
+            return api_response(data=result,msg='Master data for market operating lead time has been fetched',status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred at MarketOperatingLeadTimeMasterView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+        
