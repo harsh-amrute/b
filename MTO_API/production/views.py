@@ -748,7 +748,7 @@ class OrdersAtRiskView(APIView):
         try:
             default_no_of_reasons_to_display = 10
             # Fetch impacted orders (orders with red and black color)
-            order_details = OrderData.objects.filter(color__in = ['Red','Black']).exclude(major_reason_id__isnull=True).values(
+            order_details = OrderData.objects.filter(color__in = ['Red','Black']).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values(
                 'color', 'bpp', 'plant__plant_name', 'dept__dept_name', 'order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 'total_qty',
                 'major_reason__major_reason_desc', 'minor_reason__minor_reason_desc', 'customer__cust_code', 'customer__cust_name'
             )
@@ -757,9 +757,9 @@ class OrdersAtRiskView(APIView):
             orders_at_risk = []
 
             for order in order_details:
-                order_key = (order['plant__plant_name'], order['dept__dept_name'], order['major_reason__major_reason_desc'])
+                order_key = (order['major_reason__major_reason_desc'], order['minor_reason__minor_reason_desc'])
                 if order_key not in reasons:
-                    reason = order['plant__plant_name'] + " - " + order['dept__dept_name'] + " | " + (order['major_reason__major_reason_desc'] if order['major_reason__major_reason_desc'] else "-")
+                    reason = order['major_reason__major_reason_desc'] + " | " + order['minor_reason__minor_reason_desc']
                     reasons[order_key] = {
                         'r': reason,
                         'ro': 0,
