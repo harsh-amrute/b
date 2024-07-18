@@ -1,5 +1,5 @@
 from django.urls import path
-from production.views import EnquiryResponseView, GetOrderReschedulingDataView,BMTrendDataView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView
+from production.views import EnquiryResponseView, GetOrderReschedulingDataView,BMTrendDataView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView
 
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView
@@ -33,5 +33,6 @@ urlpatterns = [
     path('updateBufferAssignment/',AssignBufferView.as_view(),name='Update buffer for the orders'),
     path('updateOrderDataRoute/',AssignRouteView.as_view(),name='Update routes for the orders'),
     path('updateOrderDueDate/',AssignDueDateView.as_view(),name='Update due date for the orders'),
-    path('getCCRGroupMasterData/',CCRGroupMasterView.as_view(),name=' get CCR Group Master Data')
+    path('getCCRGroupMasterData/',CCRGroupMasterView.as_view(),name=' get CCR Group Master Data'),
+    path('getOrdersAtRiskData/',OrdersAtRiskView.as_view(),name='get top 10 reasons for order at risk')
 ]

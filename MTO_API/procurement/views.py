@@ -6,7 +6,7 @@ import re
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,OrderAttributes
+from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
