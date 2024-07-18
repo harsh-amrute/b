@@ -8,8 +8,7 @@ from import_export.widgets import BooleanWidget
 from import_export.admin import ImportExportModelAdmin
 
 from mto_app.views import DeptMasterView
-from .models import BufferMaster, CCRGroupMaster, CCRMaster, POOGIMajorReason, POOGIMinorReason, PlantHolidayList, PlantMaster, ProjectionOrder, UIReportConfigurations, ProjectionOrderDetails, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData, DeptMaster, FOL_Data, BufferItemTypeMapping, CCRItemTypeMapping, ItemTypeMaster, BufferTypeMaster, RouteMaster
-
+from .models import BufferMaster, CCRGroupMaster, CCRMaster, POOGIMajorReason, POOGIMinorReason, PlantHolidayList, PlantMaster, ProjectionOrder, UIReportConfigurations, ProjectionOrderDetails, BOMHeader, BOMDetail, PendingOrder, BatchwiseOrderAllocation, MTOOrderData, DeptMaster, FOL_Data, BufferItemTypeMapping, CCRItemTypeMapping, ItemTypeMaster, BufferTypeMaster, RouteMaster,MarketOperatingLeadTimeMaster
 class UIReportConfigurationsResource(resources.ModelResource):
     Visible = fields.Field(attribute='Visible', column_name='Visible', widget=BooleanWidget())
 
@@ -159,3 +158,4 @@ admin.site.register(BufferItemTypeMapping)
 admin.site.register(CCRItemTypeMapping)
 admin.site.register(BufferTypeMaster)
 admin.site.register(RouteMaster, RouteMasterAdmin)
+admin.site.register(MarketOperatingLeadTimeMaster)

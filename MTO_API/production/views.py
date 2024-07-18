@@ -406,7 +406,14 @@ class GetOrdersForDDQView(APIView):
         operation_description='DDQ - Get order data for scheduled and unscheduled orders',
         manual_parameters=[
             openapi.Parameter('unSch', openapi.IN_QUERY, description="Fetch only Unscheduled Orders", type=openapi.TYPE_INTEGER),
-            openapi.Parameter('page_size', openapi.IN_QUERY, description="Number of orders per page", type=openapi.TYPE_INTEGER)
+            openapi.Parameter('oid', openapi.IN_QUERY, description="Order ids to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
+            openapi.Parameter('litem', openapi.IN_QUERY, description="Line items to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
+            openapi.Parameter('ic', openapi.IN_QUERY, description="Item codes to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
+            openapi.Parameter('pn', openapi.IN_QUERY, description="Plant names to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
+            openapi.Parameter('cc', openapi.IN_QUERY, description="Customer codes to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
+            openapi.Parameter('cn', openapi.IN_QUERY, description="Customer names to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
+            openapi.Parameter('ccr', openapi.IN_QUERY, description="CCRs to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
+            openapi.Parameter('page_size', openapi.IN_QUERY, description="Number of orders per page", type=openapi.TYPE_INTEGER)    
         ],
          responses={
             200: openapi.Response(description="Successful response"),
@@ -414,17 +421,53 @@ class GetOrdersForDDQView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
+    def filter_orders_by_params(self,queryset, params):
+        oids = params.get('oid',[])
+        litems = params.get('litem',[])
+        ics = params.get('ic', [])
+        pns = params.get('pn', [])
+        ccs = params.get('cc', [])
+        cns = params.get('cn', [])
+        ccr = params.get('ccr',[])
+        oid_list = oids.split(',') if oids else []
+        if oid_list :
+            queryset = queryset.filter(order_id__in=oid_list)
+        if litems :
+            queryset = queryset.filter(line_id__in=litems)
+        if ics :
+            queryset = queryset.filter(item__item_code__in=ics)
+        if pns :
+            queryset = queryset.filter(plant__plant_name__in=pns)
+        if ccs :
+            queryset = queryset.filter(customer__cust_code__in=ccs)
+        if cns :
+            queryset = queryset.filter(customer__cust_name__in=cns)
+        if ccr :
+            queryset = queryset.filter(ccr__ccr_id__in = ccr)
+        return queryset
+
     def get(self, request):
      try:
+        params = {
+                'oid': request.GET.get('oid'),
+                'litem': request.GET.get('litem'),
+                'ic': request.GET.get('ic'),
+                'pn': request.GET.get('pn'),
+                'cc': request.GET.get('cc'),
+                'cn': request.GET.get('cn'),
+                'ccr': request.GET.get('ccr')
+        }
         isFetchOnlyUnScheduledOrders = request.GET.get('unSch')
         isFetchOnlyUnScheduledOrders = bool(int(isFetchOnlyUnScheduledOrders)) if isFetchOnlyUnScheduledOrders is not None else False
         if isFetchOnlyUnScheduledOrders:
             filter_condition = {'due_date__isnull': True}
         else:
-            filter_condition = {}
-        orders_for_scheduling = OrderData.objects.filter(**filter_condition).values('order_id','line_id','order_key','item__attributes','item__item_code','item__item_description','total_qty','pending_qty','pending_ccr_qty','plant__plant_id','plant__plant_name','dept__dept_id','dept__dept_name',
-        'customer__cust_code','customer__cust_name','customer__attribute','route__route_code','route__route_id','route__route_name','expected_due_date','order_value','ccr__ccr_id','ccr__ccr_code','ccr__ccr_name','ccr__capacity_per_day',
+            filter_condition = {}  
+        orders_for_scheduling = OrderData.objects.filter(**filter_condition).values('order_id','line_id','order_key','item__attributes','item__item_code','item__item_description','item__item_type__item_type','total_qty','pending_qty','pending_ccr_qty','plant__plant_id','plant__plant_name','dept__dept_id','dept__dept_name',
+        'customer__cust_code','customer__attribute','customer__cust_name','market_based_order_type','route__route_code','route__route_id','route__route_name','expected_due_date','order_value','ccr__ccr_id','ccr__ccr_code','ccr__ccr_name','ccr__capacity_per_day',
         )
+
+        orders_for_scheduling = self.filter_orders_by_params(orders_for_scheduling, params)
         logger.info('Fetched the orders for scheduling')
 
         order_keys = [order['order_key'] for order in orders_for_scheduling]
@@ -450,8 +493,8 @@ class GetOrdersForDDQView(APIView):
         )
         logger.info('Fetched the component allocation for the RM of the orders')
 
-        order_attributes = ComputedOrderAttributes.objects.filter(order_id__in = order_keys).values('order_id','attr_data')
-        order_attribute_map = {attr['order_id']: attr['attr_data'] for attr in order_attributes}
+        # order_attributes = ComputedOrderAttributes.objects.filter(order_id__in = order_keys).values('order_id','attr_data')
+        # order_attribute_map = {attr['order_id']: attr['attr_data'] for attr in order_attributes}
         logger.info('Fetched the order attributes for the order to be scheduled')
 
         item_attribute_map = {}
@@ -489,6 +532,8 @@ class GetOrdersForDDQView(APIView):
                 'oid' : order['order_id'],
                 'ok' : order['order_key'],
                 'lid' : order['line_id'],
+                'itemt' : order['item__item_type__item_type'],
+                'mbot' : order['market_based_order_type'],
                 'edd' : order['expected_due_date'],
                 'in' : order['item__item_code'],
                 'oq' : order['total_qty'],
@@ -513,7 +558,9 @@ class GetOrdersForDDQView(APIView):
      except Exception as ex:
             logger.error(f"Exception occurred while getting orders for scheduling: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-
+    
+    
+    
 
 class AssignBufferView(APIView):
     @swagger_auto_schema(
