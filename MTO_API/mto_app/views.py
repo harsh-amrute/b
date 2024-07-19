@@ -396,4 +396,75 @@ class MarketOperatingLeadTimeMasterView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred at MarketOperatingLeadTimeMasterView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class CCRItemTypeMapView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Get records from CCRItemTypeMap table",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            ccr_item_type_mapping = CCRItemTypeMapping.objects.values('ccr__ccr_id','item_type__item_type_id','touch_time_in_mins')
+            response_data = str(ccr_item_type_mapping)
+            if response_data:
+                logger.info("Fetched CCR - Item Type Mapping")
+                return api_response(data=response_data, msg="CCR - Item Type Mapping fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No CCR - Item Type Mapping found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred in CCRItemTypeMapView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class DailyWorkingCalendarView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Get records from Daily Working calendar table",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            daily_working_calendar = DailyWorkingCalendar.objects.annotate(wd=F('working_date'),ccrId=F('ccr__ccr_id'),PlId=F('plant__plant_id')).values('lno','wd','ccrId','PlId')
+            
+            if daily_working_calendar:
+                logger.info("Fetched Daily Working calendar data")
+                return api_response(data=daily_working_calendar, msg="Daily Working calendar fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No Daily Working calendar data found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred in DailyWorkingCalendarView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class FOLDataView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Get FOL data",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            fol_data = FOL_Data.objects.annotate(ccrId=F('ccr__ccr_id'),fol_ed=F('fol_end_date'),ocu=F('occupied_qty_in_units'),ocm=F('occupied_qty_in_mins'),fol=F('fol_in_days'),stpl=F('stpl_in_days')).values('ccrId','fol_ed','ocu','ocm','fol','stpl')
+            if fol_data:
+                logger.info("FOL data fetched")
+                return api_response(data=fol_data, msg="FOL data fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No FOL data found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred in FOLDataView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
         

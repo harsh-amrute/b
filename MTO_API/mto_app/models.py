@@ -437,7 +437,7 @@ class DailyWorkingCalendar(models.Model):
 
     lno = models.IntegerField()
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='daily_working_calendar_master_plant')
-    ccr = ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='daily_working_calendar_master_ccr')
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='daily_working_calendar_master_ccr')
     working_date = models.DateField()
 
     class Meta:
@@ -711,23 +711,21 @@ class OrderBufferMapping(models.Model):
 # LineCCRDetails model
 # ========================================================
 class LineCCRDetails(models.Model):
-
-    order_id = models.CharField(max_length=200)
-    line_id = models.CharField(max_length=250)
-    item_grp = models.CharField(max_length=50, null=True, blank=True)
-    route = models.ForeignKey(RouteMaster, on_delete=models.RESTRICT, related_name='line_ccr_details_master_route', null=True)
-    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='line_ccr_details_master_ccr')
+ 
+    order = models.ForeignKey(OrderData, on_delete=models.RESTRICT, related_name='line_ccr_details_order_data')
+    route = models.ForeignKey(RouteMaster, on_delete=models.RESTRICT, related_name='line_ccr_details_master_route', null=True, blank=True)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='line_ccr_details_master_ccr', null=True, blank=True)
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
     order_load = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
-
+ 
     class Meta:
         db_table = 'Line_CCR_Details'
         constraints = [
-            models.UniqueConstraint(fields=['order_id', 'line_id'], name='Line_CCR_Details_PK')
+            models.UniqueConstraint(fields=['order','ccr'], name='Line_CCR_Details_PK')
         ]
  
     def __str__(self):
-        return f'{self.order_id}-{self.line_id}' 
+        return f'{self.order}'
 
 # ========================================================
 # DDQMultiStage model
