@@ -61,3 +61,41 @@ def sort_key(s):
 def color_mapping():
     color_map = {'Black':'B',"Blue":'Bl','Yellow':'Y','Red':'R','Green':'G','White':'W'}
     return color_map
+
+
+def filter_order_data_by_params(queryset,filters):
+    conitional_operators = {
+        'lt' : 'lt',
+        'lte' : 'lte',
+        'gt' : 'gt',
+        'gte' : 'gte',
+        'sw' : 'istartswith',
+        'ew' : 'iendswith',
+        }
+    order_data = filters.get('Orders',{})
+    if order_data:
+        order_ids = order_data.get('oids',[])
+        line_ids = order_data.get('lids',[])
+        ccr_ids = order_data.get('ccrs',[])
+        cust_codes = order_data.get('custC',[])
+        cust_names = order_data.get('custN',[])
+        plant_names = order_data.get('pls',[])
+        ccr_groups = order_data.get('ccrg',[])
+        order_types = order_data.get("ot",[])
+        if order_ids:
+            queryset = queryset.filter(order_id__in = order_ids)
+        if line_ids:
+            queryset = queryset.filter(line_id__in = line_ids)
+        if ccr_ids:
+            queryset = queryset.filter(ccr__ccr_id = ccr_ids)
+        if cust_codes:
+            queryset = queryset.filter(customer__cust_code__in = cust_codes)
+        if cust_names:
+            queryset = queryset.filter(customer__cust_name__in = cust_names)
+        if plant_names:
+            queryset = queryset.filter(plant__plant_name__in = plant_names)
+    return queryset
+    
+
+    
+    
