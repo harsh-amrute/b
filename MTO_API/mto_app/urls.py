@@ -2,7 +2,7 @@ from django.urls import path
 from production.views import EnquiryResponseView, GetOrderReschedulingDataView,BMTrendDataView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView
 
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView
-from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView
+from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView
 
 urlpatterns = [
     path('getUIReportConfiguration/', UIReportConfigurationsView.as_view(), name='Get UIReport Configuration'),
@@ -35,5 +35,8 @@ urlpatterns = [
     path('updateOrderDueDate/',AssignDueDateView.as_view(),name='Update due date for the orders'),
     path('getCCRGroupMasterData/',CCRGroupMasterView.as_view(),name=' get CCR Group Master Data'),
     path('getOrdersAtRiskData/',OrdersAtRiskView.as_view(),name='get top 10 reasons for order at risk'),
-    path('getMarketOperatingLeadTimeMasterData/',MarketOperatingLeadTimeMasterView.as_view(),name='Get market operating lead time data')
+    path('getMarketOperatingLeadTimeMasterData/',MarketOperatingLeadTimeMasterView.as_view(),name='Get market operating lead time data'),
+    path('getCCRItemTypeMapping/',CCRItemTypeMapView.as_view(),name='get CCR-ItemType Mapping'),
+    path('getDailyWorkingCalendar/',DailyWorkingCalendarView.as_view(),name='get Daily Working Calendar'),
+    path('getFOLData/',FOLDataView.as_view(),name='get FOL Data'),
 ]
