@@ -1,12 +1,12 @@
 from functools import reduce
 from operator import and_, or_
-from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration
+from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping
+from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
 from django.db.models import Q, F,Count, Sum
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -405,59 +405,15 @@ class GetOrdersForDDQView(APIView):
     pagination = CustomPagination
     @swagger_auto_schema(
         operation_description='DDQ - Get order data for scheduled and unscheduled orders',
-        manual_parameters=[
-            openapi.Parameter('unSch', openapi.IN_QUERY, description="Fetch only Unscheduled Orders", type=openapi.TYPE_INTEGER),
-            openapi.Parameter('oid', openapi.IN_QUERY, description="Order ids to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
-            openapi.Parameter('litem', openapi.IN_QUERY, description="Line items to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
-            openapi.Parameter('ic', openapi.IN_QUERY, description="Item codes to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
-            openapi.Parameter('pn', openapi.IN_QUERY, description="Plant names to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
-            openapi.Parameter('cc', openapi.IN_QUERY, description="Customer codes to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
-            openapi.Parameter('cn', openapi.IN_QUERY, description="Customer names to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
-            openapi.Parameter('ccr', openapi.IN_QUERY, description="CCRs to be filtered", type=openapi.TYPE_ARRAY, items=openapi.Items(type=openapi.TYPE_STRING)),
-            openapi.Parameter('page_size', openapi.IN_QUERY, description="Number of orders per page", type=openapi.TYPE_INTEGER)    
-        ],
          responses={
             200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No data Found"),
             400: openapi.Response(description="Bad Request"),
         }
     )
-    def filter_orders_by_params(self,queryset, params):
-        oids = params.get('oid',[])
-        litems = params.get('litem',[])
-        ics = params.get('ic', [])
-        pns = params.get('pn', [])
-        ccs = params.get('cc', [])
-        cns = params.get('cn', [])
-        ccr = params.get('ccr',[])
-        oid_list = oids.split(',') if oids else []
-        if oid_list :
-            queryset = queryset.filter(order_id__in=oid_list)
-        if litems :
-            queryset = queryset.filter(line_id__in=litems)
-        if ics :
-            queryset = queryset.filter(item__item_code__in=ics)
-        if pns :
-            queryset = queryset.filter(plant__plant_name__in=pns)
-        if ccs :
-            queryset = queryset.filter(customer__cust_code__in=ccs)
-        if cns :
-            queryset = queryset.filter(customer__cust_name__in=cns)
-        if ccr :
-            queryset = queryset.filter(ccr__ccr_id__in = ccr)
-        return queryset
-
     def get(self, request):
      try:
-        params = {
-                'oid': request.GET.get('oid'),
-                'litem': request.GET.get('litem'),
-                'ic': request.GET.get('ic'),
-                'pn': request.GET.get('pn'),
-                'cc': request.GET.get('cc'),
-                'cn': request.GET.get('cn'),
-                'ccr': request.GET.get('ccr')
-        }
+        filter_data = request.data
         isFetchOnlyUnScheduledOrders = request.GET.get('unSch')
         isFetchOnlyUnScheduledOrders = bool(int(isFetchOnlyUnScheduledOrders)) if isFetchOnlyUnScheduledOrders is not None else False
         if isFetchOnlyUnScheduledOrders:
@@ -467,9 +423,9 @@ class GetOrdersForDDQView(APIView):
         orders_for_scheduling = OrderData.objects.filter(**filter_condition).values('order_id','line_id','order_key','item__attributes','item__item_code','item__item_description','item__item_type__item_type','total_qty','pending_qty','pending_ccr_qty','plant__plant_id','plant__plant_name','dept__dept_id','dept__dept_name',
         'customer__cust_code','customer__attribute','customer__cust_name','market_based_order_type','route__route_code','route__route_id','route__route_name','expected_due_date','order_value','ccr__ccr_id','ccr__ccr_code','ccr__ccr_name','ccr__capacity_per_day',
         )
-
-        orders_for_scheduling = self.filter_orders_by_params(orders_for_scheduling, params)
         logger.info('Fetched the orders for scheduling')
+        
+        orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling,filter_data)
 
         order_keys = [order['order_key'] for order in orders_for_scheduling]
         line_ids  = [ order['line_id'] for order in orders_for_scheduling]
@@ -671,8 +627,24 @@ class AssignRouteView(APIView):
                         'route': openapi.Schema(type=openapi.TYPE_STRING, description='Route value'),
                         'orders': openapi.Schema(
                             type=openapi.TYPE_ARRAY,
-                            items=openapi.Schema(type=openapi.TYPE_STRING),
-                            description='List of order values'
+                            items=openapi.Schema(
+                                type=openapi.TYPE_OBJECT,
+                                properties={
+                                    'oid' : openapi.Schema(type=openapi.TYPE_STRING,description='order id'),
+                                    'pcQty' : openapi.Schema(type=openapi.TYPE_INTEGER,description='pending order quanitiy'),
+                                    'ccrdetails': openapi.Schema(
+                                    type=openapi.TYPE_ARRAY,
+                                    items=openapi.Schema(
+                                        type=openapi.TYPE_OBJECT,
+                                        properties={
+                                            'ccrid': openapi.Schema(type=openapi.TYPE_INTEGER, description='ccr id'),
+                                            'ol': openapi.Schema(type=openapi.TYPE_STRING, description='Order load'),
+                                        },
+                                    ),
+                                    description='List of ccr details'
+                                ),
+                                },
+                            ),
                         ),
                     },
                     required=['route', 'orders']
@@ -680,23 +652,32 @@ class AssignRouteView(APIView):
             },
             required=['routeData']
         )
-        )
+    )
     def put(self, request):
         try:
             route_orders = request.data.get('routeData')
             route_name_data = route_orders['route']
-            order_keys = route_orders['orders']  # Corrected: Use 'orders' directly for keys
+            order_data = route_orders['orders']
+            order_keys = [order['oid'] for order in order_data]
+            ccr_id_set = set()
+            for data in order_data:
+                ccr_data = data['ccrdetails']
+                for details in ccr_data:
+                    if details['ccrid'] not in ccr_id_set:
+                        ccr_id_set.add(details['ccrid'])
+                break
+            ccr_ids = list(ccr_id_set)
 
             if not route_name_data:
                 return api_response({'msg': 'The route name cannot be empty or null'}, status_code=status.HTTP_400_BAD_REQUEST)
             if not order_keys:
-                return api_response({'msg': 'There should be at least a one order to assign the route'}, status_code=status.HTTP_400_BAD_REQUEST)
+                return api_response({'msg': 'There should be at least one order to assign the route'}, status_code=status.HTTP_400_BAD_REQUEST)
 
             route_master_instance, route_master_created = RouteMaster.objects.get_or_create(
                 route_name=route_name_data,
-                defaults={'route_code': f'r_{RouteMaster.objects.count() + 1}'} # this msy repeat route code instead get last route id and add 1 to it
+                defaults={'route_code': f'r_{RouteMaster.objects.count() + 1}'}
             )
-            logger.info('Route data fetched if it exist otherwise created a new route in Route Master')
+            logger.info('Route data fetched if it exists otherwise created a new route in Route Master')
             if route_master_created:
                 logger.info(f'Created new route with name: {route_name_data} and code: {route_master_instance.route_code}')
 
@@ -704,17 +685,46 @@ class AssignRouteView(APIView):
 
             # Fetch OrderData instances using order_keys
             order_instances = OrderData.objects.filter(order_key__in=order_keys)
+            order_instance_dict = {order.order_key: order for order in order_instances}
+            ccr_instances = {ccr.ccr_id: ccr for ccr in CCRMaster.objects.filter(ccr_id__in=ccr_ids)}
             orders_to_be_updated = []
+
             for order in order_instances:
                 order.route = route_master_instance
                 orders_to_be_updated.append(order)
 
             logger.info('Data arranged for updation of route')
             with transaction.atomic():
+                # Update orders
                 if orders_to_be_updated:
                     OrderData.objects.bulk_update(orders_to_be_updated, ['route'])
+                
+                # Delete existing LineCCRDetails records
+                LineCCRDetails.objects.filter(order__in=order_instances).delete()
+                
+                # Create new LineCCRDetails records
+                new_ccr_details_records = []
+                for order in order_data:
+                    order_k  = order['oid']
+                    order_instance = order_instance_dict.get(order_k)
+                    pending_qty = order['pcQty']
+                    order_ccr_detail = order['ccrdetails']
+                    for ccr in order_ccr_detail:
+                        new_ccr_details_records.append(
+                            LineCCRDetails(
+                                order = order_instance,
+                                route = route_master_instance,
+                                ccr = ccr_instances.get(ccr['ccrid']),
+                                pending_ccr_qty = pending_qty,
+                                order_load = ccr['ol']
+                            )
+                        )
 
-            return api_response(msg=f'The Route has been assigned to the orders', status_code=status.HTTP_200_OK)
+                
+                if new_ccr_details_records:
+                    LineCCRDetails.objects.bulk_create(new_ccr_details_records)
+
+            return api_response(msg='The Route has been assigned to the orders', status_code=status.HTTP_200_OK)
 
         except Exception as e:
             logger.error(f'Exception has occurred due to {str(e)}')
