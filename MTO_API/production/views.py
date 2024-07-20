@@ -1,16 +1,17 @@
 from functools import reduce
-from operator import and_
-from mto_app.models import CCRMaster, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster,LineCCRDetails
+from operator import and_, or_
+from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping,filter_order_data_by_params
-from django.db.models import Q, F,Count
+from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
+from django.db.models import Q, F,Count, Sum
 from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes
+from collections import defaultdict
 
 #Create your views here.
 
@@ -515,9 +516,6 @@ class GetOrdersForDDQView(APIView):
             logger.error(f"Exception occurred while getting orders for scheduling: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
     
-    
-    
-
 class AssignBufferView(APIView):
     @swagger_auto_schema(
     operation_description="DDQ - Assign buffer to orders",
@@ -861,3 +859,507 @@ class OrdersAtRiskView(APIView):
         except Exception as e:
             logger.info(f'An Exception has occurred in the order at risk of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the order at risk because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+class StockAllocationOnSimulationView(APIView):
+    
+    @swagger_auto_schema(
+        manual_parameters=[
+            openapi.Parameter(
+                'username',
+                openapi.IN_QUERY,
+                description="Pass the user name",
+                type=openapi.TYPE_STRING,
+                
+            ),
+            openapi.Parameter(
+                'is_simulated',
+                openapi.IN_QUERY,
+                description="Pass boolean value True or False for simulation",
+                type=openapi.TYPE_BOOLEAN,
+            ),
+        ],
+        responses={200: 'Success', 404: 'Not Found'}
+    )
+    def post(self, request, *args, **kwargs):
+        try:
+            orders = OrderData.objects.filter(is_rm_released=False).values('order_id', 'line_id', 'item', 'total_qty', 'bpp', 'vf_order_type', 'wh_code')
+            logger.info('Fetched Orders data records')
+
+            username = request.GET.get('username')
+            if not username:
+                logger.error("username parameter is required")
+                return api_response(error="username parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            is_simulated = request.GET.get('is_simulated')
+            if is_simulated is None:
+                logger.error("is_simulated parameter is required")
+                return api_response({"error": "is_simulated parameter is required"}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Convert is_simulated to a boolean
+            is_simulated = is_simulated.lower() in ['true', '1', 'yes']
+
+            if is_simulated is True:
+                # Fetch excluded orders for the given username
+                excluded_orders = set(ExcludedOrders.objects.filter(username=username).values_list('order_id', 'line_item'))
+
+                # Filter out the excluded orders from the orders queryset
+                orders = [order for order in orders if (order['order_id'], order['line_id']) not in excluded_orders]
+                logger.info('Excluded orders from the order data')
+
+            # Extract item codes from orders
+            item_codes = [order['item'] for order in orders]
+            
+            # Fetch data from EcoStock
+            eco_stock_data = EcoStock.objects.filter(
+                item_code__in=item_codes,
+                type__in=['StockInHand', 'StockInQC', 'StockInTransit']
+            ).values('item_code', 'type','plant_code__plant_code','identifier').annotate(total_qty=Sum('quantity'))
+            logger.info("Fetched EcoStock data")
+            
+            # Create a dictionary to easily access eco stock data
+            eco_stock_dict = {}
+            for stock in eco_stock_data:
+                item_code = stock['item_code']
+                stock_type = stock['type']
+                total_qty = stock['total_qty']
+                identifier = stock['identifier']
+                plant_code = stock['plant_code__plant_code']
+                
+                if item_code not in eco_stock_dict:
+                    eco_stock_dict[item_code] = {'sih': 0, 'sqc': 0, 'sit': 0, 'plant_code': plant_code, 'identifier': identifier}
+                
+                if stock_type == 'StockInHand':
+                    eco_stock_dict[item_code]['sih'] = total_qty
+                elif stock_type == 'StockInQC':
+                    eco_stock_dict[item_code]['sqc'] = total_qty
+                elif stock_type == 'StockInTransit':
+                    eco_stock_dict[item_code]['sit'] = total_qty
+            
+            # Append eco stock data to orders
+            for order in orders:
+                item_code = order['item']
+                if item_code in eco_stock_dict:
+                    order.update(eco_stock_dict[item_code])
+                else:
+                    order.update({'sih': 0, 'sqc': 0, 'sit': 0, 'plant_code': None, 'identifier': None})
+
+            # Logic to calculate priority of orders
+            updated_records = []
+
+            # Fetch all SimulationConfiguration objects
+            all_configurations = list(SimulationConfiguration.objects.all())
+
+            # Create separate lists for MTA and MTO orders
+            mta_orders = [order for order in orders if order['vf_order_type'] == 'MTA']
+            mto_orders = [order for order in orders if order['vf_order_type'] == 'MTO']
+
+            # Fetch all relevant MTA stock data in a single query
+            mta_stock_data = MTAStockData.objects.filter(
+                sku_code__in=[order['item'] for order in mta_orders],
+                wh_code__in=[order['wh_code'] for order in mta_orders]
+            ).values('sku_code', 'wh_code', 'virtual_norm', 'norm', 'cbr_days', 'dispatch_color')
+            logger.info('Fetched MTA Stock data records')
+
+            mta_stock_dict = defaultdict(list)
+            for stock in mta_stock_data:
+                mta_stock_dict[(stock['sku_code'], stock['wh_code'])].append(stock)
+
+            # Iterate over MTA orders to apply configurations
+            for mta_order in mta_orders:
+                mta_stock_orders = mta_stock_dict[(mta_order['item'], mta_order['wh_code'])]
+
+                # Iterate over mta_stock_orders and apply configurations
+                for mta_stock in mta_stock_orders:
+                    cbr = mta_stock.get('cbr_days')
+                    virnorm = mta_stock.get('virtual_norm')
+                    norm = mta_stock.get('norm')
+                    dc = mta_stock.get('dispatch_color')
+
+                    # Filter configurations for MTA order type
+                    applicable_configurations = [config for config in all_configurations if config.vf_ordertype == "MTA"]
+
+                    # Apply Norm Calculation filter
+                    if virnorm is not None and norm is not None:
+                        if virnorm > norm:
+                            applicable_configurations = [config for config in applicable_configurations if config.norm_calc == 'VNgrN']
+                        elif virnorm == norm:
+                            applicable_configurations = [config for config in applicable_configurations if config.norm_calc == 'VNeqN']
+
+                    # Apply CBR filter
+                    if cbr is not None:
+                        applicable_configurations = [
+                            config for config in applicable_configurations
+                            if (config.cbr_min is None or config.cbr_min <= cbr) and
+                            (config.cbr_max is None or config.cbr_max > cbr)
+                        ]
+
+                    # Apply Dispatch Color filter
+                    if dc is not None:
+                        applicable_configurations = [config for config in applicable_configurations if dc.lower() in config.dispatch_color.lower()]
+
+                    # Check if any configurations match the criteria
+                    if applicable_configurations:
+                        priority_value = applicable_configurations[0].priority
+                        mta_order['priority'] = priority_value
+                        updated_records.append(mta_order)
+                        break
+
+            logger.info('Calculated priority of each order')
+            # Iterate over MTO orders to apply configurations
+            for mto_order in mto_orders:
+                bpp = mto_order.get('bpp')
+
+                # Filter configurations for MTO order type
+                applicable_configurations = [config for config in all_configurations if config.vf_ordertype == "MTO"]
+
+                # Apply BPP filter to configurations
+                if bpp is not None:
+                    applicable_configurations = [
+                        config for config in applicable_configurations
+                        if (config.bpp_min is None or config.bpp_min <= bpp) and
+                        (config.bpp_max is None or config.bpp_max > bpp)
+                    ]
+
+                # Check if any configurations match the criteria
+                if applicable_configurations:
+                    priority_value = applicable_configurations[0].priority
+                    mto_order['priority'] = priority_value
+                    updated_records.append(mto_order)
+
+            # Sort the updated_records by priority
+            updated_records.sort(key=lambda x: x['priority'])
+
+            # Prepare BatchwiseProductionOrderAllocation instances
+            batchwise_orders = []
+
+            # Delete all existing records in BatchwiseProductionOrderAllocation table
+            BatchwiseProductionOrderAllocation.objects.all().delete()
+            
+            for order in updated_records:
+                
+                plant_code = order['plant_code'] if order['plant_code'] is not None else "None"
+
+                batchwise_order = BatchwiseProductionOrderAllocation(
+                    order_id=order['order_id'],
+                    line_item=order['line_id'],
+                    item_code=order['item'],
+                    plant_code=plant_code,
+                    order_qty=order['total_qty'],
+                    stock_on_hand=order['sih'],
+                    stock_in_qc=order['sqc'],
+                    stock_in_transit=order['sit'],
+                    order_remaining=order['total_qty'] - order['sih'] - order['sqc'] - order['sit'],
+                    identifier=order['identifier'],
+                    open_PO=0
+                )
+                batchwise_orders.append(batchwise_order)
+            
+            logger.info('Records to the Batchwise Production Order Allocation Table added successfully')
+
+            # Bulk create BatchwiseProductionOrderAllocation instances
+            with transaction.atomic():
+                BatchwiseProductionOrderAllocation.objects.bulk_create(batchwise_orders, batch_size=1000)
+
+            #Add records to the Calulcate Production BOM Requirement Table
+            production_bom_requirements = self.add_bom_requirement(updated_records)
+
+            #Add records to the Batchwise Production Component Allocation/Simulation Table
+            final_component_item_codes = self.add_component_allocations(is_simulated,production_bom_requirements)
+
+            logger.info('All records added/updated successfully')
+            return api_response(msg='All records added successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+        
+    #Add records to the Calculate Production BOM Requirement Table
+    def add_bom_requirement(self, updated_records):
+        # Extract order_ids and line_items from batchwise_orders
+        batchwise_order_ids = [order['order_id'] for order in updated_records]
+        batchwise_line_items = [order['line_id'] for order in updated_records]
+
+        batchwise_order_allocations = BatchwiseOrderAllocation.objects.filter(
+            order_id__in=batchwise_order_ids,
+            line_item__in=batchwise_line_items
+        ).values('order_id', 'line_item', 'item_code', 'order_remaining')
+
+        # Initialize lists to store order_id, line_item, and priority
+        matching_orders = []
+        non_matching_orders = []
+
+        for order in updated_records:
+            order_id = order['order_id']
+            line_item = order['line_id']
+            expected_order_remaining = order['total_qty'] - order['sih'] - order['sqc'] - order['sit']
+            
+            # Find the corresponding batchwise_order_allocation
+            matching_allocation = next(
+                (alloc for alloc in batchwise_order_allocations if alloc['order_id'] == order_id and alloc['line_item'] == line_item), None)
+            
+            if matching_allocation:
+                if matching_allocation['order_remaining'] == expected_order_remaining:
+                    matching_orders.append({'order_id': order_id, 'line_item': line_item, 'priority': order['priority'], 'order_remaining': expected_order_remaining})
+                else:
+                    multiplier = expected_order_remaining/matching_allocation['order_remaining']
+                    non_matching_orders.append({'order_id': order_id, 'line_item': line_item, 'priority': order['priority'], 'order_remaining': multiplier})
+
+        # Fetch CalculateBOMRequirement objects for matching_orders and non_matching_orders
+        calculate_bom_requirements = CalculateBOMRequirement.objects.filter(
+            Q(order_id__in=[order['order_id'] for order in matching_orders + non_matching_orders]) &
+            Q(line_item__in=[order['line_item'] for order in matching_orders + non_matching_orders])
+        )
+
+        # Delete all existing records in CalculateProductionBOMRequirement table
+        CalculateProductionBOMRequirement.objects.all().delete()
+
+        # Prepare CalculateProductionBOMRequirement instances
+        production_bom_requirements = []
+
+        for bom_requirement in calculate_bom_requirements:
+            for order in matching_orders:
+                if order['order_id'] == bom_requirement.order_id and order['line_item'] == bom_requirement.line_item:
+                    production_bom_requirement = CalculateProductionBOMRequirement(
+                        srl_no=bom_requirement.srl_no,
+                        order_id=bom_requirement.order_id,
+                        line_item=bom_requirement.line_item,
+                        parent_item_code=bom_requirement.parent_item_code,
+                        plant_code=bom_requirement.plant_code,
+                        component_item_code=bom_requirement.component_item_code,
+                        component_requirement=bom_requirement.component_requirement,
+                        bom_level=bom_requirement.bom_level,
+                        prev_srl_no=bom_requirement.prev_srl_no,
+                        item_srl_no=bom_requirement.item_srl_no
+                    )
+                    production_bom_requirement.priority = order['priority']
+                    production_bom_requirements.append(production_bom_requirement)
+
+            for order in non_matching_orders:
+                if order['order_id'] == bom_requirement.order_id and order['line_item'] == bom_requirement.line_item:
+                    production_bom_requirement = CalculateProductionBOMRequirement(
+                        srl_no=bom_requirement.srl_no,
+                        order_id=bom_requirement.order_id,
+                        line_item=bom_requirement.line_item,
+                        parent_item_code=bom_requirement.parent_item_code,
+                        plant_code=bom_requirement.plant_code,
+                        component_item_code=bom_requirement.component_item_code,
+                        component_requirement=bom_requirement.component_requirement * order['order_remaining'],
+                        bom_level=bom_requirement.bom_level,
+                        prev_srl_no=bom_requirement.prev_srl_no,
+                        item_srl_no=bom_requirement.item_srl_no
+                    )
+                    production_bom_requirement.priority = order['priority']
+                    production_bom_requirements.append(production_bom_requirement)
+
+        # Sort production_bom_requirements by priority
+        production_bom_requirements.sort(key=lambda x: x.priority)
+
+        # Bulk create CalculateProductionBOMRequirement instances
+        with transaction.atomic():
+            CalculateProductionBOMRequirement.objects.bulk_create(production_bom_requirements, batch_size=1000)
+
+        logger.info('Records to the Production BOM Requirement Table added successfully')
+        return production_bom_requirements
+
+    #Add records to the Batchwise Production/Simulation Component Allocation Table
+    def add_component_allocations(self, is_simulated, production_bom_requirements):
+        component_details = [
+            {
+                'order_id': req.order_id,
+                'line_item': req.line_item,
+                'srl_no' : req.srl_no,
+                'plant_code': req.plant_code,
+                'priority': req.priority,
+                'component_item_code': req.component_item_code,
+                'component_requirement': req.component_requirement
+            }
+            for req in production_bom_requirements
+        ]
+
+        # Create a list of Q objects for each pair of item_code and plant_code
+        q_list = [
+            Q(item_code=detail['component_item_code'], plant_code__plant_code=detail['plant_code'])
+            for detail in component_details
+        ]
+
+        # Combine all Q objects into a single query using OR
+        combined_q = reduce(or_, q_list)
+
+        # Fetch data from EcoStock
+        eco_stock = EcoStock.objects.filter(
+            combined_q, type__in=['StockInHand', 'StockInQC', 'StockInTransit']
+        ).values('item_code', 'type', 'plant_code__plant_code', 'quantity')
+        logger.info('Fetched stocks records based on stock type and plant id')
+
+        # Create a dictionary for easier lookup and update
+        eco_stock_dict = {}
+        for stock in eco_stock:
+            key = (stock['item_code'], stock['plant_code__plant_code'], stock['type'])
+            eco_stock_dict[key] = stock['quantity']
+
+        # Create a list of Q objects for each pair of order_id, line_item, and srl_no
+        batchwise_q_list = [
+            Q(srl_no=detail['srl_no'], order_id=detail['order_id'], line_item=detail['line_item'])
+            for detail in component_details
+        ]
+
+        # Combine all Q objects into a single query using OR
+        batchwise_combined_q = reduce(or_, batchwise_q_list)
+
+        # Fetch data from BatchwiseComponentAllocation records based on order id, line item, and srl no
+        batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
+            batchwise_combined_q
+        )
+        logger.info('Fetched batwise component allocation records based on srl no , order and line id')
+
+        # Delete all existing records in Batchwise ProductionComponentAllocation/SimulationComponentAllocation table
+        if is_simulated is True:
+            BatchwiseProductionSimulationComponentAllocation.objects.all().delete()
+        else:
+            BatchwiseProductionComponentAllocation.objects.all().delete()
+
+        batchwise_comp_alloc_orders = []
+
+        # Create a dictionary to map (order_id, line_item) to component_requirement
+        component_requirement_map = {
+            (detail['order_id'], detail['line_item'], detail['srl_no']): (detail['component_requirement'], detail['priority'])
+            for detail in component_details
+        }
+
+        for comp_alloc in batchwise_component_allocations:
+
+            # Fetch component_requirement and priority using order_id, line_item, and srl_no
+            component_key = (comp_alloc.order_id, comp_alloc.line_item, comp_alloc.srl_no)
+            component_requirement, priority = component_requirement_map.get(component_key, (0, None))
+
+            # Initialize allocated quantities
+            stock_on_hand_alloc = 0
+            stock_in_qc_alloc = 0
+            stock_in_transit_alloc = 0
+
+            # Allocate required quantity from eco_stock
+            remaining_requirement = component_requirement
+            for stock_type in ['StockInHand', 'StockInQC', 'StockInTransit']:
+                stock_key = (comp_alloc.item_code, comp_alloc.plant_code, stock_type)
+                if stock_key in eco_stock_dict:
+                    available_qty = eco_stock_dict[stock_key]
+                    if remaining_requirement > 0 and available_qty > 0:
+                        allocation_qty = min(remaining_requirement, available_qty)
+                        if stock_type == 'StockInHand':
+                            stock_on_hand_alloc += allocation_qty
+                        elif stock_type == 'StockInQC':
+                            stock_in_qc_alloc += allocation_qty
+                        elif stock_type == 'StockInTransit':
+                            stock_in_transit_alloc += allocation_qty
+                        remaining_requirement -= allocation_qty
+                        eco_stock_dict[stock_key] -= allocation_qty
+
+            batchwise_comp_alloc_order = BatchwiseProductionComponentAllocation(
+                srl_no=comp_alloc.srl_no,
+                order_id=comp_alloc.order_id,
+                line_item=comp_alloc.line_item,
+                item_code=comp_alloc.item_code,
+                plant_code=comp_alloc.plant_code,
+                parent_code=comp_alloc.parent_code,
+                bom_level=comp_alloc.bom_level,
+                order_qty=component_requirement,
+                stock_on_hand=stock_on_hand_alloc,
+                stock_in_qc=stock_in_qc_alloc,
+                stock_in_transit=stock_in_transit_alloc,
+                order_remaining=remaining_requirement,
+                identifier=comp_alloc.identifier,
+                simulated_qty=comp_alloc.simulated_qty,
+                open_PO=0,
+                item_srl_no=comp_alloc.item_srl_no
+            )
+            batchwise_comp_alloc_order.priority = priority
+            batchwise_comp_alloc_orders.append(batchwise_comp_alloc_order)
+        
+        # Sort production_bom_requirements by priority
+        batchwise_comp_alloc_orders.sort(key=lambda x: x.priority)
+
+        # Bulk create BatchwiseProductionComponentAllocation instances
+        with transaction.atomic():
+            if is_simulated is True:
+                BatchwiseProductionSimulationComponentAllocation.objects.bulk_create(batchwise_comp_alloc_orders, batch_size=1000)
+            else:
+                BatchwiseProductionComponentAllocation.objects.bulk_create(batchwise_comp_alloc_orders, batch_size=1000)
+
+        logger.info('Records to the Production Component Allocation Table added successfully')
+
+class FullKitOnSimulationView(APIView):
+    
+    @swagger_auto_schema(
+        manual_parameters=[
+            openapi.Parameter(
+                'username',
+                openapi.IN_QUERY,
+                description="Pass the user name",
+                type=openapi.TYPE_STRING,
+                
+            ),
+            openapi.Parameter(
+                'is_type',
+                openapi.IN_QUERY,
+                description="Pass the type whether save or cancel",
+                type=openapi.TYPE_STRING,
+            ),
+        ],
+        responses={200: 'Success', 404: 'Not Found'}
+    )
+    def post(self, request, *args, **kwargs):
+        try:
+            username = request.GET.get('username')
+            if not username:
+                logger.error("username parameter is required")
+                return api_response(error="username parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            is_type = request.GET.get('is_type')
+            if is_type is None:
+                logger.error("is_type parameter is required")
+                return api_response({"error": "is_type parameter is required"}, status=status.HTTP_400_BAD_REQUEST)
+            
+            if is_type == "Save":
+                BatchwiseProductionComponentAllocation.objects.all().delete()
+                simulation_components = BatchwiseProductionSimulationComponentAllocation.objects.all()
+                
+                # Prepare a list of new BatchwiseProductionComponentAllocation objects
+                new_components = [
+                    BatchwiseProductionComponentAllocation(
+                        srl_no=component.srl_no,
+                        order_id=component.order_id,
+                        line_item=component.line_item,
+                        item_code=component.item_code,
+                        plant_code=component.plant_code,
+                        parent_code=component.parent_code,
+                        bom_level=component.bom_level,
+                        order_qty=component.order_qty,
+                        stock_on_hand=component.stock_on_hand,
+                        stock_in_qc=component.stock_in_qc,
+                        stock_in_transit=component.stock_in_transit,
+                        order_remaining=component.order_remaining,
+                        identifier=component.identifier,
+                        simulated_qty=component.simulated_qty,
+                        open_PO=0,
+                        item_srl_no=component.item_srl_no
+                    )
+                    for component in simulation_components
+                ]
+                
+                # Bulk create new BatchwiseProductionComponentAllocation objects
+                BatchwiseProductionComponentAllocation.objects.bulk_create(new_components, batch_size=1000)
+                
+                BatchwiseProductionSimulationComponentAllocation.objects.all().delete()
+                logger.info('Simulation saved successfully')
+
+            elif is_type == "Delete":
+                BatchwiseProductionSimulationComponentAllocation.objects.all().delete()
+
+                 # Delete records from ExcludedOrders where username matches the input username
+                ExcludedOrders.objects.filter(username=username).delete()
+                logger.info('Simulation canceled successfully')
+            
+            logger.info('Full kit simulation done')
+            return api_response(msg='Full kit simulation done', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
