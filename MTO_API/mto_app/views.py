@@ -410,11 +410,11 @@ class CCRItemTypeMapView(APIView):
 
     def get(self, request):
         try:
-            ccr_item_type_mapping = CCRItemTypeMapping.objects.values('ccr__ccr_id','item_type__item_type_id','touch_time_in_mins')
-            response_data = str(ccr_item_type_mapping)
-            if response_data:
+            ccr_item_type_mapping = CCRItemTypeMapping.objects.annotate(ccrId=F('ccr__ccr_id'),it=F('item_type__item_type_id'), tt=F('touch_time_in_mins')).values('ccrId','it','tt')
+
+            if ccr_item_type_mapping:
                 logger.info("Fetched CCR - Item Type Mapping")
-                return api_response(data=response_data, msg="CCR - Item Type Mapping fetched successfully", status_code=status.HTTP_200_OK)
+                return api_response(data=ccr_item_type_mapping, msg="CCR - Item Type Mapping fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(msg="No CCR - Item Type Mapping found", status_code=status.HTTP_200_OK)
         except Exception as e:
