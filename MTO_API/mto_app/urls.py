@@ -1,5 +1,5 @@
 from django.urls import path
-from production.views import EnquiryResponseView, GetOrderReschedulingDataView,BMTrendDataView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView
+from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView
 
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView
@@ -39,4 +39,6 @@ urlpatterns = [
     path('getCCRItemTypeMapping/',CCRItemTypeMapView.as_view(),name='get CCR-ItemType Mapping'),
     path('getDailyWorkingCalendar/',DailyWorkingCalendarView.as_view(),name='get Daily Working Calendar'),
     path('getFOLData/',FOLDataView.as_view(),name='get FOL Data'),
+    path('UpdateOrSimulateStockAllocation/',StockAllocationOnSimulationView.as_view(),name='update or simulate stock allocation data'),
+    path('UpdateFullkitOnSimulation/',FullKitOnSimulationView.as_view(),name='update fullkit data on simulation'),
 ]

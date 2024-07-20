@@ -1496,7 +1496,7 @@ class BatchwiseProductionOrderAllocation(models.Model):
     stock_in_qc = models.DecimalField(max_digits=13, decimal_places=3)
     stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3)
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
-    identifier = models.CharField(max_length=50)
+    identifier = models.CharField(max_length=50,null=True, blank=True)
     open_PO = models.DecimalField(max_digits=13, decimal_places=3)
  
     class Meta:
@@ -1568,6 +1568,105 @@ class BatchwiseProductionComponentAllocation(models.Model):
     def __str__(self):
         return f'{self.srl_no} - {self.order_id} - {self.line_item}'
 
+# ========================================================
+# Free_RM_Stock model
+# ========================================================
+class FreeRMStock(models.Model):
+    item_code = models.CharField(max_length=50)
+    stock_on_hand = models.IntegerField(null=True, blank=True)
+    stock_in_qc = models.IntegerField(null=True, blank=True)
+    stock_in_transit = models.IntegerField(null=True, blank=True)
+    username = models.CharField(max_length=50)
+
+    class Meta:
+        db_table = "Free_RMStock"
+        constraints = [
+            models.UniqueConstraint(fields=['item_code','username'], name='Free_RMStock_PK')
+        ]
+
+    def __str__(self):
+        return f'{self.item_code} - {self.username}'
+
+
+# ========================================================
+# Excluded_Orders model
+# ========================================================
+class ExcludedOrders(models.Model):
+    order_id = models.CharField(max_length=200)
+    line_item = models.CharField(max_length=200)
+    username = models.CharField(max_length=50)
+
+    class Meta:
+        db_table = "Excluded_Orders"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order_id", "line_item","username"], name="pk_excluded_orders"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.order_id} - {self.line_item} - {self.username}"
+
+# ========================================================
+# Simulation_Configuration model
+# ========================================================
+class SimulationConfiguration(models.Model):
+
+    VF_ORDERTYPE_CHOICES = [
+        ('MTA', 'MTA'),
+        ('MTO', 'MTO'),
+    ]
+
+    NORM_CALC_CHOICES = [
+        ('VNeqN', 'VNeqN'),
+        ('VNgrN', 'VNgrN'),
+    ]
+
+    allocation_category = models.CharField(max_length=100, blank=True, null=True)
+    vf_ordertype = models.CharField(max_length=10, choices=VF_ORDERTYPE_CHOICES)
+    priority = models.IntegerField()
+    bpp_min = models.FloatField(null=True, blank=True)
+    bpp_max = models.FloatField(null=True, blank=True)
+    cbr_min = models.FloatField(null=True, blank=True)
+    cbr_max = models.FloatField(null=True, blank=True)
+    dispatch_color = models.CharField(max_length=100, blank=True, null=True)
+    norm_calc = models.CharField(max_length=10, choices=NORM_CALC_CHOICES, blank=True, null=True)
+
+    class Meta:
+        db_table = "Simulation_Configuration"
+
+# ========================================================
+# Batchwise_Production_Simulation_ComponentAllocation model
+# ========================================================
+class BatchwiseProductionSimulationComponentAllocation(models.Model):
+    srl_no = models.CharField(max_length=50)
+    order_id = models.CharField(max_length=200)
+    line_item = models.CharField(max_length=200)
+    item_code = models.CharField(max_length=50)
+    plant_code = models.CharField(max_length=50)
+    parent_code = models.CharField(max_length=50)
+    bom_level = models.IntegerField()
+    order_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_on_hand = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_qc = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3)
+    order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
+    identifier = models.CharField(max_length=50, null=True, blank=True)
+    simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    item_srl_no = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = "Batchwise_Production_Simulation_ComponentAllocation"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["srl_no", "order_id", "line_item"],
+                name="componentallocation_batchwise_production_simulation_pkey",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.srl_no} - {self.order_id} - {self.line_item}"
 
 # =======================================================
 # BOM Tables
