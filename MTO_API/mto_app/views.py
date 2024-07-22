@@ -473,8 +473,8 @@ class RouteDetailsView(APIView):
         if request.GET:
             return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
         try:
-            # Fetch route details
-            route_details = route_details.objects.annotate(ccrId=F('ccr__ccr_id'),route=F('route__route_id'),ccr_grp=F('ccr_grp__ccr_group_id')).values('route','ccrId','ccr_grp','position')
+            
+            route_details = RouteDetails.objects.annotate(ccrId=F('ccr__ccr_id'),routeId=F('route__route_id'),ccrGrpId=F('ccr_grp__ccr_group_id'),ps=F('position')).values('routeId','ccrId','ccrGrpId','ps')
             if route_details:
                 logger.info("Route details fetched")
                 return api_response(data=route_details, msg="Route details fetched successfully", status_code=status.HTTP_200_OK)
