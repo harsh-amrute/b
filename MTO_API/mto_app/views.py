@@ -467,4 +467,19 @@ class FOLDataView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred in FOLDataView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
-        
+
+class RouteDetailsView(APIView):
+    def get(self,request):
+        if request.GET:
+            return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
+        try:
+            # Fetch route details
+            route_details = route_details.objects.annotate(ccrId=F('ccr__ccr_id'),route=F('route__route_id'),ccr_grp=F('ccr_grp__ccr_group_id')).values('route','ccrId','ccr_grp','position')
+            if route_details:
+                logger.info("Route details fetched")
+                return api_response(data=route_details, msg="Route details fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No Route details found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.info(f'An Exception has occurred while fetching Route details {str(e)}')
+            return api_response(msg=f'An Exception has occurred while fetching Route details because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)       
