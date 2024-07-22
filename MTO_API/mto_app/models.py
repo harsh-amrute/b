@@ -1114,14 +1114,15 @@ class OrderwiseProcessingCCR(models.Model):
 # ========================================================
 class RouteDetails(models.Model):
     route = models.ForeignKey(RouteMaster,on_delete=models.RESTRICT, related_name='route_details_master_route')
-    ccr = ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='route_details_master_ccr')
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='route_details_master_ccr')
+    ccr_grp = models.ForeignKey(CCRGroupMaster, on_delete=models.RESTRICT, related_name='route_details_master_ccr_group')
     position = models.IntegerField()
     
     class Meta:
         db_table = 'Route_Details'
         constraints = [
             models.UniqueConstraint(
-                fields=["route", "ccr","position"], name="Route_Details_PK"
+                fields=["route","ccr","ccr_grp","position"], name="Route_Details_PK"
             )
         ]
  
