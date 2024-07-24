@@ -44,5 +44,5 @@ urlpatterns = [
     path('getRouteDetails/',RouteDetailsView.as_view(),name='Get Route Details'),
     path('getPoogiReasonForDealyedOrdersData/',GetDelayedOrdersForPoogiReasonAssignmentView.as_view(),name='Poogi reasons for delayed orders'),
     path('getBMReportRemarksData/',GetBMReportRemarksView.as_view(),name='Get remarks for the order'),
-    path('getPoogiReasonMasterData',PoogiMajorMinorReasonMasterView.as_view(),name='Get poogi reason master view')
+    path('getPoogiReasonMasterData/',PoogiMajorMinorReasonMasterView.as_view(),name='Get poogi reason master view')
 ]
