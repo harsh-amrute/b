@@ -618,7 +618,7 @@ class OrderData(models.Model):
     order_key = models.CharField(primary_key=True ,max_length=500)
     item = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='order_data_master_item')
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='order_data_master_plant') 
-    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='order_data_master_dept')
+    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='order_data_master_dept', null=True, blank=True)
     due_date = models.DateField(null=True, blank=True)
     planned_release_date = models.DateField(null=True, blank=True)
     actual_released_date = models.DateField(null=True, blank=True)
@@ -628,7 +628,7 @@ class OrderData(models.Model):
     bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     color = models.CharField(max_length=20, null=True, blank=True)
     delay_days = models.IntegerField(null=True, blank=True)
-    is_rm_released = models.BooleanField()
+    is_rm_released = models.BooleanField(default=False)
     major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='order_data_poogi_major_reason', null=True, blank=True)
     minor_reason = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='order_data_poogi_minor_reason', null=True, blank=True)
     total_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
@@ -647,7 +647,7 @@ class OrderData(models.Model):
     market_based_order_type = models.CharField(max_length=250, null=True, blank=True)
     #Export-Urgent/Export-Normal/Domestic-Urgent/Domestic-Normal these types will be used in MarketLeadTimeMaster
     scheduled_on = models.DateField(null=True, blank=True)
-    order_clearance_flag = models.CharField(max_length=1)
+    order_clearance_flag = models.CharField(max_length=1, default='N')
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     wh_code = models.CharField(max_length=100, null=True, blank=True)
     mta_po_date = models.DateField(null=True, blank=True)
@@ -715,8 +715,8 @@ class LineCCRDetails(models.Model):
     order = models.ForeignKey(OrderData, on_delete=models.RESTRICT, related_name='line_ccr_details_order_data')
     route = models.ForeignKey(RouteMaster, on_delete=models.RESTRICT, related_name='line_ccr_details_master_route', null=True, blank=True)
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='line_ccr_details_master_ccr', null=True, blank=True)
-    pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
-    order_load = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
+    pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'), null=True, blank=True)
+    order_load = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'), null=True, blank=True)
  
     class Meta:
         db_table = 'Line_CCR_Details'
@@ -906,8 +906,6 @@ class OrderDataProcessed(models.Model):
     item_group = models.CharField(max_length=100, null=True, blank=True)
     route_id = models.IntegerField(null=True, blank=True)
     ccr = models.CharField(max_length=100, null=True, blank=True)
-    proc_rope = models.CharField(max_length=100, null=True, blank=True)
-    prod_buff = models.CharField(max_length=100, null=True, blank=True)
     total_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     pending_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
@@ -1669,6 +1667,18 @@ class BatchwiseProductionSimulationComponentAllocation(models.Model):
     def __str__(self):
         return f"{self.srl_no} - {self.order_id} - {self.line_item}"
 
+# ========================================================
+# OrderBufferMappingRaw model
+# ======================================================== 
+class OrderBufferMappingRaw(models.Model):
+    order_id = models.CharField(max_length=500)
+    line_id = models.CharField(max_length=500)
+    buffer_id = models.IntegerField()
+
+    def __str__(self):
+        return f'{self.order_id} - {self.line_id} - {self.buffer_id}'
+
+
 # =======================================================
 # BOM Tables
 # ======================================================== 
@@ -1926,7 +1936,7 @@ class Master_ItemLocation(models.Model):
         db_table = 'Master_ItemLocation'
         constraints = [
             models.UniqueConstraint(fields=['item_code', 'location_code'], 
-            name='Master_ItemLocation_pkey')
+            name='Master_Item_Location_pkey')
         ]
 
     def __str__(self):
