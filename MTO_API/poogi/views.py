@@ -49,7 +49,7 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                     'ok': data['order_key'],
                     'it': data['item'],
                     'ic': data['item__item_code'],
-                    'pl': data['plant'],
+                    'pid': data['plant'],
                     'pln': data['plant__plant_name'],
                     'dd': data['due_date'],
                     'prd': data['planned_release_date'],
