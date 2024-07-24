@@ -1,6 +1,6 @@
 from django.urls import path
 from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView
-
+from poogi.views import GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView
 
@@ -41,5 +41,8 @@ urlpatterns = [
     path('getFOLData/',FOLDataView.as_view(),name='Get FOL Data'),
     path('UpdateOrSimulateStockAllocation/',StockAllocationOnSimulationView.as_view(),name='Update or simulate stock allocation data'),
     path('UpdateFullkitOnSimulation/',FullKitOnSimulationView.as_view(),name='Update fullkit data on simulation'),
-    path('getRouteDetails/',RouteDetailsView.as_view(),name='Get Route Details')  
+    path('getRouteDetails/',RouteDetailsView.as_view(),name='Get Route Details'),
+    path('getPoogiReasonForDealyedOrdersData/',GetDelayedOrdersForPoogiReasonAssignmentView.as_view(),name='Poogi reasons for delayed orders'),
+    path('getBMReportRemarksData/',GetBMReportRemarksView.as_view(),name='Get remarks for the order'),
+    path('getPoogiReasonMasterData/',PoogiMajorMinorReasonMasterView.as_view(),name='Get poogi reason master view')
 ]
