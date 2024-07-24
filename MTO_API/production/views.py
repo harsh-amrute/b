@@ -1,6 +1,6 @@
 from functools import reduce
 from operator import and_, or_
-from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails
+from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -646,8 +646,19 @@ class AssignRouteView(APIView):
                                 },
                             ),
                         ),
+                        'routeDetails' : openapi.Schema(
+                            type=openapi.TYPE_ARRAY,
+                            items=openapi.Schema(
+                                        type=openapi.TYPE_OBJECT,
+                                        properties={
+                                'ccrid' : openapi.Schema(type=openapi.TYPE_INTEGER,description='ccr ids'),
+                                'ccrgrp' : openapi.Schema(type=openapi.TYPE_INTEGER,description='ccr group'),
+                                'pos' : openapi.Schema(type=openapi.TYPE_STRING,description='position of ccr')
+                            }
+                        )
+                        ),
                     },
-                    required=['route', 'orders']
+                    required=['route', 'orders','routeDetails']
                 ),
             },
             required=['routeData']
@@ -658,6 +669,8 @@ class AssignRouteView(APIView):
             route_orders = request.data.get('routeData')
             route_name_data = route_orders['route']
             order_data = route_orders['orders']
+            route_details_data = route_orders['routeDetails']
+            ccr_groups = [data['ccrgrp'] for data in route_details_data]
             order_keys = [order['oid'] for order in order_data]
             ccr_id_set = set()
             for data in order_data:
@@ -685,15 +698,22 @@ class AssignRouteView(APIView):
 
             # Fetch OrderData instances using order_keys
             order_instances = OrderData.objects.filter(order_key__in=order_keys)
+            logger.info('Fetched the order data instances')
             order_instance_dict = {order.order_key: order for order in order_instances}
-            ccr_instances = {ccr.ccr_id: ccr for ccr in CCRMaster.objects.filter(ccr_id__in=ccr_ids)}
-            orders_to_be_updated = []
 
+            ccr_instances = {ccr.ccr_id: ccr for ccr in CCRMaster.objects.filter(ccr_id__in=ccr_ids)}
+            logger.info('Fetched the ccr instances')
+
+            orders_to_be_updated = []
             for order in order_instances:
                 order.route = route_master_instance
                 orders_to_be_updated.append(order)
-
             logger.info('Data arranged for updation of route')
+
+            ccr_group_instances = CCRGroupMaster.objects.filter(ccr_group_id__in = ccr_groups)
+            ccr_group_instance_dict = {data.ccr_group_id : data for data in ccr_group_instances}
+            logger.info('Fetched the ccr group instances')
+
             with transaction.atomic():
                 # Update orders
                 if orders_to_be_updated:
@@ -702,7 +722,9 @@ class AssignRouteView(APIView):
                 # Delete existing LineCCRDetails records
                 LineCCRDetails.objects.filter(order__in=order_instances).delete()
                 
+                
                 # Create new LineCCRDetails records
+                new_route_details = []
                 new_ccr_details_records = []
                 for order in order_data:
                     order_k  = order['oid']
@@ -719,11 +741,25 @@ class AssignRouteView(APIView):
                                 order_load = ccr['ol']
                             )
                         )
+                for data in route_details_data:
+                    ccr_group = data['ccrgrp']
+                    group_instance = ccr_group_instance_dict.get(ccr_group)
+                    new_route_details.append(
+                        RouteDetails(
+                            route = route_master_instance,
+                            ccr = ccr_instances.get(ccr['ccrid']),
+                            ccr_grp = group_instance,
+                            position = data['pos']
+                        )
+                    )
+                if route_master_created:
+                    if new_route_details:
+                        RouteDetails.objects.bulk_create(new_route_details)
 
-                
                 if new_ccr_details_records:
                     LineCCRDetails.objects.bulk_create(new_ccr_details_records)
 
+            logger.info('Data entered into the Route Details and Line CCR Details')
             return api_response(msg='The Route has been assigned to the orders', status_code=status.HTTP_200_OK)
 
         except Exception as e:

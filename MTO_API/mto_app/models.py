@@ -876,22 +876,18 @@ class ComputedLineAttributes(models.Model):
 # BMReport_Remarks model
 # ========================================================
 class BMReportRemarks(models.Model):
-
-    order_id = models.CharField(max_length=200)
-    line_id = models.CharField(max_length=250)
+ 
+    order = models.ForeignKey(OrderData, on_delete=models.RESTRICT, related_name='bm_report_remark_order_data')
+    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='bm_report_remark_master_dept')
     remark = models.CharField(max_length=500)
     added_on = models.DateField()
     added_by = models.CharField(max_length=200)
-
+ 
     class Meta:
         db_table = 'BMReport_Remarks'
-
-    constraints = [
-            models.UniqueConstraint(fields=['order_id', 'line_id'], name='BMReport_Remarks_PK')
-        ]
  
     def __str__(self):
-        return f'{self.order_id}-{self.line_id}'
+        return f'{self.order}-{self.remark}'
 
 
 # ========================================================
