@@ -469,12 +469,26 @@ class FOLDataView(APIView):
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
 class RouteDetailsView(APIView):
+ 
+    @swagger_auto_schema(
+        operation_description="Get route details data",
+        manual_parameters=[
+            openapi.Parameter('r_id', openapi.IN_QUERY, description="Route Id", type=openapi.TYPE_INTEGER)
+        ],
+         responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+ 
     def get(self,request):
-        if request.GET:
-            return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
+        param_route_id = request.GET.get('r_id')
         try:
-            
-            route_details = RouteDetails.objects.annotate(ccrId=F('ccr__ccr_id'),routeId=F('route__route_id'),ccrGrpId=F('ccr_grp__ccr_group_id'),ps=F('position')).values('routeId','ccrId','ccrGrpId','ps')
+            if param_route_id is not None:
+                route_details = RouteDetails.objects.filter(route_id = param_route_id).annotate(ccrId=F('ccr'),routeId=F('route'),ccrGrpId=F('ccr_grp'),ps=F('position')).values('routeId','ccrId','ccrGrpId','ps')
+            else:
+                route_details = RouteDetails.objects.annotate(ccrId=F('ccr'),routeId=F('route'),ccrGrpId=F('ccr_grp'),ps=F('position')).values('routeId','ccrId','ccrGrpId','ps')
             if route_details:
                 logger.info("Route details fetched")
                 return api_response(data=route_details, msg="Route details fetched successfully", status_code=status.HTTP_200_OK)
@@ -482,4 +496,4 @@ class RouteDetailsView(APIView):
                 return api_response(msg="No Route details found", status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.info(f'An Exception has occurred while fetching Route details {str(e)}')
-            return api_response(msg=f'An Exception has occurred while fetching Route details because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)       
+            return api_response(msg=f'An Exception has occurred while fetching Route details because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
