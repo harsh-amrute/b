@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
-from django.db.models import Q, F,Count, Sum
+from django.db.models import Q, F,Count, Sum,Case,When,IntegerField
 from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes
@@ -422,7 +422,7 @@ class GetOrdersForDDQView(APIView):
             filter_condition = {}  
         orders_for_scheduling = OrderData.objects.filter(**filter_condition).values('order_id','line_id','order_key','item__attributes','item__item_code','item__item_description','item__item_type__item_type','total_qty','pending_qty','pending_ccr_qty','plant__plant_id','plant__plant_name','dept__dept_id','dept__dept_name',
         'customer__cust_code','customer__attribute','customer__cust_name','market_based_order_type','route__route_code','route__route_id','route__route_name','expected_due_date','order_value','ccr__ccr_id','ccr__ccr_code','ccr__ccr_name','ccr__capacity_per_day',
-        )
+        'computed_dd')
         logger.info('Fetched the orders for scheduling')
         
         orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling,filter_data)
@@ -430,17 +430,22 @@ class GetOrdersForDDQView(APIView):
         order_keys = [order['order_key'] for order in orders_for_scheduling]
         line_ids  = [ order['line_id'] for order in orders_for_scheduling]
         order_ids = [ order['order_id'] for order in orders_for_scheduling]
-        buffer_data = OrderBufferMapping.objects.filter(order__in = order_keys).values('order','buffer__buffer_size','buffer__buffer_type__buffer_type','buffer__buffer_code')
+        buffer_data = OrderBufferMapping.objects.filter(order__in = order_keys).values('order','buffer','buffer__buffer_size','buffer__buffer_type__buffer_type','buffer__buffer_code')
         logger.info('Fetched buffer data for the orders')
 
         buffer_code_order_mapping = { (order['order'],(order['buffer__buffer_type__buffer_type']).lower()) : order['buffer__buffer_code'] for order in buffer_data}
 
         order_buffer_map = {}
+        order_buffer_size_map = {}
         for data in buffer_data:
             if data['order'] not in order_buffer_map:
                 order_buffer_map[data['order']] = {}
             buffer_type = data['buffer__buffer_type__buffer_type'].lower()
-            order_buffer_map[data['order']][buffer_type] = data['buffer__buffer_size']
+            order_buffer_map[data['order']][buffer_type] = data['buffer']
+            if data['order'] not in order_buffer_size_map:
+                order_buffer_size_map[data['order']] = {}
+            buffer_type = data['buffer__buffer_type__buffer_type'].lower()
+            order_buffer_size_map[data['order']][buffer_type] = data['buffer__buffer_size']
 
         leaf_nodes = fetch_leaf_nodes()
         logger.info('fetched the leaf nodes for the orders')
@@ -485,13 +490,15 @@ class GetOrdersForDDQView(APIView):
             buffer_info = order_buffer_map.get(order['order_key'],{})
             buffer_prod_code = buffer_code_order_mapping.get((order['order_key'],'prod'),None)
             buffer_proc_code = buffer_code_order_mapping.get((order['order_key'],'proc'),None)
+            buffer_size_info = order_buffer_size_map.get(order['order_key'],{})
             combined_data = {
                 'oid' : order['order_id'],
                 'ok' : order['order_key'],
                 'lid' : order['line_id'],
                 'itemt' : order['item__item_type__item_type'],
                 'mbot' : order['market_based_order_type'],
-                'edd' : order['expected_due_date'],
+                'cedd' : order['expected_due_date'],
+                'cdd' : order['computed_dd'],
                 'in' : order['item__item_code'],
                 'oq' : order['total_qty'],
                 'dn' : order['dept__dept_name'],
@@ -499,6 +506,8 @@ class GetOrdersForDDQView(APIView):
                 'cn' : order['customer__cust_name'],
                 'prid' : buffer_info.get('prod',None),
                 'pcid' : buffer_info.get('proc',None),
+                'prSz' : buffer_size_info.get('prod',None),
+                'pcSz' : buffer_size_info.get('proc',None),
                 'prodc' : buffer_prod_code,
                 'procc' : buffer_proc_code,
                 'rid' : order['route__route_id'],
