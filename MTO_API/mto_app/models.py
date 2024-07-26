@@ -634,6 +634,7 @@ class OrderData(models.Model):
     total_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     pending_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    allocated_fg = models.DecimalField(max_digits=13,decimal_places=3,null=True,blank=True)
     route = models.ForeignKey(RouteMaster,on_delete=models.RESTRICT, related_name='order_data_master_route', null=True, blank=True)
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='order_data_master_ccr', null=True, blank=True)
     is_line_finished = models.BooleanField(default=False)
@@ -1040,19 +1041,25 @@ class OrderHistory(models.Model):
     run_date =  models.DateField(null=True, blank=True)
     order_id = models.CharField(max_length=200, null=True, blank=True)
     line_id = models.CharField(max_length=250, null=True, blank=True)
+    order_key = models.CharField(max_length=500)
     delay_days = models.IntegerField(null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    planned_release_date = models.DateField(null=True, blank=True)
+    actual_released_date = models.DateField(null=True, blank=True)
     total_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     pending_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
+    allocated_fg = models.DecimalField(max_digits=13,decimal_places=3,null=True,blank=True)
     buffer_size = models.IntegerField(null=True, blank=True)
     bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     color = models.CharField(max_length=10, null=True, blank=True)
     major_id = models.IntegerField(null=True, blank=True)
     minor_id = models.IntegerField(null=True, blank=True)    
     dept = models.CharField(max_length=200, null=True, blank=True)
-    plant = models.CharField(max_length=200, null=True, blank=True)
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='order_history_master_plant') 
     cust_code = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='order_history_master_customer', null=True, blank=True)
     cust_name = models.CharField(max_length=200, null=True, blank=True)
+    item = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='order_history_master_item')
     vf_order_type = models.CharField(max_length=10)
     order_attributes = models.JSONField(null=True, blank=True)
     line_attributes = models.JSONField(null=True, blank=True)
@@ -1062,6 +1069,62 @@ class OrderHistory(models.Model):
  
     def __str__(self):
         return f'Order {self.order_id}'
+
+
+# ========================================================
+# ClosedOrders model
+# ========================================================
+class ClosedOrders(models.Model):
+    closure_date =  models.DateField(null=True, blank=True)
+    order_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=250)
+    order_key = models.CharField(max_length=500)
+    item = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='closed_order_master_item')
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='closed_order_master_plant') 
+    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='closed_order_master_dept', null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    planned_release_date = models.DateField(null=True, blank=True)
+    actual_released_date = models.DateField(null=True, blank=True)
+    order_entry_date = models.DateField()
+    pre_order_buffer_size = models.IntegerField(null=True, blank=True)
+    post_order_buffer_size = models.IntegerField(null=True, blank=True)
+    bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
+    color = models.CharField(max_length=20, null=True, blank=True)
+    delay_days = models.IntegerField(null=True, blank=True)
+    is_rm_released = models.BooleanField(default=False)
+    major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='closed_order_poogi_major_reason', null=True, blank=True)
+    minor_reason = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='closed_order_poogi_minor_reason', null=True, blank=True)
+    total_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    pending_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    allocated_fg = models.DecimalField(max_digits=13,decimal_places=3,null=True,blank=True)
+    route = models.ForeignKey(RouteMaster,on_delete=models.RESTRICT, related_name='closed_order_master_route', null=True, blank=True)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='closed_order_master_ccr', null=True, blank=True)
+    is_line_finished = models.BooleanField(default=False)
+    computed_dd = models.DateField(null=True, blank=True)
+    can_finish_from_ui = models.BooleanField(default=False)
+    is_manual_buffer_assigned = models.BooleanField(default=False)
+    expected_due_date = models.DateField(null=True, blank=True)
+    customer = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='closed_order_master_customer', null=True, blank=True)
+    order_stage = models.ForeignKey(OrderStageMaster, on_delete=models.RESTRICT, related_name='closed_order_master_order_stage', null=True, blank=True)
+    vf_order_type = models.CharField(max_length=10)
+    market_based_order_type = models.CharField(max_length=250, null=True, blank=True)
+    #Export-Urgent/Export-Normal/Domestic-Urgent/Domestic-Normal these types will be used in MarketLeadTimeMaster
+    scheduled_on = models.DateField(null=True, blank=True)
+    order_clearance_flag = models.CharField(max_length=1, default='N')
+    order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
+    wh_code = models.CharField(max_length=100, null=True, blank=True)
+    mta_po_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'ClosedOrders'
+
+        constraints = [
+            models.UniqueConstraint(fields=['order_key'], name='Closed_Orders_PK')
+        ]
+ 
+    def __str__(self):
+        return f'Order {self.order_id}-{self.line_id}'
 
 # ========================================================
 # OrderwiseMultiCCRQty model
