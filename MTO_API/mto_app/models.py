@@ -1737,6 +1737,64 @@ class OrderBufferMappingRaw(models.Model):
     def __str__(self):
         return f'{self.order_id} - {self.line_id} - {self.buffer_id}'
 
+# ========================================================
+# Additional_Stock model
+# ========================================================
+class AdditionalStock(models.Model):
+
+    item_code = models.CharField(max_length=50)
+    additional_stock = models.DecimalField(max_digits=13, decimal_places=3)
+
+    class Meta:
+        db_table = "Additional_Stock"
+
+
+# ========================================================
+# Simulation_History model
+# ========================================================
+class SimulationHistory(models.Model):
+
+    run_date = models.DateField()
+    username = models.CharField(max_length=50)
+
+    class Meta:
+        db_table = "Simulation_History"
+
+
+# ========================================================
+# Batchwise_Procurement_ComponentAllocation model
+# ========================================================
+class BatchwiseProcurementComponentAllocation(models.Model):
+    srl_no = models.CharField(max_length=50)
+    order_id = models.CharField(max_length=200)
+    line_item = models.CharField(max_length=200)
+    item_code = models.CharField(max_length=50)
+    plant_code = models.CharField(max_length=50)
+    parent_code = models.CharField(max_length=50)
+    bom_level = models.IntegerField()
+    order_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_on_hand = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_qc = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3)
+    additional_stock = models.DecimalField(max_digits=13, decimal_places=3)
+    order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
+    identifier = models.CharField(max_length=50, null=True, blank=True)
+    simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    item_srl_no = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = "Batchwise_Procurement_ComponentAllocation"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["srl_no", "order_id", "line_item"],
+                name="componentallocation_batchwise_procurement_pkey",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.srl_no} - {self.order_id} - {self.line_item}"
+    
 
 # =======================================================
 # BOM Tables
