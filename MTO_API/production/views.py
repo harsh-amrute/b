@@ -1,6 +1,6 @@
 from functools import reduce
 from operator import and_, or_
-from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails
+from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -405,126 +405,219 @@ class GetOrdersForDDQView(APIView):
     pagination = CustomPagination
     @swagger_auto_schema(
         operation_description='DDQ - Get order data for scheduled and unscheduled orders',
-         responses={
+        manual_parameters=[
+            openapi.Parameter('unSch',openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='parameter for scheduled or unscheduled'),
+        ],
+        responses={
             200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No data Found"),
             400: openapi.Response(description="Bad Request"),
         }
     )
     def get(self, request):
-     try:
-        filter_data = request.data
-        isFetchOnlyUnScheduledOrders = request.GET.get('unSch')
-        isFetchOnlyUnScheduledOrders = bool(int(isFetchOnlyUnScheduledOrders)) if isFetchOnlyUnScheduledOrders is not None else False
-        if isFetchOnlyUnScheduledOrders:
-            filter_condition = {'due_date__isnull': True}
-        else:
-            filter_condition = {}  
-        orders_for_scheduling = OrderData.objects.filter(**filter_condition).values('order_id','line_id','order_key','item__attributes','item__item_code','item__item_description','item__item_type__item_type','total_qty','pending_qty','pending_ccr_qty','plant__plant_id','plant__plant_name','dept__dept_id','dept__dept_name',
-        'customer__cust_code','customer__attribute','customer__cust_name','market_based_order_type','route__route_code','route__route_id','route__route_name','expected_due_date','order_value','ccr__ccr_id','ccr__ccr_code','ccr__ccr_name','ccr__capacity_per_day',
-        'computed_dd')
-        logger.info('Fetched the orders for scheduling')
-        
-        orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling,filter_data)
+        try:
+            filter_data = request.data
+            isFetchOnlyUnScheduledOrders = request.GET.get('unSch')
+            isFetchOnlyUnScheduledOrders = bool(int(isFetchOnlyUnScheduledOrders)) if isFetchOnlyUnScheduledOrders is not None else False
+            if isFetchOnlyUnScheduledOrders:
+                filter_condition = {'due_date__isnull': True}
+            else:
+                filter_condition = {}
+            orders_for_scheduling = OrderData.objects.filter(**filter_condition).values(
+                'order_id', 'line_id', 'order_key', 'item__attributes', 'item__item_code',
+                'item__item_description', 'item__item_type__item_type', 'total_qty',
+                'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
+                'dept__dept_id', 'dept__dept_name', 'customer__cust_code',
+                'customer__attribute', 'customer__cust_name', 'market_based_order_type',
+                'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
+                'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
+                'computed_dd'
+            )
+            logger.info('Fetched the orders for scheduling')
 
-        order_keys = [order['order_key'] for order in orders_for_scheduling]
-        line_ids  = [ order['line_id'] for order in orders_for_scheduling]
-        order_ids = [ order['order_id'] for order in orders_for_scheduling]
-        buffer_data = OrderBufferMapping.objects.filter(order__in = order_keys).values('order','buffer','buffer__buffer_size','buffer__buffer_type__buffer_type','buffer__buffer_code')
-        logger.info('Fetched buffer data for the orders')
+            orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling, filter_data)
 
-        buffer_code_order_mapping = { (order['order'],(order['buffer__buffer_type__buffer_type']).lower()) : order['buffer__buffer_code'] for order in buffer_data}
+            order_keys = [order['order_key'] for order in orders_for_scheduling]
+            buffer_data = OrderBufferMapping.objects.filter(order__in=order_keys).values(
+                'order', 'buffer', 'buffer__buffer_size', 'buffer__buffer_type__buffer_type', 'buffer__buffer_code')
+            logger.info('Fetched buffer data for the orders')
+            
+            buffer_code_order_mapping = {(order['order'], (order['buffer__buffer_type__buffer_type']).lower()): order['buffer__buffer_code'] for order in buffer_data}
 
-        order_buffer_map = {}
-        order_buffer_size_map = {}
-        for data in buffer_data:
-            if data['order'] not in order_buffer_map:
-                order_buffer_map[data['order']] = {}
-            buffer_type = data['buffer__buffer_type__buffer_type'].lower()
-            order_buffer_map[data['order']][buffer_type] = data['buffer']
-            if data['order'] not in order_buffer_size_map:
-                order_buffer_size_map[data['order']] = {}
-            buffer_type = data['buffer__buffer_type__buffer_type'].lower()
-            order_buffer_size_map[data['order']][buffer_type] = data['buffer__buffer_size']
+            order_buffer_map = {}
+            order_buffer_size_map = {}
+            for data in buffer_data:
+                if data['order'] not in order_buffer_map:
+                    order_buffer_map[data['order']] = {}
+                buffer_type = data['buffer__buffer_type__buffer_type'].lower()
+                order_buffer_map[data['order']][buffer_type] = data['buffer']
+                if data['order'] not in order_buffer_size_map:
+                    order_buffer_size_map[data['order']] = {}
+                buffer_type = data['buffer__buffer_type__buffer_type'].lower()
+                order_buffer_size_map[data['order']][buffer_type] = data['buffer__buffer_size']
 
-        leaf_nodes = fetch_leaf_nodes()
-        logger.info('fetched the leaf nodes for the orders')
+            item_attribute_map = {}
+            customer_attribute_map = {}
+            for order in orders_for_scheduling:
+                if order['item__item_code'] not in item_attribute_map:
+                    item_attribute_map[order['item__item_code']] = order['item__attributes']
+                if order['customer__cust_code'] not in customer_attribute_map:
+                    item_attribute_map[order['customer__cust_code']] = order['customer__attribute']
 
-        batchwise_component_allocation = BatchwiseComponentAllocation.objects.filter(order_id__in = order_ids,line_item__in = line_ids).values(
-            'order_id','line_item','item_code','stock_on_hand','stock_in_qc','stock_in_transit','order_remaining','order_qty'
-        )
-        logger.info('Fetched the component allocation for the RM of the orders')
+            logger.info('Fetched the Item and Customer attributes for the order to be scheduled')
 
-        # order_attributes = ComputedOrderAttributes.objects.filter(order_id__in = order_keys).values('order_id','attr_data')
-        # order_attribute_map = {attr['order_id']: attr['attr_data'] for attr in order_attributes}
-        logger.info('Fetched the order attributes for the order to be scheduled')
 
-        item_attribute_map = {}
-        customer_attribute_map = {}
-        for order in orders_for_scheduling:
-            if order['item__item_code'] not in item_attribute_map:
-                item_attribute_map[order['item__item_code']] = order['item__attributes']
-            if order['customer__cust_code'] not in customer_attribute_map:
-                item_attribute_map[order['customer__cust_code']] = order['customer__attribute']
+            data = []
+            for order in orders_for_scheduling:
+                buffer_info = order_buffer_map.get(order['order_key'], {})
+                buffer_prod_code = buffer_code_order_mapping.get((order['order_key'], 'prod'), None)
+                buffer_proc_code = buffer_code_order_mapping.get((order['order_key'], 'proc'), None)
+                buffer_size_info = order_buffer_size_map.get(order['order_key'], {})
+                combined_data = {
+                    'oid': order['order_id'],
+                    'ok': order['order_key'],
+                    'lid': order['line_id'],
+                    'itemt': order['item__item_type__item_type'],
+                    'mbot': order['market_based_order_type'],
+                    'cedd': order['expected_due_date'],
+                    'cdd': order['computed_dd'],
+                    'in': order['item__item_code'],
+                    'oq': order['total_qty'],
+                    'dn': order['dept__dept_name'],
+                    'pn': order['plant__plant_name'],
+                    'cn': order['customer__cust_name'],
+                    'prid': buffer_info.get('prod', None),
+                    'pcid': buffer_info.get('proc', None),
+                    'prSz': buffer_size_info.get('prod', None),
+                    'pcSz': buffer_size_info.get('proc', None),
+                    'prodc': buffer_prod_code,
+                    'procc': buffer_proc_code,
+                    'rid': order['route__route_id'],
+                    'rn': order['route__route_name'],
+                    'childs': []
+                }
+                data.append(combined_data)
+            logger.info('Response data created')
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(data, request)
 
-        logger.info('Fetched the Item and Customer attributes for the order to be scheduled')
-
-        rm_allocated = {}
-        for data in batchwise_component_allocation:
-            rm_key = (data['order_id'],data['line_item'])
-            if data['item_code'] in leaf_nodes:
-                if rm_key not in rm_allocated:
-                    rm_allocated[rm_key] = []
-                rm_allocated[rm_key].append({
-                    'rmc' : data['item_code'],
-                    'qty' : data['order_qty'],
-                    'soh' : data['stock_on_hand'],
-                    'wip' : data['stock_in_qc'] + data['stock_in_transit'],
-                    'gap' : data['order_qty'] - (data['stock_on_hand'] + data['stock_in_qc']+data['stock_in_transit'])
-                })
-
-        data = []
-        for order in orders_for_scheduling:
-            order_key = (order['order_id'],order['line_id'])
-            rm_data = rm_allocated.get(order_key)
-            buffer_info = order_buffer_map.get(order['order_key'],{})
-            buffer_prod_code = buffer_code_order_mapping.get((order['order_key'],'prod'),None)
-            buffer_proc_code = buffer_code_order_mapping.get((order['order_key'],'proc'),None)
-            buffer_size_info = order_buffer_size_map.get(order['order_key'],{})
-            combined_data = {
-                'oid' : order['order_id'],
-                'ok' : order['order_key'],
-                'lid' : order['line_id'],
-                'itemt' : order['item__item_type__item_type'],
-                'mbot' : order['market_based_order_type'],
-                'cedd' : order['expected_due_date'],
-                'cdd' : order['computed_dd'],
-                'in' : order['item__item_code'],
-                'oq' : order['total_qty'],
-                'dn' : order['dept__dept_name'],
-                'pn' : order['plant__plant_name'],
-                'cn' : order['customer__cust_name'],
-                'prid' : buffer_info.get('prod',None),
-                'pcid' : buffer_info.get('proc',None),
-                'prSz' : buffer_size_info.get('prod',None),
-                'pcSz' : buffer_size_info.get('proc',None),
-                'prodc' : buffer_prod_code,
-                'procc' : buffer_proc_code,
-                'rid' : order['route__route_id'],
-                'rn' : order['route__route_name'],
-                'rm' : rm_data
-            }
-            data.append(combined_data)
-        logger.info('Response data created')
-
-        paginator = CustomPagination()
-        paginated_response_data = paginator.paginate_queryset(data, request)
-
-        return paginator.get_paginated_response(paginated_response_data, msg="Order data for DDQ fetched successfully", status_code=status.HTTP_200_OK)
-     except Exception as ex:
+            return paginator.get_paginated_response(paginated_response_data, msg="Order data for DDQ fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as ex:
             logger.error(f"Exception occurred while getting orders for scheduling: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-    
+
+
+class GetBOMLevelWiseAllocationDataView(APIView):
+    @swagger_auto_schema(
+    operation_description='DDQ - Get level wise Data for production batchwise component allocation',
+    manual_parameters=[
+            openapi.Parameter('oid',openapi.IN_QUERY,type=openapi.TYPE_STRING,description='order id',required=True),
+            openapi.Parameter('lid',openapi.IN_QUERY,type=openapi.TYPE_STRING,description='line id',required=True),
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def convert_keys_to_str(self, d):
+        if isinstance(d, dict):
+            return {str(k): self.convert_keys_to_str(v) for k, v in d.items()}
+        elif isinstance(d, list):
+            return [self.convert_keys_to_str(i) for i in d]
+        else:
+            return d
+
+    def add_child_to_parent(self, parent_list, parent_code, child_data):
+        for item in parent_list:
+            if item['rmc'] == parent_code:
+                item['child'].append(child_data)
+                return True
+            if self.add_child_to_parent(item['child'], parent_code, child_data):
+                return True
+        return False
+
+    def get(self,request):
+        try:
+            order_id = request.GET.get('oid')
+            line_id = request.GET.get('lid')
+            level_wise_component_allocation = BatchwiseProductionComponentAllocation.objects.filter(order_id = order_id,line_item = line_id).values(
+                    'srl_no', 'order_id', 'line_item', 'item_code', 'plant_code', 'parent_code', 'bom_level',
+                    'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining',
+                    'identifier', 'simulated_qty', 'open_PO', 'item_srl_no'
+                )
+            logger.info('component allocations for the orders has been fetched')
+
+            item_descriptions = {order['item_code'] : order['item_description'] for order in ItemMaster.objects.filter(item_code__in = [order['item_code'] for order in level_wise_component_allocation]).values()}
+            logger.info('Fetched item description for the allocated components')
+
+
+            rm_allocated = {}
+            for order in level_wise_component_allocation:
+                    rm_key = (order['order_id'], order['line_item'])
+                    if rm_key not in rm_allocated:
+                        rm_allocated[rm_key] = {}
+                    key = (order['order_id'], order['line_item'], order['item_code'])
+                    if key not in rm_allocated[rm_key] and order['bom_level'] == 1:
+                        rm_allocated[rm_key][key] = {}
+                    if order['bom_level'] == 1:
+                        rm_allocated[rm_key][key] = {
+                            'rmc': order['item_code'],
+                            'id' : item_descriptions.get(order['item_code']),
+                            'bl' : order['bom_level'] - 1, 
+                            'qty': order['order_qty'],
+                            'soh': order['stock_on_hand'],
+                            'wip': order['stock_in_qc'] + order['stock_in_transit'],
+                            'gap': order['order_qty'] - (order['stock_on_hand'] + order['stock_in_qc'] + order['stock_in_transit']),
+                            'child': []
+                        }
+                    else:
+                        parent_found = False
+                        # Check top level
+                        for parent_item_key, parent_item_data in rm_allocated[rm_key].items():
+                            if parent_item_key[2] == order['parent_code']:
+                                if 'child' not in parent_item_data:
+                                    parent_item_data['child'] = []
+                                parent_item_data['child'].append({
+                                    'rmc': order['item_code'],
+                                    'id' : item_descriptions.get(order['item_code']),
+                                    'bl' : order['bom_level'] - 1, 
+                                    'qty': order['order_qty'],
+                                    'soh': order['stock_on_hand'],
+                                    'wip': order['stock_in_qc'] + order['stock_in_transit'],
+                                    'gap': order['order_qty'] - (order['stock_on_hand'] + order['stock_in_qc'] + order['stock_in_transit']),
+                                    'child': []
+                                })
+                                parent_found = True
+                                break
+
+                        # Handle nested children if parent not found at the top level
+                        if not parent_found:
+                            for parent_item_key, parent_item_data in rm_allocated[rm_key].items():
+                                if self.add_child_to_parent(parent_item_data['child'], order['parent_code'], {
+                                    'rmc': order['item_code'],
+                                    'id' : item_descriptions.get(order['item_code']),
+                                    'bl' : order['bom_level'] - 1, 
+                                    'qty': order['order_qty'],
+                                    'soh': order['stock_on_hand'],
+                                    'wip': order['stock_in_qc'] + order['stock_in_transit'],
+                                    'gap': order['order_qty'] - (order['stock_on_hand'] + order['stock_in_qc'] + order['stock_in_transit']),
+                                    'child': []
+                                }):
+                                    parent_found = True
+                                    break
+                    
+            data = []
+            rm_key = (order_id,line_id)
+            rm_data = rm_allocated.get(rm_key)
+            for key,value in rm_data.items():
+                data.append(value)
+            return api_response(data=data,msg='data has been fetched successfully',status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.error(f'There has been exception in fetching the level wise data due to {str(ex)}')
+            return api_response(msg=f'There has been exception in fetching the level wise data due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+
 class AssignBufferView(APIView):
     @swagger_auto_schema(
     operation_description="DDQ - Assign buffer to orders",
