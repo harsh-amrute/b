@@ -1310,7 +1310,7 @@ class ExpiditingRMAndSupplierView(APIView):
 
             order_item_codes = [order['item'] for order in orders]
             order_ids = [order['order_id'] for order in orders]
-            component_item_codes = fetch_leaf_nodes(order_item_codes)
+            component_item_codes = fetch_leaf_nodes()
             batchwise_component = BatchwiseComponentAllocation.objects.filter(order_id__in = order_ids,item_code__in = component_item_codes).values(
                 'order_id','line_item','item_code','order_remaining')  
             logger.info('Batchwise component data is fetched based on the leaf nodes and order count in ExpiditingRmSupplierView')

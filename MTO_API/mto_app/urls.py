@@ -1,6 +1,6 @@
 from django.urls import path
-from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView
-from poogi.views import GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView
+from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView
+from poogi.views import GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,AssignPoogiReasonForOrdersView
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView
 
@@ -44,5 +44,9 @@ urlpatterns = [
     path('getRouteDetails/',RouteDetailsView.as_view(),name='Get Route Details'),
     path('getPoogiReasonForDealyedOrdersData/',GetDelayedOrdersForPoogiReasonAssignmentView.as_view(),name='Poogi reasons for delayed orders'),
     path('getBMReportRemarksData/',GetBMReportRemarksView.as_view(),name='Get remarks for the order'),
-    path('getPoogiReasonMasterData/',PoogiMajorMinorReasonMasterView.as_view(),name='Get poogi reason master view')
+    path('getPoogiReasonMasterData/',PoogiMajorMinorReasonMasterView.as_view(),name='Get poogi reason master view'),
+    path('getPoogiReasonForDelayedOrdersAnalyticsData/',GetPoogiReasonsForDelayedOrdersAnalyticsDataView.as_view(),name='get the analytics data for delayed orders'),
+    path('updatePoogiReasonsforOrders/',AssignPoogiReasonForOrdersView.as_view(),name='Assignment of the poogi reasons for the order'),
+    path('getBOMLevelWiseAllocationData/',GetBOMLevelWiseAllocationDataView.as_view(),name='get the level wise allocation data'),
+    
 ]
