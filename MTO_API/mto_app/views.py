@@ -459,9 +459,10 @@ class FOLDataView(APIView):
     def get(self, request):
         try:
             fol_data = FOL_Data.objects.annotate(ccrId=F('ccr__ccr_id'),fol_ed=F('fol_end_date'),ocu=F('occupied_qty_in_units'),ocm=F('occupied_qty_in_mins'),fol=F('fol_in_days'),stpl=F('stpl_in_days')).values('ccrId','fol_ed','ocu','ocm','fol','stpl')
-            if fol_data:
+            data = {data['ccrId'] : fol_data for data in fol_data}
+            if data:
                 logger.info("FOL data fetched")
-                return api_response(data=fol_data, msg="FOL data fetched successfully", status_code=status.HTTP_200_OK)
+                return api_response(data=data, msg="FOL data fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(msg="No FOL data found", status_code=status.HTTP_200_OK)
         except Exception as e:

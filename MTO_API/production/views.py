@@ -483,6 +483,8 @@ class GetOrdersForDDQView(APIView):
                     'cdd': order['computed_dd'],
                     'in': order['item__item_code'],
                     'oq': order['total_qty'],
+                    'pqty' : order['pending_qty'],
+                    'pcqty' : order['pending_ccr_qty'],
                     'dn': order['dept__dept_name'],
                     'pn': order['plant__plant_name'],
                     'cn': order['customer__cust_name'],
@@ -520,13 +522,6 @@ class GetBOMLevelWiseAllocationDataView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
-    def convert_keys_to_str(self, d):
-        if isinstance(d, dict):
-            return {str(k): self.convert_keys_to_str(v) for k, v in d.items()}
-        elif isinstance(d, list):
-            return [self.convert_keys_to_str(i) for i in d]
-        else:
-            return d
 
     def add_child_to_parent(self, parent_list, parent_code, child_data):
         for item in parent_list:
@@ -618,6 +613,56 @@ class GetBOMLevelWiseAllocationDataView(APIView):
             return api_response(msg=f'There has been exception in fetching the level wise data due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 
+class DDQBRCEAssignment(APIView):#DDQ buffer route CCR Load and Estimated DD updation in DB
+    @swagger_auto_schema(
+        operation_description='Assignment of buffer , route , FOL/STPL and Estimated DD',
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'bufferData' : openapi.Schema(
+                    type=openapi.TYPE_OBJECT
+                ),
+                'routeData' : openapi.Schema(
+                    type=openapi.TYPE_OBJECT
+                )
+            },
+           
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def put(self,request):
+        try:
+            buffer_data = request.data.get('bufferData')
+            route_data = request.data.get('routeData')
+            if not buffer_data and not route_data:
+                return api_response(msg='Both route and buffer data cannot be empty',status_code=status.HTTP_400_BAD_REQUEST)
+            
+            with transaction.atomic():
+                assign_buffer_view = AssignBufferView()
+                buffer_request = request
+                buffer_request.data['ordData'] = buffer_data['ordData']
+                buffer_response = assign_buffer_view.put(request = buffer_request)
+                if buffer_response.status_code != status.HTTP_200_OK:
+                        raise Exception("Buffer assignment failed")
+
+                assign_route_view = AssignRouteView()
+                route_request = request
+                route_request.data['routeData'] = route_data
+                route_response = assign_route_view.put(request=route_request)
+                if route_response.status_code != status.HTTP_200_OK:
+                    raise Exception("Route assignment failed")
+
+            return api_response(msg='Buffer and route assigned successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f'Exception has occurred in the DDQBRCEAssignment due to {str(e)}')
+            return api_response(msg=f'Exception has occurred in the DDQBRCEAssignment view due to {str(e)}', status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class AssignBufferView(APIView):
     @swagger_auto_schema(
     operation_description="DDQ - Assign buffer to orders",
@@ -655,7 +700,7 @@ class AssignBufferView(APIView):
 
             buffer_order_mapping = OrderBufferMapping.objects.filter(order__in=orders).select_related('buffer')
             logger.info('Order buffer mapping data fetched')
-            buffer_order_mapping_dict = {(mapping.order.order_key, mapping.buffer.buffer_type_id): mapping for mapping in buffer_order_mapping}
+            buffer_order_mapping_dict = {(mapping.order.order_key, mapping.buffer.buffer_type.buffer_type_id): mapping for mapping in buffer_order_mapping}
 
             buffer_ids = set()
             for data in order_data:
@@ -686,7 +731,7 @@ class AssignBufferView(APIView):
                 if prod_id:
                     buffer = buffers_dict.get(prod_id)
                     if buffer and buffer.buffer_type.buffer_type.lower() == 'prod':
-                        mapping_key = (order_key, buffer.buffer_type_id)
+                        mapping_key = (order_key, buffer.buffer_type.buffer_type_id)
                         if mapping_key in buffer_order_mapping_dict:
                             buffer_order_mapping_dict[mapping_key].buffer = buffer
                             order_buffer_mapping_to_update.append(buffer_order_mapping_dict[mapping_key])
@@ -697,7 +742,7 @@ class AssignBufferView(APIView):
                 if proc_id:
                     buffer = buffers_dict.get(proc_id)
                     if buffer and buffer.buffer_type.buffer_type.lower() == 'proc':
-                        mapping_key = (order_key, buffer.buffer_type_id)
+                        mapping_key = (order_key, buffer.buffer_type.buffer_type_id)
                         if mapping_key in buffer_order_mapping_dict:
                             buffer_order_mapping_dict[mapping_key].buffer = buffer
                             order_buffer_mapping_to_update.append(buffer_order_mapping_dict[mapping_key])
@@ -793,6 +838,7 @@ class AssignRouteView(APIView):
                 defaults={'route_code': f'r_{RouteMaster.objects.count() + 1}'}
             )
             logger.info('Route data fetched if it exists otherwise created a new route in Route Master')
+            
             if route_master_created:
                 logger.info(f'Created new route with name: {route_name_data} and code: {route_master_instance.route_code}')
 
