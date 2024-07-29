@@ -6,7 +6,7 @@ import re
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import CCRMaster, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes
+from mto_app.models import AdditionalStock, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, MTAStockData, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
@@ -1367,3 +1367,237 @@ class ExpiditingRMAndSupplierView(APIView):
             logger.error(f"Exception occurred in ExpiditingRmSupplierView: {str(e)}")
             return api_response(error=f"Failed due to the exception in ExpiditingRmSupplierView {str(e)}",status_code=status.HTTP_400_BAD_REQUEST)
 
+# Post API for Procurement Simulation
+class ProcurementSimulationView(APIView):
+    
+    @swagger_auto_schema(
+        operation_description="Perform Procurement Simulation",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'username': openapi.Schema(type=openapi.TYPE_STRING, description='Username'),
+                'stock': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'ic': openapi.Schema(type=openapi.TYPE_STRING, description='Item Code'),
+                            'as': openapi.Schema(type=openapi.TYPE_NUMBER, description='Additional Stock')
+                        },
+                        required=['ic', 'as']
+                    )
+                )
+            }
+        ),
+        responses={
+            200: openapi.Response(description='Performed Procurement Simulation successfully'),
+            400: openapi.Response(description='Records were not found')
+        }
+    )
+    def post(self, request, *args, **kwargs):
+        data = request.data
+        try:
+            stocks = data.get('stock', [])
+            username = data.get('username')
+
+            #Save username and today's date to simulation history
+            simulation_history = SimulationHistory(
+                run_date=date.today(),
+                username=username
+            )
+            simulation_history.save()
+            logger.info('Added simulation history')
+
+            # Delete all existing records in Additional Stock table
+            AdditionalStock.objects.all().delete()
+            
+            #Save all input data to additional stock model
+            additional_stocks = [
+                AdditionalStock(item_code=order['ic'], additional_stock=order['as'])
+                for order in stocks
+            ]
+            AdditionalStock.objects.bulk_create(additional_stocks)
+            logger.info('Added additional stocks')
+
+            # Call the common function to fetch leaf nodes
+            leaf_item_codes = fetch_leaf_nodes()
+
+            # Get all unique item codes from input stocks
+            input_item_codes = set(order['ic'] for order in stocks)
+
+            # Check if item codes are present in leaf_item_codes
+            valid_item_codes = input_item_codes.intersection(leaf_item_codes)
+
+            # Fetch records from BatchwiseComponentAllocation table based on valid item codes
+            batchwise_components = []
+            unique_order_line_items = []
+            if valid_item_codes:
+                batchwise_components = BatchwiseProductionComponentAllocation.objects.filter(
+                    Q(item_code__in=valid_item_codes)
+                )
+
+                # Convert queryset to list of dictionaries for all values
+                batchwise_components = list(batchwise_components.values())
+
+                # Extract unique order_id and line_item pairs
+                order_line_set = set((comp['order_id'], comp['line_item']) for comp in batchwise_components)
+                unique_order_line_items = [{'order_id': oid, 'line_item': li} for oid, li in order_line_set]
+
+            logger.info('Fetched records from Batchwise Production Component Allocation Table')
+
+            # Filter OrderData based on unique_order_line_items
+            matching_orders = OrderData.objects.filter(
+                Q(order_id__in=[item['order_id'] for item in unique_order_line_items]) & 
+                Q(line_id__in=[item['line_item'] for item in unique_order_line_items])
+            ).values('order_id', 'line_id', 'item', 'total_qty', 'bpp', 'vf_order_type', 'wh_code')
+            
+            logger.info('Fetched Orders data records')
+
+            # Logic to calculate priority of orders
+            updated_records = []
+
+            # Fetch all SimulationConfiguration objects
+            all_configurations = list(SimulationConfiguration.objects.all())
+
+            # Create separate lists for MTA and MTO orders
+            mta_orders = [order for order in matching_orders if order['vf_order_type'] == 'MTA']
+            mto_orders = [order for order in matching_orders if order['vf_order_type'] == 'MTO']
+
+            # Fetch all relevant MTA stock data in a single query
+            mta_stock_data = MTAStockData.objects.filter(
+                sku_code__in=[order['item'] for order in mta_orders],
+                wh_code__in=[order['wh_code'] for order in mta_orders]
+            ).values('sku_code', 'wh_code', 'virtual_norm', 'norm', 'cbr_days', 'dispatch_color')
+            logger.info('Fetched MTA Stock data records')
+
+            mta_stock_dict = defaultdict(list)
+            for stock in mta_stock_data:
+                mta_stock_dict[(stock['sku_code'], stock['wh_code'])].append(stock)
+
+            # Iterate over MTA orders to apply configurations
+            for mta_order in mta_orders:
+                mta_stock_orders = mta_stock_dict[(mta_order['item'], mta_order['wh_code'])]
+
+                # Iterate over mta_stock_orders and apply configurations
+                for mta_stock in mta_stock_orders:
+                    cbr = mta_stock.get('cbr_days')
+                    virnorm = mta_stock.get('virtual_norm')
+                    norm = mta_stock.get('norm')
+                    dc = mta_stock.get('dispatch_color')
+
+                    # Filter configurations for MTA order type
+                    applicable_configurations = [config for config in all_configurations if config.vf_ordertype == "MTA"]
+
+                    # Apply Norm Calculation filter
+                    if virnorm is not None and norm is not None:
+                        if virnorm > norm:
+                            applicable_configurations = [config for config in applicable_configurations if config.norm_calc == 'VNgrN']
+                        elif virnorm == norm:
+                            applicable_configurations = [config for config in applicable_configurations if config.norm_calc == 'VNeqN']
+
+                    # Apply CBR filter
+                    if cbr is not None:
+                        applicable_configurations = [
+                            config for config in applicable_configurations
+                            if (config.cbr_min is None or config.cbr_min <= cbr) and
+                            (config.cbr_max is None or config.cbr_max > cbr)
+                        ]
+
+                    # Apply Dispatch Color filter
+                    if dc is not None:
+                        applicable_configurations = [config for config in applicable_configurations if dc.lower() in config.dispatch_color.lower()]
+
+                    # Check if any configurations match the criteria
+                    if applicable_configurations:
+                        priority_value = applicable_configurations[0].priority
+                        mta_order['priority'] = priority_value
+                        updated_records.append(mta_order)
+                        break
+
+            logger.info('Calculated priority of each order')
+
+            # Iterate over MTO orders to apply configurations
+            for mto_order in mto_orders:
+                bpp = mto_order.get('bpp')
+
+                # Filter configurations for MTO order type
+                applicable_configurations = [config for config in all_configurations if config.vf_ordertype == "MTO"]
+
+                # Apply BPP filter to configurations
+                if bpp is not None:
+                    applicable_configurations = [
+                        config for config in applicable_configurations
+                        if (config.bpp_min is None or config.bpp_min <= bpp) and
+                        (config.bpp_max is None or config.bpp_max > bpp)
+                    ]
+
+                # Check if any configurations match the criteria
+                if applicable_configurations:
+                    priority_value = applicable_configurations[0].priority
+                    mto_order['priority'] = priority_value
+                    updated_records.append(mto_order)
+
+            # Sort the updated_records by priority
+            updated_records.sort(key=lambda x: x['priority'])
+            logger.info('Updated records based on priority')
+
+            # Map item_code to additional_stock
+            item_code_to_additional_stock = {stock['ic']: stock['as'] for stock in stocks}
+
+            # Delete all existing records in Additional Stock table
+            BatchwiseProcurementComponentAllocation.objects.all().delete()
+
+            # Save records in BatchwiseProcurementComponentAllocation table
+            allocation_records = []
+            for record in updated_records:
+                for component in batchwise_components:
+                    if component['order_id'] == record['order_id'] and component['line_item'] == record['line_id']:
+                        order_qty = component['order_qty']
+                        stock_on_hand = component['stock_on_hand']
+                        stock_in_qc = component['stock_in_qc']
+                        stock_in_transit = component['stock_in_transit']
+                        order_remaining = component['order_remaining']
+                        
+                        # Calculate remaining requirement
+                        remaining_requirement = order_qty - stock_on_hand - stock_in_qc - stock_in_transit
+                        
+                        # Determine additional stock allocation
+                        additional_stock_allocation = 0
+                        if remaining_requirement > 0:
+                            additional_stock_allocation = min(remaining_requirement, item_code_to_additional_stock.get(component['item_code'], 0))
+                            item_code_to_additional_stock[component['item_code']] -= additional_stock_allocation
+                            if item_code_to_additional_stock[component['item_code']] < 0:
+                                item_code_to_additional_stock[component['item_code']] = 0
+                        
+                        # Update order_remaining
+                        updated_order_remaining = order_qty - stock_on_hand - stock_in_qc - stock_in_transit - additional_stock_allocation
+
+                        allocation = BatchwiseProcurementComponentAllocation(
+                            srl_no=component['srl_no'],
+                            order_id=component['order_id'],
+                            line_item=component['line_item'],
+                            item_code=component['item_code'],
+                            plant_code=component['plant_code'],
+                            parent_code=component['parent_code'],
+                            bom_level=component['bom_level'],
+                            order_qty=component['order_qty'],
+                            stock_on_hand=component['stock_on_hand'],
+                            stock_in_qc=component['stock_in_qc'],
+                            stock_in_transit=component['stock_in_transit'],
+                            additional_stock=additional_stock_allocation,
+                            order_remaining=updated_order_remaining,
+                            identifier=component['identifier'],
+                            simulated_qty=component['simulated_qty'],
+                            open_PO=component['open_PO'],
+                            item_srl_no=component['item_srl_no']
+                        )
+                        allocation_records.append(allocation)
+
+            BatchwiseProcurementComponentAllocation.objects.bulk_create(allocation_records)
+            logger.info('Added records in Batchwise Procurement Component Allocation table')
+
+            logger.info('Performed Procurement Simulation successfully')
+            return api_response(msg='Performed Procurement Simulation successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            
