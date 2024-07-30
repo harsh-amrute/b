@@ -1115,6 +1115,10 @@ class ClosedOrders(models.Model):
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     wh_code = models.CharField(max_length=100, null=True, blank=True)
     mta_po_date = models.DateField(null=True, blank=True)
+    order_attributes = models.JSONField(null=True)
+    line_order_attributes = models.JSONField(null=True)
+    customer_attributes = models.JSONField(null=True)
+    item_attributes = models.JSONField(null=True)
 
     class Meta:
         db_table = 'ClosedOrders'
