@@ -342,6 +342,9 @@ class UpdateUserwiseUIReportConfigurationView(APIView):
 class CCRGroupMasterView(APIView):
     @swagger_auto_schema(
         operation_description="Get records from CCRGroupMaster",
+        manual_parameters=[
+                openapi.Parameter('wh',openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='parameter for requirement of working hour')
+        ],
         responses={
             200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
@@ -350,6 +353,8 @@ class CCRGroupMasterView(APIView):
     )
     def get(self,request):
         try:
+            working_hours_params = request.GET.get('wh')
+            isWorkingHourrequired = bool(int(working_hours_params)) if working_hours_params is not None else False
             ccr_group_data = CCRGroupMaster.objects.all().prefetch_related('Master_CCRGroup')
             ccr_group_master_dict = {}
             for data in ccr_group_data:
@@ -360,11 +365,15 @@ class CCRGroupMasterView(APIView):
                         'ccrs' : []
                     }
                 for ccr in data.Master_CCRGroup.all():
-                    ccr_group_master_dict[data.ccr_group_name]['ccrs'].append({
-                        'ccr_id' : ccr.ccr_id,
+                    ccr_info = {
+                        'ccr_id': ccr.ccr_id,
                         'ccr_code': ccr.ccr_code,
                         'ccr_name': ccr.ccr_name
-                    })
+                    }
+                if isWorkingHourrequired:
+                    ccr_info['whpd'] = ccr.working_hours_per_day
+                
+                ccr_group_master_dict[data.ccr_group_name]['ccrs'].append(ccr_info)
 
             return api_response(data = ccr_group_master_dict,msg="All the ccr group master data has been fetched", status_code=status.HTTP_200_OK)
         except Exception as e:
@@ -459,7 +468,7 @@ class FOLDataView(APIView):
     def get(self, request):
         try:
             fol_data = FOL_Data.objects.annotate(ccrId=F('ccr__ccr_id'),fol_ed=F('fol_end_date'),ocu=F('occupied_qty_in_units'),ocm=F('occupied_qty_in_mins'),fol=F('fol_in_days'),stpl=F('stpl_in_days')).values('ccrId','fol_ed','ocu','ocm','fol','stpl')
-            data = {data['ccrId'] : fol_data for data in fol_data}
+            data = {data['ccrId'] : data for data in fol_data}
             if data:
                 logger.info("FOL data fetched")
                 return api_response(data=data, msg="FOL data fetched successfully", status_code=status.HTTP_200_OK)
