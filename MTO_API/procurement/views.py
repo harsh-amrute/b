@@ -717,7 +717,7 @@ class GetOpenSODetailsView(APIView):
                 today = timezone.now().date()
                 start_date = today + timedelta(days=s)
                 end_date = today + timedelta(days=e)
-                orders = OrderData.objects.filter(color__in=colors, actual_released_date__range=[start_date, end_date]).values('order_id', 'line_id','color', 'actual_released_date','due_date')
+                orders = OrderData.objects.filter(color__in=colors, due_date__range=[start_date, end_date]).values('order_id', 'line_id','color', 'actual_released_date','due_date')
             else:
                 # Query MTOOrderData for other colors without date range
                 orders = OrderData.objects.filter(color__in=colors).values('order_id', 'line_id','color', 'actual_released_date','due_date')
@@ -801,11 +801,11 @@ class GetOpenSODetailsView(APIView):
 
                 # Determine the value for "kit"
                 if cum_ord_qty == cum_rem_qty:
-                    kit_status = "NK"
+                    order_kit_status = "NK"
                 elif cum_rem_qty == 0:
-                    kit_status = "FK"
+                    order_kit_status = "FK"
                 else:
-                    kit_status = "PK"
+                    order_kit_status = "PK"
 
                 combined_data = {
                     "cp": order["color"],
@@ -821,7 +821,7 @@ class GetOpenSODetailsView(APIView):
                     "ord": projection_order.get("order_date"),
                     "odd": order['due_date'],
                     "ordRD": order["actual_released_date"],
-                    "kit_value":kit_status,
+                    "kit_value":order_kit_status,
                     "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
                 }
                 data.append(combined_data)
