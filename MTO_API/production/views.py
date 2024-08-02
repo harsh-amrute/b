@@ -1,6 +1,6 @@
 from functools import reduce
 from operator import and_, or_
-from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster
+from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,DailyWorkingCalendar,ItemDeptMapping,Master_ItemBatchSize
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -425,14 +425,14 @@ class GetOrdersForDDQView(APIView):
                 filter_condition = {}
             orders_for_scheduling = OrderData.objects.filter(**filter_condition).values(
                 'order_id', 'line_id', 'order_key', 'item__attributes', 'item__item_code',
-                'item__item_description', 'item__item_type__item_type', 'total_qty',
+                'item__item_description', 'item__item_type__item_type','item__item_type__item_type_id', 'total_qty',
                 'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
                 'dept__dept_id', 'dept__dept_name', 'customer__cust_code',
                 'customer__attribute', 'customer__cust_name', 'market_based_order_type',
                 'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
                 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
                 'computed_dd'
-            )
+            ).order_by('expected_due_date', 'order_id')
             logger.info('Fetched the orders for scheduling')
 
             orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling, filter_data)
@@ -478,6 +478,7 @@ class GetOrdersForDDQView(APIView):
                     'ok': order['order_key'],
                     'lid': order['line_id'],
                     'itemt': order['item__item_type__item_type'],
+                    'itid' : order['item__item_type__item_type_id'],
                     'mbot': order['market_based_order_type'],
                     'cedd': order['expected_due_date'],
                     'cdd': order['computed_dd'],
@@ -613,7 +614,7 @@ class GetBOMLevelWiseAllocationDataView(APIView):
             return api_response(msg=f'There has been exception in fetching the level wise data due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 
-class DDQBRCEAssignment(APIView):#DDQ buffer route CCR Load and Estimated DD updation in DB
+class DDQBRCEAssignmentView(APIView):#DDQ buffer route CCR Load and Estimated DD updation in DB
     @swagger_auto_schema(
         operation_description='Assignment of buffer , route , FOL/STPL and Estimated DD',
         request_body=openapi.Schema(
@@ -655,6 +656,7 @@ class DDQBRCEAssignment(APIView):#DDQ buffer route CCR Load and Estimated DD upd
                 route_response = assign_route_view.put(request=route_request)
                 if route_response.status_code != status.HTTP_200_OK:
                     raise Exception("Route assignment failed")
+
 
             return api_response(msg='Buffer and route assigned successfully', status_code=status.HTTP_200_OK)
 
@@ -1547,3 +1549,157 @@ class FullKitOnSimulationView(APIView):
         except Exception as e:
             logger.error(f'Error occurred: {e}')
             return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+
+            
+class DynamicReleaseView(APIView):
+    pagination_class = CustomPagination
+    @swagger_auto_schema(
+        operation_description='Get orders whose RM is not released and due date is present',
+         responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self,request):
+        try:
+            is_graph_required = request.GET.get('graph')
+            graph_data_param = bool(int(is_graph_required)) if is_graph_required is not None else False
+            order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name','due_date','planned_release_date','actual_released_date','order_entry_date','bpp','color','major_reason__major_reason_desc'
+            ,'minor_reason__minor_reason_desc','total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','route__route_name','ccr','ccr__ccr_code','customer__cust_name',
+            'customer__cust_code','expected_due_date','computed_dd','order_stage','delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name').order_by('-bpp','order_id')
+            logger.info('Fetched the Order data')
+            batch_size_for_item_code = Master_ItemBatchSize.objects.filter(item_code__in = [data['item__item_code'] for data in order_data]).values('item_code','batch_size')
+            item_codes_with_batchsize = {data['item_code']: data['batch_size'] for data in batch_size_for_item_code}
+
+            order_ids, line_ids = zip(*[(data['order_id'], data['line_id']) for data in order_data])
+            batchwise_production_allocation = BatchwiseProductionComponentAllocation.objects.filter(order_id__in = order_ids,line_item__in = line_ids).values('order_id','line_item','item_code','parent_code','bom_level'
+            ,'order_remaining')
+            logger.info('Fetched the BOM level wise order details')
+            production_order_ids, production_line_ids = zip(*[(data['order_id'], data['line_item']) for data in batchwise_production_allocation])
+
+            item_code_for_dept_mapping = set()
+            allocated_rm = {}
+            for data in batchwise_production_allocation:
+                allocation_key = (data['order_id'],data['line_item'])
+                if allocation_key not in allocated_rm:
+                    allocated_rm[allocation_key] = {}
+                if data['item_code'] not in allocated_rm[allocation_key] and data['order_remaining']>0:
+                    item_code_for_dept_mapping.add(data['item_code'])
+                    allocated_rm[allocation_key][data['item_code']] = data['order_remaining'] 
+            
+
+            item_dept_mapping_data = ItemDeptMapping.objects.filter(item_code__in = item_code_for_dept_mapping).values('item_code','current_dept_id')
+            items_with_dept = {data['item_code'] : data['current_dept_id'] for data in item_dept_mapping_data}
+            logger.info('Fetched the dept for items of orders components')
+
+            dept_in_item_dept_mapping = [data['current_dept_id'] for data in item_dept_mapping_data]
+            ccr_information = CCRMaster.objects.filter(dept__in = dept_in_item_dept_mapping).values('dept','ccr_id','ccr_code')
+
+            ccrs_in_dept = {}
+            for ccr in ccr_information:
+                if ccr['dept'] not in ccrs_in_dept:
+                    ccrs_in_dept[ccr['dept']] = []
+                ccrs_in_dept[ccr['dept']].append(ccr['ccr_code'])
+
+
+            route_code = [order['route'] for order in order_data]
+            route_details = RouteDetails.objects.filter(route__in = route_code).values('route','ccr','ccr__ccr_code','ccr__cumulative_wip_limit')
+            logger.info('Fetched the route details')
+
+            filtered_order_data = order_data.filter(order_id__in = production_order_ids,line_id__in = production_line_ids)
+            wips_for_orders = {}
+            for data in filtered_order_data:
+                order_id = data['order_id']
+                line_id = data['line_id']
+                order_key = (order_id,line_id)
+                route = data['route']
+                route_qs = route_details.filter(route = route)
+                ccrs_for_this_orders = [data['ccr__ccr_code'] for data in route_qs] if route_qs else []
+                rm_key = (order_id,line_id)
+                order_level_explosion_data = allocated_rm.get(rm_key,{})
+                if order_level_explosion_data:
+                    if order_key not in wips_for_orders:
+                        wips_for_orders[order_key] = {}
+                    for key,value in order_level_explosion_data.items():
+                        dept_for_ccr = items_with_dept.get(key,None)
+                        ccr_for_dept = ccrs_in_dept.get(dept_for_ccr,[]) if dept_for_ccr is not None else []
+                        for ccr in ccr_for_dept:
+                            if ccr in ccrs_for_this_orders:
+                                wips_for_orders[order_key][ccr] = value
+
+            logger.info('Fetched the WIP data for orders')
+            route_ccr_map = {data['ccr'] : data for data in route_details}
+            fol_data = FOL_Data.objects.filter(ccr__in = [data['ccr'] for data in route_details]).values('ccr','ccr__ccr_code','fol_end_date','stpl_in_days')
+            logger.info('Fetched the FOl data')
+            
+            ccr_release_capacity = {}
+            for data in fol_data:
+                ccr_code = data['ccr__ccr_code']
+                if ccr_code not in ccr_release_capacity:
+                    ccr_release_capacity[ccr_code] = {}
+                fractional_part_of_stpl = (data['stpl_in_days'] - int(data['stpl_in_days']))
+                ccr_data = route_ccr_map.get(data['ccr'],{})
+                ccr_release_capacity[ccr_code]['ccr_code'] = ccr_data['ccr__ccr_code']
+                ccr_release_capacity[ccr_code]['limit'] = ccr_data['ccr__cumulative_wip_limit']
+                ccr_release_capacity[ccr_code]['wip'] = ccr_data['ccr__cumulative_wip_limit'] * fractional_part_of_stpl if fractional_part_of_stpl != 0 else ccr_data['ccr__cumulative_wip_limit']
+            logger.info('CCR limit and wip released calculated')
+
+            if graph_data_param:
+                return api_response(data=ccr_release_capacity, msg='Data for graph', status_code=status.HTTP_200_OK)
+            
+            
+            result = []
+            for order in filtered_order_data:
+                combined_data = {
+                        'oid': order['order_id'],
+                        'ok': order['order_key'],
+                        'lid': order['line_id'],
+                        'bs' : item_codes_with_batchsize.get(order['item__item_code'],None),
+                        'itemt': order['item__item_code'],
+                        'mbot': order['market_based_order_type'],
+                        'cedd': order['expected_due_date'],
+                        'cdd': order['computed_dd'],
+                        'pdd' : order['planned_release_date'],
+                        'in': order['item__item_code'],
+                        'oq': order['total_qty'],
+                        'pqty' : order['pending_qty'],
+                        'pcqty' : order['pending_ccr_qty'],
+                        'dn': order['dept__dept_name'],
+                        'pn': order['plant__plant_name'],
+                        'cn': order['customer__cust_name'],
+                        'rid': order['route'],
+                        'rn': order['route__route_name'],
+                        'dd' : order['due_date'],
+                        'afg' : order['allocated_fg'],
+                        'os' : order['order_stage'],
+                        'dlds' : order['delay_days'],
+                        'prbs' : order['pre_order_buffer_size'],
+                        'pobs' : order['post_order_buffer_size'],
+                        'ccr' : order['ccr__ccr_code'],
+                        'cl' : order['color'],
+                        'mjd' : order['major_reason__major_reason_desc'],
+                        'mid' : order['minor_reason__minor_reason_desc'],
+                        'bpp' : order['bpp'],
+                        'wips' :  []
+
+                }
+                result.append(combined_data)
+
+            for combined_data in result:
+                wip_key = (combined_data['oid'],combined_data['lid'])
+                wip_data = wips_for_orders.get(wip_key,{})
+                data['wips'] = wip_data
+            logger.info('Dynamic release required data has been generated')
+
+            if not graph_data_param:
+                paginator = CustomPagination()
+                paginated_response_data = paginator.paginate_queryset(result, request)
+                logger.info("Returning the paginated response for Get Order Rescheduling view")
+                return api_response(data = paginated_response_data, msg="fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(data=ccr_release_capacity,msg='Data for graph',status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An Exception has occured in the dynamic release api due to {str(ex)}')
+            return api_response(msg=f'An Exception has occured in the dynamic release api due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+

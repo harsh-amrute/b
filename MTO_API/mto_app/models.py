@@ -663,6 +663,40 @@ class OrderData(models.Model):
     def __str__(self):
         return f'Order {self.order_id}-{self.line_id}'
 
+
+# Master_ItemBatchSize Data Model
+# =======================================================
+# Master_ItemBatchSize model
+# =======================================================
+class Master_ItemBatchSize(models.Model):
+    item_code = models.CharField(max_length=50)
+    batch_size = models.DecimalField(max_digits=13, decimal_places=3) 
+
+    class Meta:
+        db_table = 'Master_ItemBatchSize'
+
+        constraints = [
+            models.UniqueConstraint(fields=['item_code'], name='Master_ItemBatchSize_PK')
+        ]
+    def __str__(self):
+        return f'{self.item_code}'
+
+# ItemDeptMapping Data Model
+#  =======================================================
+# ItemDeptMapping Model
+#  =======================================================
+class ItemDeptMapping(models.Model):
+    item_code = models.CharField(max_length=50)
+    current_dept_id = models.IntegerField()
+    next_dept_id = models.IntegerField()
+
+    class Meta:
+        db_table = 'Item_dept_mapping'
+
+        constraints = [
+            models.UniqueConstraint(fields=['item_code'],name='Item_DeptMapping_PK')
+        ]
+
 #MTOLineItem Data Model 
 # ========================================================
 # MTOLineItemData model
