@@ -729,7 +729,7 @@ class AllocationSequence(models.Model):
         db_table = 'Allocation_Sequence'
 
         constraints = [
-            models.UniqueConstraint(fields=['order_id','line_id'],name='Allocation_Sequence_pkey')
+            models.UniqueConstraint(fields=['order_id','line_id'],name='allocation_sequence_pkey')
         ]
 
     def __str__(self):
@@ -748,7 +748,7 @@ class BOMSetting(models.Model):
         db_table = 'BOM_Setting'
 
         constraints = [
-         models.UniqueConstraint(fields=['flag'],name='BOM_Setting_pkey')   
+         models.UniqueConstraint(fields=['flag'],name='bom_setting_pkey')   
         ]
 
     def __str__(self):
@@ -1907,8 +1907,40 @@ class BatchwiseProcurementComponentAllocation(models.Model):
 
     def __str__(self):
         return f"{self.srl_no} - {self.order_id} - {self.line_item}"
-    
 
+# ========================================================
+# DaywiseCoverage_History model
+# ========================================================
+class DaywiseCoverageHistory(models.Model):
+
+    order_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=250)
+    kit_status = models.CharField(max_length=5)
+    color = models.CharField(max_length=20, null=True, blank=True)
+    planned_release_date = models.DateField(null=True, blank=True)
+    order_entry_date = models.DateField()
+    customer = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='daywise_coverage_history_master_customer', null=True, blank=True)
+    item = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='daywise_coverage_history_master_item') #fg
+    run_date = models.DateField(null=False)
+
+    class Meta:
+        db_table = "DaywiseCoverage_History"
+
+# ========================================================
+# DaywiseCoverage_RMDetails model
+# ========================================================
+class DaywiseCoverageRMDetails(models.Model):
+
+    order_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=250)
+    item_code = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='daywise_coverage_rm_details_master_item') #rm
+    rm_req_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    rm_available_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    rm_allocated = models.DecimalField(max_digits=13, decimal_places=3)
+
+    class Meta:
+        db_table = "DaywiseCoverage_RMDetails"
+    
 # =======================================================
 # BOM Tables
 # ======================================================== 
