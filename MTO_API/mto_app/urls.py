@@ -1,5 +1,5 @@
 from django.urls import path
-from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,DDQBRCEAssignment
+from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,DDQBRCEAssignmentView,DynamicReleaseView
 from poogi.views import GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,AssignPoogiReasonForOrdersView
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView
@@ -48,7 +48,8 @@ urlpatterns = [
     path('getPoogiReasonForDelayedOrdersAnalyticsData/',GetPoogiReasonsForDelayedOrdersAnalyticsDataView.as_view(),name='get the analytics data for delayed orders'),
     path('updatePoogiReasonsforOrders/',AssignPoogiReasonForOrdersView.as_view(),name='Assignment of the poogi reasons for the order'),
     path('getBOMLevelWiseAllocationData/',GetBOMLevelWiseAllocationDataView.as_view(),name='get the level wise allocation data'),
-    path('BRCEAssignment/',DDQBRCEAssignment.as_view(),name='assign buffer route FOL and release date in a single api'),
-    path('UpdateProcurementSimulationData/',ProcurementSimulationView.as_view(),name='Insert procurement simulation data')
+    path('UpdateBuffRouteCCREstDate/',DDQBRCEAssignmentView.as_view(),name='assing Buffer Route FOL Data and Estimated Due Date in single api'),
+    path('UpdateProcurementSimulationData/',ProcurementSimulationView.as_view(),name='Insert procurement simulation data'),
+    path('getDynamicReleaseData/',DynamicReleaseView.as_view(),name='get dynamic release data view')
     
 ]

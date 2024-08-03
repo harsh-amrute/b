@@ -904,7 +904,7 @@ class GetMaterialRequirementDataView(APIView):
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            orders = OrderData.objects.filter(actual_released_date__lte=release_date).values('order_id', 'line_id', 'color', 'actual_released_date')
+            orders = OrderData.objects.filter(planned_release_date__lte=release_date).values('order_id', 'line_id', 'color', 'planned_release_date')
             order_color_map = {(order['order_id'], order['line_id']): order['color'] for order in orders}
             logger.info("Fetched no of orders")
 
