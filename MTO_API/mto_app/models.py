@@ -668,15 +668,15 @@ class OrderData(models.Model):
 # =======================================================
 # Master_ItemBatchSize model
 # =======================================================
-class Master_ItemBatchSize(models.Model):
+class Master_ItemProductionBatchsize(models.Model):
     item_code = models.CharField(max_length=50)
     batch_size = models.DecimalField(max_digits=13, decimal_places=3) 
 
     class Meta:
-        db_table = 'Master_ItemBatchSize'
+        db_table = 'Master_ItemProductionBatchsize'
 
         constraints = [
-            models.UniqueConstraint(fields=['item_code'], name='Master_ItemBatchSize_PK')
+            models.UniqueConstraint(fields=['item_code','batch_size'], name='Master_ItemBatchSize_PK')
         ]
     def __str__(self):
         return f'{self.item_code}'
@@ -691,11 +691,86 @@ class ItemDeptMapping(models.Model):
     next_dept_id = models.IntegerField()
 
     class Meta:
-        db_table = 'Item_dept_mapping'
+        db_table = 'Map_Item_Dept'
 
         constraints = [
             models.UniqueConstraint(fields=['item_code'],name='Item_DeptMapping_PK')
         ]
+
+    def __str__(self):
+        return f'{self.item_code}'
+
+# Order_WIPDetails Data Model
+# =======================================================
+# Order_WIPDetails Model
+# =======================================================
+class Order_WIPDetails(models.Model):
+    order = models.ForeignKey(OrderData, on_delete=models.CASCADE, related_name='order_wip_details_order_data')
+    item_code = models.CharField(max_length=50)
+    wip = models.DecimalField(max_digits=13, decimal_places=3)
+
+    class Meta:
+        db_table = 'Order_WIPDetails'
+
+    def __str__(self):
+        return f'{self.order}'
+
+# Allocation_Sequence Data Model
+# =======================================================
+# Allocation_Sequence Model
+# =======================================================
+class AllocationSequence(models.Model):
+    order_id = models.CharField(max_length=200)
+    line_id = models.CharField(max_length=200)
+    priority = models.IntegerField()
+    sequence = models.IntegerField()
+
+    class Meta:
+        db_table = 'Allocation_Sequence'
+
+        constraints = [
+            models.UniqueConstraint(fields=['order_id','line_id'],name='Allocation_Sequence_pkey')
+        ]
+
+    def __str__(self):
+        return f"{self.order_id} - {self.line_id}"
+
+# BOMSetting Data Model
+# =======================================================
+# BOMSetting Model
+# =======================================================
+class BOMSetting(models.Model):
+    flag = models.CharField(max_length=200, primary_key=True)
+    value = models.IntegerField(null=False)
+    description = models.CharField(max_length=500, null=True, blank=True)
+
+    class Meta:
+        db_table = 'BOM_Setting'
+
+        constraints = [
+         models.UniqueConstraint(fields=['flag'],name='BOM_Setting_pkey')   
+        ]
+
+    def __str__(self):
+        return f"{self.flag }"
+
+
+# MasterItemTransportBatchSize Data Model
+# =======================================================
+# MasterItemTransportBatchSize Model
+# =======================================================
+class MasterItemTransportBatchSize(models.Model):
+    item_code = models.CharField(max_length=200)
+    batch_transport = models.DecimalField(max_digits=13, decimal_places=3)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['item_code', 'batch_transport'], name='Master_ItemBatchwiseTag_PK')
+        ]
+        db_table = 'Master_ItemTransportBatchSize'
+
+    def __str__(self):
+        return f"{self.item_code} - {self.batch_transport}"
 
 #MTOLineItem Data Model 
 # ========================================================
