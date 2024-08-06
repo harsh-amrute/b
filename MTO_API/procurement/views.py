@@ -489,7 +489,7 @@ class GetOpenSOSummaryDataView(APIView):
     )
     def get(self, request, format=None):
         try:
-            orders = OrderData.objects.all().values('order_id', 'line_id','color', 'customer','order_value','due_date')
+            orders = OrderData.objects.exclude(color__isnull=True).values('order_id', 'line_id','color', 'customer','order_value','due_date')
             order_ids = [order['order_id'] for order in orders]
             distinct_order_ids = set(order_ids)
             logger.info("Fetched no of orders")
@@ -638,16 +638,19 @@ class GetOpenSOSummaryDataView(APIView):
 
         for order in other_orders:
             due_date = order["due_date"]
-            date_difference = (today - due_date).days
+            date_difference = None
+            if due_date is not None:
+                date_difference = (due_date - today).days
             valid_order = False
 
-            for report in reports:
-                if report.start <= date_difference <= report.end:
-                    order["bkt"] = report.flag
-                    order["S"] = report.start
-                    order["E"] = report.end
-                    valid_order = True
-                    break
+            if date_difference is not None:
+                for report in reports:
+                    if report.start <= date_difference <= report.end:
+                        order["bkt"] = report.flag
+                        order["S"] = report.start
+                        order["E"] = report.end
+                        valid_order = True
+                        break
 
             if not valid_order:
                 continue  # Skip the order if due_date does not fall within any report range
@@ -1007,7 +1010,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            orders = OrderData.objects.filter(actual_released_date = release_date).values('order_id', 'line_id', 'color', 'actual_released_date')
+            orders = OrderData.objects.filter(planned_release_date = release_date).values('order_id', 'line_id', 'color', 'planned_release_date')
             order_color_map = {(order['order_id'], order['line_id']): order['color'] for order in orders}
             logger.info("Fetched no of orders")
 
@@ -1102,6 +1105,8 @@ class GetProdDataForRMPMCoverageView(APIView):
     
     def get(self, request,filter_body = None):
         try:
+            graphflag =request.GET.get('graphflag')
+            graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             ninety_days_from_today = date.today() + timedelta(days=90)
             orders = OrderData.objects.filter(actual_released_date__gt = date.today(),is_rm_released = False,planned_release_date__lte = ninety_days_from_today).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
             'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name',
@@ -1227,6 +1232,50 @@ class GetProdDataForRMPMCoverageView(APIView):
                 else:
                     fka_percentage = 0
                 combined_data['fk'] = round(fka_percentage,2)
+
+            if graph_data_param:
+                # Aggregate data by week
+                weekly_data = []
+                start_date = date.today()
+                end_date = ninety_days_from_today
+                num_days = (end_date - start_date).days
+
+                # Initialize a defaultdict to hold weekly data
+                week_data_dict = defaultdict(lambda: {
+                    'total_soh': 0,
+                    'total_sit': 0,
+                    'total_po': 0,
+                    'total_or': 0,
+                })
+
+                # Iterate over the combined data once and aggregate it by week
+                for combined_data in data:
+                    if start_date <= combined_data['rd'] <= end_date:
+                        week_number = (combined_data['rd'] - start_date).days // 7
+                        if combined_data['soh'] == combined_data['oq']:
+                            week_data_dict[week_number]['total_soh'] +=1 
+                        elif combined_data['sit']>0 and combined_data['po'] == 0 and combined_data['or'] == 0:
+                            week_data_dict[week_number]['total_sit'] +=1
+                        elif combined_data['po']>0 and combined_data['or'] == 0:
+                            week_data_dict[week_number]['total_po'] +=1 
+                        else:
+                            week_data_dict[week_number]['total_or'] +=1 
+
+                # Convert the aggregated week data into a list of dictionaries
+                for week_number in range((num_days // 7) + 1):
+                    current_week_start = start_date + timedelta(days=week_number * 7)
+                    current_week_end = current_week_start + timedelta(days=6)
+                    week_data = {
+                        'start_date': (current_week_start - start_date).days + 1,
+                        'end_date': (current_week_end - start_date).days + 1,
+                        'total_soh': week_data_dict[week_number]['total_soh'],
+                        'total_sit': week_data_dict[week_number]['total_sit'],
+                        'total_po': week_data_dict[week_number]['total_po'],
+                        'shortage': week_data_dict[week_number]['total_or'],
+                    }
+                    weekly_data.append(week_data)
+                return api_response(data=weekly_data, msg="Graph data fetched successfully", status_code=status.HTTP_200_OK)
+
 
 
             logger.info("Returning the paginated response")
