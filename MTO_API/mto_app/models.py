@@ -8,6 +8,20 @@ from django.db import models
 # ======================================================== 
 
 # ========================================================
+# OrderTypeMaster model
+# ========================================================
+class OrderTypeMaster(models.Model):
+    order_type = models.AutoField(primary_key=True)
+    desc = models.CharField(max_length=200)
+
+    class Meta:
+        db_table = 'Master_Order_Type'   
+
+    def __str__(self):
+        return f'{self.desc}'
+ 
+
+# ========================================================
 # Input_Files model
 # ========================================================
 class InputFiles(models.Model):
@@ -654,6 +668,8 @@ class OrderData(models.Model):
     mta_po_date = models.DateField(null=True, blank=True)
     order_attributes = models.JSONField(null=True)
     line_order_attributes = models.JSONField(null=True)
+    order_type = models.ForeignKey(OrderTypeMaster, on_delete=models.RESTRICT, related_name='order_data_master_order_type', null=True, blank=True) # As of now it is nullable, in future it may change to not null based on discussion
+    is_closed = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'OrderData'

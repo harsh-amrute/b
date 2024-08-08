@@ -9,6 +9,7 @@ from django.db.models import F
 from .models import *
 import logging
 import datetime
+from enum import Enum
 
 logger = logging.getLogger(__name__)
 
@@ -507,3 +508,230 @@ class RouteDetailsView(APIView):
         except Exception as e:
             logger.info(f'An Exception has occurred while fetching Route details {str(e)}')
             return api_response(msg=f'An Exception has occurred while fetching Route details because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+class SystemTypeEnum(Enum):
+    MTO = "MTO"
+    MTA = "MTA"
+
+class GetFilterDataView(APIView):
+    
+    @swagger_auto_schema(
+        operation_description="Get filter data"
+    )
+    def get(self, request, format=None):
+        try:
+            # Fetch all records from OrderData
+            order_data = OrderData.objects.all().values('order_id','line_id','item','plant','route','order_value','customer','major_reason','minor_reason','dept','vf_order_type','order_key','order_attributes', 'line_order_attributes', 'order_type')
+            logger.info("Fetched order data from MTOOrderData")
+
+            order_info_map = {(order['order_id'], order['line_id']): {'order_value': order['order_value'],'cust_code': order['customer'],'major_reason': order['major_reason'], 'minor_reason': order['minor_reason'],'dept': order['dept'], 'vf_order_type': order['vf_order_type'], 'order_type': order['order_type']} for order in order_data}
+            line_attributes_map = {(line['order_id'], line['line_id']): line['line_order_attributes'] for line in order_data}
+
+            # Fetch item descriptions from ItemMaster based on item codes from orders
+            all_item_codes = set(order['item'] for order in order_data)
+            sku_descriptions = {sku['item_code']: sku['item_description'] for sku in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
+            logger.info("Fetched SKU descriptions from ItemMaster")
+
+            # Get unique plant_ids from mto_data
+            plant_ids = order_data.values_list('plant', flat=True).distinct()
+            
+            # Fetch plant_name from PlantMaster based on plant_ids
+            plant_data = PlantMaster.objects.filter(plant_id__in=plant_ids).values('plant_id', 'plant_name')
+            logger.info("Fetched plant name from PlantMaster")
+            plant_info_map = {plant['plant_id']: plant['plant_name'] for plant in plant_data}
+
+            # Fetch buffer information from OrderBufferMapping and BufferMaster
+            order_keys = order_data.values_list('order_key', flat=True).distinct()
+            buffer_mappings = OrderBufferMapping.objects.filter(order__order_key__in=order_keys).values('order__order_id', 'order__line_id', 'buffer_id')
+            buffer_ids = set(mapping['buffer_id'] for mapping in buffer_mappings)
+            buffer_data = BufferMaster.objects.filter(buffer_id__in=buffer_ids).values('buffer_id', 'buffer_size', 'buffer_type__buffer_type')
+
+            buffer_info_map = {(mapping['order__order_id'], mapping['order__line_id']): {'pbsz': None, 'pcbsz': None} for mapping in buffer_mappings}
+
+            for buffer in buffer_data:
+                buffer_type = buffer['buffer_type__buffer_type']
+                for mapping in buffer_mappings:
+                    if mapping['buffer_id'] == buffer['buffer_id']:
+                        if buffer_type == 'Production':
+                            buffer_info_map[(mapping['order__order_id'], mapping['order__line_id'])]['pbsz'] = buffer['buffer_size']
+                        elif buffer_type == 'Procurement':
+                            buffer_info_map[(mapping['order__order_id'], mapping['order__line_id'])]['pcbsz'] = buffer['buffer_size']
+
+            logger.info("Fetched buffer related information from OrderBufferMapping and BufferMaster")
+
+            #Get unique route_ids from order_data
+            route_ids = order_data.values_list('ccr_id', flat=True).distinct()
+
+            # Fetch route, ccr, and ccr_grp details from RouteDetails based on route_ids
+            route_details = RouteDetails.objects.filter(route_id__in=route_ids).values('route_id', 'ccr_id', 'ccr_grp_id','ccr__dept_id')
+            route_info_map = {}
+            for detail in route_details:
+                route_id = detail['route_id']
+                if route_id not in route_info_map:
+                    route_info_map[route_id] = []
+                route_info_map[route_id].append({
+                    "rid": detail['route_id'],
+                    "ccrid": detail['ccr_id'],
+                    "grpid": detail['ccr_grp_id'],
+                    "deptid": detail['ccr__dept_id']
+                })
+            logger.info("Fetched route, ccr, and ccr_grp details from RouteDetails based on route_ids")
+
+            #Fetch customer related information
+            customer_codes = order_data.values_list('customer__cust_code', flat=True).distinct()
+            customer_data = CustomerMaster.objects.filter(cust_code__in=customer_codes).values('cust_code', 'cust_name', 'attribute')
+            customer_transformed_data = []
+            for customer in customer_data:
+                customer_info = {
+                    "cc": customer['cust_code'],
+                    "cn": customer['cust_name']
+                }
+                if customer['attribute']:
+                    customer_info.update(customer['attribute'])      # directly update json value of object
+                customer_transformed_data.append(customer_info)
+
+            logger.info("Fetched customer related information")
+
+            order_attributes_data = []
+            for orders in order_data:
+                order_info = {
+                    "id": orders['order_id']
+                }
+                if orders['order_attributes']:
+                    order_info.update(orders['order_attributes'])
+                order_attributes_data.append(order_info)
+
+            transformed_data = [
+                {
+                    "id": item['order_id'],
+                    "lid": item['line_id'],
+                    "ic": item['item'],
+                    "ide": sku_descriptions.get(item['item'], ""),
+                    "ov": order_info_map.get((item['order_id'], item['line_id']), {}).get('order_value'),
+                    "cc": order_info_map.get((item['order_id'], item['line_id']), {}).get('cust_code'),
+                    "ot": order_info_map.get((item['order_id'], item['line_id']), {}).get('order_type'),
+                    "pn": plant_info_map.get(item['plant']),
+                    "route": item['route'],
+                    "pbsz": buffer_info_map.get((item['order_id'], item['line_id']), {}).get('pbsz'),  # Adding production buffer size
+                    "pcbsz": buffer_info_map.get((item['order_id'], item['line_id']), {}).get('pcbsz'),  # Adding procurement buffer size
+                    # **(line_attributes_map.get((item['order_id'], item['line_id']), {})),
+                    "majid": order_info_map.get((item['order_id'], item['line_id']), {}).get('major_reason'),
+                    "minid": order_info_map.get((item['order_id'], item['line_id']), {}).get('minor_reason'),
+                    "deptid": order_info_map.get((item['order_id'], item['line_id']), {}).get('dept'),
+                    "ms": order_info_map.get((item['order_id'], item['line_id']), {}).get('vf_order_type'),
+                }
+                for item in order_data
+            
+            ]
+
+            for item in transformed_data:
+                line_attributes = line_attributes_map.get((item['id'], item['lid']), {})
+                if line_attributes:
+                    item.update(line_attributes)
+
+            # Add mappings details to the response data
+            mappings = [
+                {
+                    "rid": detail['route_id'],
+                    "ccrid": detail['ccr_id'],
+                    "grpid": detail['ccr_grp_id'],
+                    "deptid": detail['ccr__dept_id']
+                }
+                for detail in route_details
+            ]
+            logger.info("Added mappings detail")
+
+            # Add ccr details to the response data
+            ccr_data = CCRMaster.objects.all().values('ccr_id', 'ccr_name')
+            ccrs = {
+                detail['ccr_id']: {
+                    "nm": detail['ccr_name']
+                }
+                for detail in ccr_data
+            }
+            logger.info("Added Master CCR details")
+
+            # Add ccr group details to the response data
+            ccr_grp_data = CCRGroupMaster.objects.all().values('ccr_group_id', 'ccr_group_name')
+            ccrgroups = {
+                detail['ccr_group_id']: {
+                    "nm": detail['ccr_group_name']
+                }
+                for detail in ccr_grp_data
+            }
+            logger.info("Added Master CCR Group details")
+
+            # Add deptartment details to the response data
+            dept_data = DeptMaster.objects.all().values('dept_id', 'dept_name')
+            dept = {
+                detail['dept_id']: {
+                    "nm": detail['dept_name']
+                }
+                for detail in dept_data
+            }
+            logger.info("Added Department details")
+
+            # Add major reason details to the response data
+            major_reason_data = POOGIMajorReason.objects.all().values('major_reason_id','major_reason_code')
+            major_reason = {
+                detail['major_reason_id']: {
+                    "name": detail['major_reason_code'],
+                    "min": []
+                }
+                for detail in major_reason_data
+            }
+            logger.info("Added major reason details")
+
+            # Add minor details to the related major reason
+            minor_reason_data = POOGIMinorReason.objects.all().values('minor_reason_id','minor_reason_code','major_reason_id')
+            for detail in minor_reason_data:
+                major_reason_id = detail['major_reason_id']
+                minor_reason_info = {
+                    "id": detail['minor_reason_id'],
+                    "name": detail['minor_reason_code']
+                }
+                if major_reason_id in major_reason:
+                    major_reason[major_reason_id]["min"].append(minor_reason_info)
+
+            logger.info("Added minor reason details")
+
+            # Add hdr key data details to the response data
+            hdr_key_data = AttributeConfiguration.objects.filter(attribute_type__in=["Customer", "Order", "Line"]).values('attribute_name','attribute_type', 'short_name')
+            cattr = {}
+            oattr = {}
+            lattr = {}
+
+            for attribute in hdr_key_data:
+                if attribute['attribute_type'] == "Customer":
+                    cattr[attribute['short_name']] = attribute['attribute_name']
+                elif attribute['attribute_type'] == "Order":
+                    oattr[attribute['short_name']] = attribute['attribute_name']
+                elif attribute['attribute_type'] == "Line":
+                    lattr[attribute['short_name']] = attribute['attribute_name']
+
+            hdrkeymap = {
+                "cattr": cattr,
+                "oattr": oattr,
+                "lattr": lattr
+            }
+            logger.info("Added hdr key map details")
+
+            system_type = DBRSettings.objects.get(flag="SystemType").value
+            # Create the enum based on the system type
+            if system_type == "2":
+                system_type_enum = [SystemTypeEnum.MTO.value, SystemTypeEnum.MTA.value]
+            elif system_type == "1":
+                system_type_enum = [SystemTypeEnum.MTA.value]
+            elif system_type == "0":
+                system_type_enum = [SystemTypeEnum.MTO.value]
+            else:
+                system_type_enum = []
+
+            logger.info("Fetched system type based on DBRSettings model")
+
+            logger.info('All records updated successfully')
+            return api_response(msg='All records fetched successfully', data={"customers": customer_transformed_data, "ordLineItems": transformed_data, "ordAttr": order_attributes_data, "mappings": mappings, "ccrs": ccrs, "ccrgroups": ccrgroups, "dept": dept, "mjar": major_reason, "hdrkeymap": hdrkeymap, "system_type": system_type_enum}, status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred: {str(e)}")
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+        

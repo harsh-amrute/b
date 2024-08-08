@@ -1702,3 +1702,47 @@ class DynamicReleaseView(APIView):
             logger.info(f'An Exception has occured in the dynamic release api due to {str(ex)}')
             return api_response(msg=f'An Exception has occured in the dynamic release api due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
+
+class UpdateDynamicReleaseOrderView(APIView):
+    @swagger_auto_schema(
+        operation_description='update the order data for the dynamic release of orders',
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                'ok',
+                type=openapi.TYPE_STRING,
+                description='order keys',
+            )
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def put(self,request):
+        try:
+            order_keys = request.data
+            if not order_keys:
+                return api_response(msg='There must be atleast one order to be updated',status_code=status.HTTP_400_BAD_REQUEST)
+            today = date.today()
+            order_data = OrderData.objects.filter(order_key__in = order_keys,vf_order_type = 'MTO')
+            order_data_to_be_updated = []
+            for data in order_data:
+                data.is_rm_released =True
+                data.actual_released_date = today
+                order_data_to_be_updated.append(data)
+            
+            fields_to_be_updated = {
+                'is_rm_released',
+                'actual_released_date'
+            }
+            with transaction.atomic():
+                if order_data_to_be_updated:
+                    OrderData.objects.bulk_update(order_data_to_be_updated,fields_to_be_updated)
+            
+            return api_response(msg='The orders has been released',status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.info(f'An Exception has occured during the updation of the order data in dynamic release due to {str(ex)}')
+            return api_response(msg=f'An Exception has occured during the updation of the order data in dynamic release due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
