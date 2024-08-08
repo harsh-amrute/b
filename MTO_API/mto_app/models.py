@@ -552,14 +552,15 @@ class MTAOrderDataRaw(models.Model):
         return f'{self.order_id}-{self.line_id}'
 
 # ========================================================
-# MTAStockData model
+# MTAStockGITData model
 # ========================================================
-class MTAStockData(models.Model):
+class MTAStockGITData(models.Model):
 
     sku_code = models.CharField(max_length=100)
     wh_code = models.CharField(max_length=100)
     norm = models.IntegerField(null=True, blank=True)
     closing_stock = models.IntegerField()
+    git = models.IntegerField(default=0)
     time_buffer = models.IntegerField()
     virtual_norm = models.IntegerField(null=True, blank=True)
     blue_req = models.IntegerField()
@@ -574,23 +575,6 @@ class MTAStockData(models.Model):
  
     def __str__(self):
         return f'{self.sku_code}-{self.wh_code}'
-
-# ========================================================
-# MTAGITData model
-# ========================================================
-class MTAGITData(models.Model):
-    sku_code = models.CharField(max_length=200)
-    wh_code = models.CharField(max_length=200)
-    git = models.IntegerField()
-    
-    class Meta:
-        db_table = 'MTA_GITData'   
-        constraints = [
-            models.UniqueConstraint(fields=['sku_code', 'wh_code'], name='MTA_GITData_PK')
-        ]
-
-    def __str__(self):
-        return f'{self.sku_code}-{self.wh_code}-{self.git}'
 
 # ========================================================
 # MTOOrderData model
@@ -686,14 +670,14 @@ class OrderData(models.Model):
 #  =======================================================
 class ItemDeptMapping(models.Model):
     item_code = models.CharField(max_length=50)
-    current_dept_id = models.IntegerField()
-    next_dept_id = models.IntegerField()
+    current_dept_id = models.IntegerField(null=True)
+    next_dept_id = models.IntegerField(null=True)
 
     class Meta:
         db_table = 'Map_Item_Dept'
 
         constraints = [
-            models.UniqueConstraint(fields=['item_code'],name='Item_DeptMapping_PK')
+            models.UniqueConstraint(fields=['item_code','current_dept_id'],name='Item_DeptMapping_PK')
         ]
 
     def __str__(self):
@@ -705,7 +689,7 @@ class ItemDeptMapping(models.Model):
 class Order_WIPDetails(models.Model):
     order = models.ForeignKey(OrderData, on_delete=models.CASCADE, related_name='order_wip_details_order_data')
     item_code = models.CharField(max_length=50)
-    wip = models.DecimalField(max_digits=13, decimal_places=3)
+    wip = models.DecimalField(max_digits=13, decimal_places=3,null=True)
 
     class Meta:
         db_table = 'Order_WIPDetails'

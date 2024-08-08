@@ -1,8 +1,8 @@
 from django.urls import path
-from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,DDQBRCEAssignmentView,DynamicReleaseView,UpdateDynamicReleaseOrderView
+from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,DDQBRCEAssignmentView,DynamicReleaseView,AssignBufferPenetrationView,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView
 from poogi.views import GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,AssignPoogiReasonForOrdersView
-from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetDayWiseCoverageView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView
-from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetFilterDataView
+from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView
+from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView
 
 urlpatterns = [
     path('getUIReportConfiguration/', UIReportConfigurationsView.as_view(), name='Get UIReport Configuration'),
@@ -30,7 +30,7 @@ urlpatterns = [
     path('getBMTrendData/',BMTrendDataView.as_view(),name = 'Get BM trend data '),
     path('UpdateOrderDueDate/' ,UpdateOrderDueDateView.as_view(),name = 'Update Order Due Date'),
     path('getOrdersForDDQ/' ,GetOrdersForDDQView.as_view(),name = ' Get orders for Due Date Quatation'),
-    path('updateBufferAssignment/',AssignBufferView.as_view(),name='Update buffer for the orders'),
+    path('updateBufferAssignment/',AssignBufferAndEstimatedDueDateView.as_view(),name='Update buffer for the orders'),
     path('updateOrderDataRoute/',AssignRouteView.as_view(),name='Update routes for the orders'),
     path('updateOrderDueDate/',AssignDueDateView.as_view(),name='Update due date for the orders'),
     path('getCCRGroupMasterData/',CCRGroupMasterView.as_view(),name=' Get CCR Group Master Data'),
@@ -51,7 +51,10 @@ urlpatterns = [
     path('UpdateBuffRouteCCREstDate/',DDQBRCEAssignmentView.as_view(),name='assing Buffer Route FOL Data and Estimated Due Date in single api'),
     path('UpdateProcurementSimulationData/',ProcurementSimulationView.as_view(),name='Insert procurement simulation data'),
     path('getDynamicReleaseData/',DynamicReleaseView.as_view(),name='get dynamic release data view'),
+    path('updatebufferpenetrationData/',AssignBufferPenetrationView.as_view(),name='update the bpp for the orders'),
+    path('updatedynamicreleaseData/',UpdateDynamicReleaseOrderView.as_view(),name='update the orders for dynamic release'),
+    path('getDBRsettingsData/',GetDBRSettingsView.as_view(),name='Get DBR Settings'),
     path('getDayWiseCoverageData/', GetDayWiseCoverageView.as_view(), name='Get day wise coverage data'),
-    path('updatedynamicreleaseData/',UpdateDynamicReleaseOrderView.as_view(),name='update the dynamic release data'),
-    path('getfilterData/',GetFilterDataView.as_view(),name='get filter data api')
+    path('getfilterData/',GetFilterDataView.as_view(),name='get filter data api'),
+    path('getLineCCRDetailsData/',GetLineCCRDetailsView.as_view(),name='get the line ccr details') 
 ]
