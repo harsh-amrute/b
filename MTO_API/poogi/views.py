@@ -329,7 +329,6 @@ class GetOTIFAnalysisView(APIView):
             logger.info('orders data fetched successfully')
 
             order_ids = [order['oid'] for order in orders]
-            line_ids = [order['lid'] for order in orders]
 
             # to get customer requested due date
             projection_orders = ProjectionOrder.objects.filter(order_id__in = order_ids).values('order_id', 'customer_expected_date')
