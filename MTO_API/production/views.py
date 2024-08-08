@@ -433,7 +433,7 @@ class GetOrdersForDDQView(APIView):
                 'customer__attribute', 'customer__cust_name', 'market_based_order_type',
                 'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
                 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
-                'computed_dd'
+                'computed_dd', 'plant_id'
             ).order_by('expected_due_date', 'order_id')
             logger.info('Fetched the orders for scheduling')
 
@@ -499,6 +499,7 @@ class GetOrdersForDDQView(APIView):
                     'procc': buffer_proc_code,
                     'rid': order['route__route_id'],
                     'rn': order['route__route_name'],
+                    'plid': order['plant_id'],
                     'childs': []
                 }
                 data.append(combined_data)
