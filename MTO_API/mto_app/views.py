@@ -371,10 +371,10 @@ class CCRGroupMasterView(APIView):
                         'ccr_code': ccr.ccr_code,
                         'ccr_name': ccr.ccr_name
                     }
-                if isWorkingHourrequired:
-                    ccr_info['whpd'] = ccr.working_hours_per_day
+                    if isWorkingHourrequired:
+                        ccr_info['whpd'] = ccr.working_hours_per_day
                 
-                ccr_group_master_dict[data.ccr_group_name]['ccrs'].append(ccr_info)
+                    ccr_group_master_dict[data.ccr_group_name]['ccrs'].append(ccr_info)
 
             return api_response(data = ccr_group_master_dict,msg="All the ccr group master data has been fetched", status_code=status.HTTP_200_OK)
         except Exception as e:
@@ -734,4 +734,28 @@ class GetFilterDataView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
-        
+
+
+class GetDBRSettingsView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get the DBR settings',
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self,request):
+        try:
+            dbr_settings = DBRSettings.objects.values('flag','value')
+            data = []
+            for settings in dbr_settings:
+                combined_data = {
+                    'flag' : settings['flag'],
+                    'value' : settings['value']
+                }
+                data.append(combined_data)
+            return api_response(data=data,msg='DBR settings has been fetched successfully',status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            return api_response(msg=f'An exception has occurred in fetching dbr settings due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+

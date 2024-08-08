@@ -6,7 +6,7 @@ import re
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import AdditionalStock, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DaywiseCoverageHistory, DaywiseCoverageRMDetails, MTAStockData, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
+from mto_app.models import AdditionalStock, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DaywiseCoverageHistory, DaywiseCoverageRMDetails, MTAStockGITData, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
@@ -427,7 +427,7 @@ class GetProdDataAfterSimulationView(APIView):
                     "fka": 0,
                     "cn": projection_order.get("cust_name"),
                     "cc": projection_order.get("cust_code"),
-                    "od": projection_order.get("order_date"),
+                    "od": datetime.strptime(projection_order.get("order_date")).date(),
                     "odd": order['due_date'],
                     "ord": order["actual_released_date"],
                     "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
@@ -1513,7 +1513,7 @@ class ProcurementSimulationView(APIView):
             mto_orders = [order for order in matching_orders if order['vf_order_type'] == 'MTO']
 
             # Fetch all relevant MTA stock data in a single query
-            mta_stock_data = MTAStockData.objects.filter(
+            mta_stock_data = MTAStockGITData.objects.filter(
                 sku_code__in=[order['item'] for order in mta_orders],
                 wh_code__in=[order['wh_code'] for order in mta_orders]
             ).values('sku_code', 'wh_code', 'virtual_norm', 'norm', 'cbr_days', 'dispatch_color')
