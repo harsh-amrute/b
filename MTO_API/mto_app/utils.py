@@ -11,4 +11,8 @@ class OTIFTags(IntEnum):
 class DBR_Settings(StrEnum):
     delivery_tolerance = 'DeliveryTolerance',
     mfg_tolerance = 'MfgTolerance'
+
+class Report_Configurations(StrEnum):
+    OT_failed_difference_range = 'OTFailedDifferenceRange',
+    IF_failed_difference_range_in_percent = 'IFfailedDifferenceRangeInPercent'
     

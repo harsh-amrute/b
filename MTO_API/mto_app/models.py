@@ -1773,6 +1773,9 @@ class OrderBufferMappingRaw(models.Model):
     line_id = models.CharField(max_length=500)
     buffer_id = models.IntegerField()
 
+    class Meta:
+        db_table = 'Map_Order_Buffer_Raw'
+
     def __str__(self):
         return f'{self.order_id} - {self.line_id} - {self.buffer_id}'
 
@@ -2105,6 +2108,7 @@ class ReportConfiguration(models.Model):
     end = models.IntegerField(default=0)
     desc = models.CharField(max_length=500)
     colors = models.CharField(max_length=200, null=True, blank=True)
+    json_value = models.JSONField(null=True)
  
     class Meta:
         db_table = 'Report_Configuration'
