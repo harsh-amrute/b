@@ -615,7 +615,7 @@ class OrderData(models.Model):
     line_id = models.CharField(max_length=250)
     order_key = models.CharField(primary_key=True ,max_length=500)
     item = models.ForeignKey(ItemMaster, on_delete=models.RESTRICT, related_name='order_data_master_item')
-    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='order_data_master_plant') 
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='order_data_master_plant',null=True) 
     dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='order_data_master_dept', null=True, blank=True)
     due_date = models.DateField(null=True, blank=True)
     planned_release_date = models.DateField(null=True, blank=True)
@@ -690,6 +690,8 @@ class Order_WIPDetails(models.Model):
     order = models.ForeignKey(OrderData, on_delete=models.CASCADE, related_name='order_wip_details_order_data')
     item_code = models.CharField(max_length=50)
     wip = models.DecimalField(max_digits=13, decimal_places=3,null=True)
+    dept = models.ForeignKey(DeptMaster,on_delete=models.RESTRICT,related_name='order_wip_master_dept')
+    mfg_balance = models.DecimalField(max_digits=13,decimal_places=3,null=True)
 
     class Meta:
         db_table = 'Order_WIPDetails'
@@ -2292,7 +2294,7 @@ class ProjectionOrderDetailsRaw(models.Model):
     balance_order_qty = models.DecimalField(max_digits=13, decimal_places=3)
     order_value = models.DecimalField(max_digits=13, decimal_places=3, null=True) 
     order_id = 	models.CharField(max_length=200)
-    vf_order_type = models.CharField(ax_length=200, null=True)
+    vf_order_type = models.CharField(max_length=200, null=True)
     due_date = models.DateField(null=True)
     bpp = models.DecimalField(max_digits=13, decimal_places=3, null=True) 
 

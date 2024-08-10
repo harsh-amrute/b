@@ -525,7 +525,7 @@ class GetFilterDataView(APIView):
             logger.info("Fetched order data from MTOOrderData")
 
             order_info_map = {(order['order_id'], order['line_id']): {'order_value': order['order_value'],'cust_code': order['customer'],'major_reason': order['major_reason'], 'minor_reason': order['minor_reason'],'dept': order['dept'], 'vf_order_type': order['vf_order_type'], 'order_type': order['order_type']} for order in order_data}
-            line_attributes_map = {(line['order_id'], line['line_id']): line['line_order_attributes'] for line in order_data}
+            line_attribute_map = {(line['order_id'], line['line_id']): line['line_order_attributes'] for line in order_data}
 
             # Fetch item descriptions from ItemMaster based on item codes from orders
             all_item_codes = set(order['item'] for order in order_data)
@@ -592,14 +592,14 @@ class GetFilterDataView(APIView):
 
             logger.info("Fetched customer related information")
 
-            order_attributes_data = []
+            order_attribute_data = []
             for orders in order_data:
                 order_info = {
                     "id": orders['order_id']
                 }
                 if orders['order_attributes']:
                     order_info.update(orders['order_attributes'])
-                order_attributes_data.append(order_info)
+                order_attribute_data.append(order_info)
 
             transformed_data = [
                 {
@@ -614,7 +614,6 @@ class GetFilterDataView(APIView):
                     "route": item['route'],
                     "pbsz": buffer_info_map.get((item['order_id'], item['line_id']), {}).get('pbsz'),  # Adding production buffer size
                     "pcbsz": buffer_info_map.get((item['order_id'], item['line_id']), {}).get('pcbsz'),  # Adding procurement buffer size
-                    # **(line_attributes_map.get((item['order_id'], item['line_id']), {})),
                     "majid": order_info_map.get((item['order_id'], item['line_id']), {}).get('major_reason'),
                     "minid": order_info_map.get((item['order_id'], item['line_id']), {}).get('minor_reason'),
                     "deptid": order_info_map.get((item['order_id'], item['line_id']), {}).get('dept'),
@@ -624,10 +623,11 @@ class GetFilterDataView(APIView):
             
             ]
 
+            # Adding the line attribute if they exist
             for item in transformed_data:
-                line_attributes = line_attributes_map.get((item['id'], item['lid']), {})
-                if line_attributes:
-                    item.update(line_attributes)
+                line_attribute = line_attribute_map.get((item['id'], item['lid']), {})
+                if line_attribute:
+                    item.update(line_attribute)
 
             # Add mappings details to the response data
             mappings = [
@@ -696,18 +696,29 @@ class GetFilterDataView(APIView):
             logger.info("Added minor reason details")
 
             # Add hdr key data details to the response data
-            hdr_key_data = AttributeConfiguration.objects.filter(attribute_type__in=["Customer", "Order", "Line"]).values('attribute_name','attribute_type', 'short_name')
-            cattr = {}
-            oattr = {}
-            lattr = {}
+            hdr_key_data = AttributeConfiguration.objects.filter(attribute_type__in=["Customer", "Order", "Line"]).values('attribute_name','attribute_type', 'short_name', 'filter_sequence')
+            cattr = []
+            oattr = []
+            lattr = []
 
             for attribute in hdr_key_data:
+                attr_info = {"key": attribute['short_name'], "name": attribute['attribute_name'], "filter_sequence": attribute['filter_sequence']}
                 if attribute['attribute_type'] == "Customer":
-                    cattr[attribute['short_name']] = attribute['attribute_name']
+                    cattr.append(attr_info)
                 elif attribute['attribute_type'] == "Order":
-                    oattr[attribute['short_name']] = attribute['attribute_name']
+                    oattr.append(attr_info)
                 elif attribute['attribute_type'] == "Line":
-                    lattr[attribute['short_name']] = attribute['attribute_name']
+                    lattr.append(attr_info)
+
+            # Sort the attribute based on the filter_sequence
+            cattr.sort(key=lambda x: x['filter_sequence'])
+            oattr.sort(key=lambda x: x['filter_sequence'])
+            lattr.sort(key=lambda x: x['filter_sequence'])
+
+            # Remove the filter_sequence key from each attribute after sorting
+            for attr_list in [cattr, oattr, lattr]:
+                for attr in attr_list:
+                    attr.pop('filter_sequence', None)
 
             hdrkeymap = {
                 "cattr": cattr,
@@ -730,10 +741,11 @@ class GetFilterDataView(APIView):
             logger.info("Fetched system type based on DBRSettings model")
 
             logger.info('All records updated successfully')
-            return api_response(msg='All records fetched successfully', data={"customers": customer_transformed_data, "ordLineItems": transformed_data, "ordAttr": order_attributes_data, "mappings": mappings, "ccrs": ccrs, "ccrgroups": ccrgroups, "dept": dept, "mjar": major_reason, "hdrkeymap": hdrkeymap, "system_type": system_type_enum}, status_code=status.HTTP_200_OK)
+            return api_response(msg='All records fetched successfully', data={"customers": customer_transformed_data, "ordLineItems": transformed_data, "ordAttr": order_attribute_data, "mappings": mappings, "ccrs": ccrs, "ccrgroups": ccrgroups, "dept": dept, "mjar": major_reason, "hdrkeymap": hdrkeymap, "system_type": system_type_enum}, status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+
 
 
 class GetDBRSettingsView(APIView):
