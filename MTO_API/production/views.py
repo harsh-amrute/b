@@ -2,7 +2,7 @@ from functools import reduce
 
 import math
 from operator import and_, or_,itemgetter
-from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockGITData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails
+from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockGITData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -433,7 +433,7 @@ class GetOrdersForDDQView(APIView):
                 'customer__attribute', 'customer__cust_name', 'market_based_order_type',
                 'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
                 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
-                'computed_dd', 'plant_id'
+                'computed_dd','order_attributes','line_order_attributes'
             ).order_by('expected_due_date', 'order_id')
             logger.info('Fetched the orders for scheduling')
 
@@ -502,6 +502,12 @@ class GetOrdersForDDQView(APIView):
                     'plid': order['plant_id'],
                     'childs': []
                 }
+                line_attributes = order['line_order_attributes']
+                if line_attributes:
+                    combined_data.update(line_attributes)
+                order_attributes = order['order_attributes']
+                if order_attributes:
+                    combined_data.update(order_attributes)
                 data.append(combined_data)
             logger.info('Response data created')
             paginator = CustomPagination()
@@ -617,7 +623,7 @@ class GetBOMLevelWiseAllocationDataView(APIView):
             return api_response(msg=f'There has been exception in fetching the level wise data due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 
-class DDQBRCEAssignmentView(APIView):#DDQ buffer route CCR Load and Estimated DD updation in DB
+class DDQBufferAndRouteAssignment(APIView):#DDQ buffer route CCR Load and Estimated DD updation in DB
     @swagger_auto_schema(
         operation_description='Assignment of buffer , route  and Estimated DD',
         request_body=openapi.Schema(
@@ -630,7 +636,6 @@ class DDQBRCEAssignmentView(APIView):#DDQ buffer route CCR Load and Estimated DD
                     type=openapi.TYPE_OBJECT
                 )
             },
-           
         ),
         responses={
             200: openapi.Response(description="Successful response"),
@@ -738,7 +743,7 @@ class AssignBufferAndEstimatedDueDateView(APIView):
                 if estimated_dd:
                     order_data_to_be_updated.append(
                         OrderData(
-                            computted_dd = estimated_dd
+                            computed_dd = estimated_dd
                         )
                 )
 
@@ -858,7 +863,7 @@ class AssignRouteView(APIView):
                     route_name = order['route']
                     route_master_instance, route_master_created = RouteMaster.objects.get_or_create(
                         route_name=route_name,
-                        route_code =  f'r_{RouteMaster.objects.count() + 1}'
+                        defaults={'route_code': f'r_{RouteMaster.objects.count() + 1}'}
                     )
                     logger.info('Route data fetched if it exists otherwise created a new route in Route Master')
 
@@ -892,7 +897,7 @@ class AssignRouteView(APIView):
                                     order_load = ccr['ol']
                                 )
                         )
-
+                
                 if orders_to_be_updated:
                     OrderData.objects.bulk_update(orders_to_be_updated, ['route'])
                 
@@ -919,10 +924,11 @@ class AssignDueDateView(APIView):
             type=openapi.TYPE_OBJECT,
             properties={
                 'ok': openapi.Schema(type=openapi.TYPE_STRING, description='order key to update due date'),
-                'cdd': openapi.Schema(type=openapi.TYPE_STRING,format='date', description='computed due date'),
-                'dd': openapi.Schema(type=openapi.TYPE_STRING, format='date',description='due date to be assigned')
+                'dd': openapi.Schema(type=openapi.TYPE_STRING, format='date',description='due date to be assigned'),
+                'rd' : openapi.Schema(type=openapi.TYPE_STRING,format = 'date',description='release date for order'),
+                'pobsz' : openapi.Schema(type=openapi.TYPE_INTEGER,description='post order buffer size for order')
                     },
-                required=['ok', 'cdd', 'dd']
+                required=['ok', 'dd','rd']
                 )
             )
         )
@@ -942,27 +948,35 @@ class AssignDueDateView(APIView):
 
             order_info_dict = {order['ok'] : order for order in order_data}
             orders_to_be_updated = []
+            
+            auto_release = DBRSettings.objects.get(flag = 'AutoRelease')
+
+            if int(auto_release.value) == 1 or auto_release.value == 'True':
+                auto_release = True
 
             for order in order_instances:
                 order_key = order.order_key
-                post_order_buffer = None
                 order_info = order_info_dict.get(order_key)
-                computed_dd = datetime.strptime(order_info['cdd'], '%Y-%m-%d').date()
+                post_order_buffer_size = order_info['pobsz'] if order_info['pobsz'] else None
                 due_date = datetime.strptime(order_info['dd'], '%Y-%m-%d').date()
-                order.computed_dd = computed_dd
+                release_date = order_info['rd']
+                order.planned_release_date = release_date
+                order.post_order_buffer_size = post_order_buffer_size
                 order.due_date = due_date
-                if due_date > computed_dd:
-                    post_order_buffer = (due_date - computed_dd).days
-                order.post_order_buffer_size = post_order_buffer
                 order.scheduled_on = todays_date
+                if auto_release:
+                    order.actual_released_date = release_date
+                    order.is_rm_released = True
+
                 orders_to_be_updated.append(order)
 
             #Fields to be updated
             data_to_be_updated = {
-                'computed_dd',
                 'post_order_buffer_size',
                 'scheduled_on',
                 'due_date',
+                'is_rm_released',
+                'actual_released_date'
             }
 
             logger.info('Data processed for due date updation')
@@ -972,6 +986,7 @@ class AssignDueDateView(APIView):
         except Exception as e:
             logger.info(f'An Exception has occurred in the assign due date view due to {str(e)}')
             return api_response(msg=f'An Exception has occurred in the assign due date view due to {str(e)}', status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
 
 # ccr for buffer penetration of order will be given by UI 
 class AssignBufferPenetrationView(APIView):
@@ -1762,6 +1777,7 @@ class DynamicReleaseView(APIView):
         operation_description='Get orders whose RM is not released and due date is present',
         manual_parameters=[
             openapi.Parameter('graph',openapi.IN_QUERY,type=openapi.TYPE_STRING,description='graph flag'),
+            openapi.Parameter('ao',openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='parameter for all orders')
         ],
          responses={
             200: openapi.Response(description="Successful response"),
@@ -1771,18 +1787,28 @@ class DynamicReleaseView(APIView):
     )
     def get(self,request):
         try:
+            all_orders = request.GET.get('ao')
             is_graph_required = request.GET.get('graph')
             graph_data_param = bool(int(is_graph_required)) if is_graph_required is not None else False
-            order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name','due_date','planned_release_date','actual_released_date','order_entry_date','bpp','color','major_reason__major_reason_desc'
+            all_order_param = bool(int(all_orders)) if all_orders is not None else False
+            if not all_order_param:
+                excluded_order = ExcludedOrders.objects.values('order_id','line_item')
+                excluded_oid = [data['order_id'] for data in excluded_order]
+                excluded_lid = [data['line_item'] for data in excluded_order]
+                filter_condition = {'order_id__in':excluded_oid,'line_id__in' : excluded_lid}
+            else:
+                filter_condition = {}
+
+            order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False).exclude(**filter_condition).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name','due_date','planned_release_date','actual_released_date','order_entry_date','bpp','color','major_reason__major_reason_desc'
             ,'minor_reason__minor_reason_desc','total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','route__route_name','ccr','ccr__ccr_code','customer__cust_name',
-            'customer__cust_code','expected_due_date','computed_dd','order_stage','delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name').order_by('-bpp','order_id')
+            'customer__cust_code','expected_due_date','computed_dd','order_stage','delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name','order_attributes','line_order_attributes').order_by('-bpp','order_id')
             logger.info('Fetched the Order data')
             
             batch_size_for_item_code = MasterItemProductionBatchsize.objects.filter(item_code__in = [data['item__item_code'] for data in order_data]).values('item_code','batch_size')
             item_codes_with_batchsize = {data['item_code']: data['batch_size'] for data in batch_size_for_item_code}
 
             order_keys = [data['order_key'] for data in order_data] 
-            batchwise_production_allocation = Order_WIPDetails.objects.filter(order__in = order_keys).values('order','item_code','wip')
+            batchwise_production_allocation = Order_WIPDetails.objects.filter(order__in = order_keys).values('order','item_code','dept','wip')
             logger.info('Fetched the BOM level wise order details')
             production_order_keys = [data['order'] for data in batchwise_production_allocation]
             
@@ -1891,6 +1917,12 @@ class DynamicReleaseView(APIView):
                         
 
                 }
+                line_attributes = order['line_order_attributes']
+                if line_attributes:
+                    combined_data.update(line_attributes)
+                order_attributes = order['order_attributes']
+                if order_attributes:
+                    combined_data.update(order_attributes)
                 result.append(combined_data)
 
             for combined_data in result:
@@ -1968,11 +2000,9 @@ class GetLineCCRDetailsView(APIView):
     def get(self,request):
         try:
             order_keys = request.data
-            if order_keys:
-                filter_condition = {'order__in' : order_keys}
-            else:
-                filter_condition = {}
-            line_ccr_details = LineCCRDetails.objects.filter(**filter_condition).values('order','order_load','ccr','pending_ccr_qty','route')
+            if not order_keys:
+                return api_response(msg='The array of order keys cannot be empty',status_code=status.HTTP_400_BAD_REQUEST)
+            line_ccr_details = LineCCRDetails.objects.filter(order__in = order_keys).values('order','order_load','ccr','pending_ccr_qty','route')
             data = {}
             for order in line_ccr_details:
                 if order['order'] not in data:

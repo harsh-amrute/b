@@ -1,5 +1,5 @@
 from django.urls import path
-from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,DDQBRCEAssignmentView,DynamicReleaseView,AssignBufferPenetrationView,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView
+from production.views import EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,DDQBufferAndRouteAssignment,DynamicReleaseView,AssignBufferPenetrationView,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView
 from poogi.views import GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView
 from procurement.views import BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView
 from .views import BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView
@@ -48,7 +48,7 @@ urlpatterns = [
     path('getPoogiReasonForDelayedOrdersAnalyticsData/',GetPoogiReasonsForDelayedOrdersAnalyticsDataView.as_view(),name='get the analytics data for delayed orders'),
     path('updatePoogiReasonsforOrders/',AssignPoogiReasonForOrdersView.as_view(),name='Assignment of the poogi reasons for the order'),
     path('getBOMLevelWiseAllocationData/',GetBOMLevelWiseAllocationDataView.as_view(),name='get the level wise allocation data'),
-    path('UpdateBuffRouteCCREstDate/',DDQBRCEAssignmentView.as_view(),name='assing Buffer Route FOL Data and Estimated Due Date in single api'),
+    path('UpdateBuffRouteCCREstDate/',DDQBufferAndRouteAssignment.as_view(),name='assing Buffer Route FOL Data and Estimated Due Date in single api'),
     path('UpdateProcurementSimulationData/',ProcurementSimulationView.as_view(),name='Insert procurement simulation data'),
     path('getDynamicReleaseData/',DynamicReleaseView.as_view(),name='get dynamic release data view'),
     path('UpdateBufferPenetrationData/',AssignBufferPenetrationView.as_view(),name='update the bpp for the orders'),
@@ -57,5 +57,6 @@ urlpatterns = [
     path('getDayWiseCoverageData/', GetDayWiseCoverageView.as_view(), name='Get day wise coverage data'),
     path('getfilterData/',GetFilterDataView.as_view(),name='get filter data api'),
     path('getOTIFAnalysisData/', GetOTIFAnalysisView.as_view(), name='Get OTIF analysis data'),
-    path('getOTandIFAnalysisData/', GetOTandIFAnalysisView.as_view(), name='Get OT&IF analysis data')
+    path('getOTandIFAnalysisData/', GetOTandIFAnalysisView.as_view(), name='Get OT&IF analysis data'),
+    path('getLineCCRDetailsData/',GetLineCCRDetailsView.as_view(),name='get the line ccr details'),
 ]
