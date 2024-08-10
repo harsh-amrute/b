@@ -34,7 +34,7 @@ class InputFiles(models.Model):
     resolved_filename = models.CharField(max_length=50, null=True, blank=True)
 
     class Meta:
-        db_table = 'Input_Files'
+        db_table = 'InputFiles'
 
     def __str__(self):
         return f'{self.file_name}'
@@ -1922,6 +1922,11 @@ class ProjectionOrderDetails(models.Model):
     dispatch_quantity = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     balance_order_qty = models.DecimalField(max_digits=13, decimal_places=3)
     order_value = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    vf_order_type = models.CharField(max_length=10)
+    due_date = models.DateField(null=True, blank=True)
+    bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
+    allocated_fg = models.DecimalField(max_digits=13,decimal_places=3,null=True,blank=True)
+    
     class Meta:
         db_table = "Projection_Order_Details"
         constraints = [
@@ -2227,6 +2232,78 @@ class MasterItemTransportBatchSize(models.Model):
 
     def __str__(self):
         return f"{self.item_code} - {self.batch_transport}"
+
+# =======================================================
+# MasterCategorywiseLocationLevel Model
+# =======================================================
+class Master_CategorywiseLocationLevel(models.Model):
+    location_category_id = models.AutoField(primary_key=True)
+    location_type = models.CharField(max_length=100)
+    location_level = models.IntegerField()
+    stock_netoff_across_level = models.BooleanField(default=False)
+
+
+    class Meta:
+        db_table = 'Master_CategorywiseLocationLevel'
+
+    def __str__(self):
+        return f"{self.location_category_id} - {self.location_type}"
+
+# =======================================================
+# MasterLocation Model
+# =======================================================
+class MasterLocation(models.Model):
+    location_id = models.IntegerField(primary_key=True)
+    location_code = models.CharField(max_length=100)
+    location_name = models.CharField(max_length=200)
+    location_level = models.IntegerField()
+
+    class Meta:
+        db_table = 'Master_Location'
+
+    def __str__(self):
+        return f"{self.location_code} - {self.location_name}"
+
+# =======================================================
+# ProjectionOrderRaw Model
+# =======================================================
+class ProjectionOrderRaw(models.Model):
+    order_id = models.CharField(primary_key=True, max_length=200)
+    cust_name = models.CharField(max_length=50)
+    customer_expected_date = models.DateField()
+    order_date = models.CharField(max_length=50)
+    plant_code = models.CharField(max_length=50)
+    cust_code_id = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name="projection_order_raw_customer_master")
+
+    class Meta:
+        db_table = 'Projection_Order_Raw'
+
+    def __str__(self):
+        return f"{self.order_id}"
+
+# =======================================================
+# ProjectionOrderDetailsRaw Model
+# =======================================================
+class ProjectionOrderDetailsRaw(models.Model):
+    line_item = models.CharField(max_length=200)
+    item_code = models.CharField(max_length=50)
+    quantity =	models.DecimalField(max_digits=13, decimal_places=3)
+    dispatch_quantity = models.DecimalField(max_digits=13, decimal_places=3, null=True)
+    balance_order_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    order_value = models.DecimalField(max_digits=13, decimal_places=3, null=True) 
+    order_id = 	models.CharField(max_length=200)
+    vf_order_type = models.CharField(ax_length=200, null=True)
+    due_date = models.DateField(null=True)
+    bpp = models.DecimalField(max_digits=13, decimal_places=3, null=True) 
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['order_id', 'line_item'], name='projection_order_details_raw_pkey')
+        ]
+        db_table = 'Projection_Order_Details_Raw'
+
+    def __str__(self):
+        return f"{self.order_id}"
 
 
 
