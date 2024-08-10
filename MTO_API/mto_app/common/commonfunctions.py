@@ -1,3 +1,5 @@
+import calendar
+from datetime import datetime, timedelta
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework import status
@@ -95,6 +97,28 @@ def filter_order_data_by_params(queryset,filters):
         if plant_names:
             queryset = queryset.filter(plant__plant_name__in = plant_names)
     return queryset
+
+def distribute_month_in_weeks(year, month):
+                # Get the first and last day of the month
+                first_day_of_month = datetime(year, month, 1)
+                last_day_of_month = datetime(year, month, calendar.monthrange(year, month)[1])
+                
+                # Initialize the list to hold weeks
+                weeks = []
+                current_week = []
+                
+                # Iterate through each day of the month
+                current_day = first_day_of_month
+                while current_day <= last_day_of_month:
+                    current_week.append(current_day)
+                    # If it's the end of the week or the last day of the month, add the week to weeks list
+                    if current_day.weekday() == 6 or current_day == last_day_of_month:
+                        weeks.append(current_week)
+                        current_week = []
+                    # Move to the next day
+                    current_day += timedelta(days=1)
+                
+                return weeks
     
 
     

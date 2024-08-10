@@ -3,17 +3,17 @@ import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, api_response
+from mto_app.common.commonfunctions import CustomPagination, api_response, distribute_month_in_weeks
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
-from mto_app.models import BMReportRemarks, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder
+from mto_app.models import BMReportRemarks, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder, ReportConfiguration
 from .models import *
 import logging
 from datetime import date, datetime, timedelta
 from django.db.models import IntegerField, Case, When
 from django.db import transaction
-from mto_app.utils import OTIFTags, DBR_Settings
+from mto_app.utils import OTIFTags, DBR_Settings, Report_Configurations
 from dateutil.relativedelta import relativedelta
 
 # Create your views here.
@@ -294,6 +294,9 @@ class PoogiMajorMinorReasonMasterView(APIView):
 class GetOTIFAnalysisView(APIView):
     @swagger_auto_schema(
         operation_description='Get OTIF (on time in full) screen data for orders',
+        manual_parameters=[
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
+        ],
         responses={
             200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
@@ -302,6 +305,9 @@ class GetOTIFAnalysisView(APIView):
     )
     def get(self,request):
         try:
+
+            graphflag =request.GET.get('graphflag')
+            graph_data_param = bool(int(graphflag)) if graphflag is not None else False
 
             # Get the current date
             todays_date = datetime.now().date()
@@ -415,216 +421,620 @@ class GetOTIFAnalysisView(APIView):
             # Filter for first days of each month
             first_day_of_all_month = [day for day in all_days if day.day == 1] # this is list of months, for which otif is calculated
             del first_day_of_all_month[-1]
-            for first_date_of_month in first_day_of_all_month:
-                last_date_of_month = datetime(first_date_of_month.year, first_date_of_month.month, calendar.monthrange(first_date_of_month.year, first_date_of_month.month)[1])
-                
-                # OTIF value calculation
-                otif_sum = 0
-                otif_total_orders_in_month = 0
-                otif = 0
-
-                # OTIF plus value calculation
-                otif_plus_sum = 0
-                otif_plus_total_orders_in_month = 0
-                otif_plus = 0
-
-                # OT_N_IF value calculation (ot and if calculation)
-                ot_sum = 0
-                if_sum = 0
-                on_time = 0
-                in_full = 0
-
-                for key,orders in grid_orders.items():
-                    for order in orders:
-                        # calculate otif value for order between given months
-                        if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
-                            pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
-                            otif_total_orders_in_month = otif_total_orders_in_month + 1
-                            if order['ex_delay'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
-                                otif_sum = otif_sum + 1
-                            if order['ex_delay'] == 0 and order['pqty'] != pending_qty_as_per_mfg_tolerance:
-                                ot_sum = ot_sum + 1
-                            if order['ex_delay'] != 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
-                                if_sum = if_sum + 1
-
-                        # calculate otif plus value for order between given months with configurable value
-                        due_date_as_per_otif_plus = order['cdt'] + timedelta(days=delivery_tolerance)
-                        if first_date_of_month.strftime('%Y-%m-%d') <= due_date_as_per_otif_plus.strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
-                            pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
-                            otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
-                            if order['ex_delay'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
-                                otif_plus_sum = otif_plus_sum + 1
-
-                    # calculation for otif
-                    if otif_sum and otif_total_orders_in_month:
-                        otif = (otif_sum/otif_total_orders_in_month) * 100
-
-                    # calculation for ot
-                    if ot_sum and otif_total_orders_in_month:
-                        on_time = (ot_sum/otif_total_orders_in_month) * 100
-
-                    # calculation for if
-                    if if_sum and otif_total_orders_in_month:
-                        in_full = (if_sum/otif_total_orders_in_month) * 100
-                    
-                    # calculation for otif plus
-                    if otif_plus_sum and otif_plus_total_orders_in_month:
-                        otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
-
-                    formatted_month = f"{first_date_of_month:%B %Y}" # format => July 2024
-                    x_label = formatted_month
-
-                    otif_data = {
-                        'otif_plus': otif_plus,
-                        'otif': otif,
-                        'x_label': x_label
-                    }
-
-                    ot_n_if_data = {
-                        'ot': on_time,
-                        'if': in_full,
-                        'x_label': x_label
-                    }
-
-                otif_list_data.append(otif_data)
-                ot_n_if_list_data.append(ot_n_if_data)
-            logger.info('OTIF value calculated for given orders successfully')
-
-            # distribute month in a week
-            weeks_of_current_month = self.distribute_month_in_weeks(to_date.year,to_date.month)
-
-            week_number = 0
-            for i, week in enumerate(weeks_of_current_month):
-                week_number = week_number + 1
-                weeks_first_date = week[0]
-                weeks_last_date = week[-1]
-
-                # OTIF value calculation
-                otif_sum = 0
-                otif_total_orders_in_month = 0
-                otif = 0
-
-                # OTIF plus value calculation
-                otif_plus_sum = 0
-                otif_plus_total_orders_in_month = 0
-                otif_plus = 0
-
-                # OT_N_IF value calculation (ot and if calculation)
-                ot_sum = 0
-                if_sum = 0
-                on_time = 0
-                in_full = 0
-
-                for key,orders in grid_orders.items():
-                    for order in orders:
-                        # calculate otif value for order between given weeks
-                        if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
-                            pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
-                            otif_total_orders_in_month = otif_total_orders_in_month + 1
-                            if order['ex_delay'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
-                                otif_sum = otif_sum + 1
-                            if order['ex_delay'] == 0 and order['pqty'] != pending_qty_as_per_mfg_tolerance:
-                                ot_sum = ot_sum + 1
-                            if order['ex_delay'] != 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
-                                if_sum = if_sum + 1
-
-                        # calculate otif plus value for order between given weeks with configurable value
-                        due_date_as_per_otif_plus = order['cdt'] + timedelta(days=delivery_tolerance)
-                        if weeks_first_date.strftime('%Y-%m-%d') <= due_date_as_per_otif_plus.strftime('%Y-%m-%d') <= weeks_first_date.strftime('%Y-%m-%d'):
-                            pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
-                            otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
-                            if order['ex_delay'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
-                                otif_plus_sum = otif_plus_sum + 1
-
-                    # calculation for otif
-                    if otif_sum and otif_total_orders_in_month:
-                        otif = (otif_sum/otif_total_orders_in_month) * 100
-
-                    # calculation for ot
-                    if ot_sum and otif_total_orders_in_month:
-                        on_time = (ot_sum/otif_total_orders_in_month) * 100
-
-                    # calculation for if
-                    if if_sum and otif_total_orders_in_month:
-                        in_full = (if_sum/otif_total_orders_in_month) * 100
-
-                    # calculation for otif plus
-                    if otif_plus_sum and otif_plus_total_orders_in_month:
-                        otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
-
-                    formatted_month = f"{weeks_first_date:%B %Y}"      # format => July 2024
-                    x_lable_value = formatted_month + ' - ' + 'wk ' + str(week_number)   # format => July 2024 - wk 1
-                    x_label = x_lable_value
-                    
-                    otif_data = {
-                        'otif_plus': otif_plus,
-                        'otif': otif,
-                        'x_label': x_label
-                    }
-
-                    ot_n_if_data = {
-                        'ot': on_time,
-                        'if': in_full,
-                        'x_label': x_label
-                    }
-
-                otif_list_data.append(otif_data)
-                ot_n_if_list_data.append(ot_n_if_data)
-            logger.info('OTIF plus value calculated for given orders successfully')
             
-            # create otif graph data
-            otif_graph = {
-                'start': from_date,
-                'end': to_date,
-                'data': otif_list_data
-            }
 
-            # create otif graph data
-            ot_n_if_graph = {
-                'start': from_date,
-                'end': to_date,
-                'data': ot_n_if_list_data
-            }
+            if graph_data_param:
+                for first_date_of_month in first_day_of_all_month:
+                    last_date_of_month = datetime(first_date_of_month.year, first_date_of_month.month, calendar.monthrange(first_date_of_month.year, first_date_of_month.month)[1])
+                    
+                    # OTIF value calculation
+                    otif_sum = 0
+                    otif_total_orders_in_month = 0
+                    otif = 0
 
-            graph = {
-                'otif': otif_graph,
-                'ot_n_if': ot_n_if_graph
-            }
+                    # OTIF plus value calculation
+                    otif_plus_sum = 0
+                    otif_plus_total_orders_in_month = 0
+                    otif_plus = 0
+
+                    # OT_N_IF value calculation (ot and if calculation)
+                    ot_sum = 0
+                    if_sum = 0
+                    on_time = 0
+                    in_full = 0
+
+                    for key,orders in grid_orders.items():
+                        for order in orders:
+                            # calculate otif value for order between given months
+                            if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
+                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                otif_total_orders_in_month = otif_total_orders_in_month + 1
+                                if order['ex_delay'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                    otif_sum = otif_sum + 1
+                                if order['ex_delay'] == 0 and order['pqty'] != pending_qty_as_per_mfg_tolerance:
+                                    ot_sum = ot_sum + 1
+                                if order['ex_delay'] != 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                    if_sum = if_sum + 1
+
+                            # calculate otif plus value for order between given months with configurable value
+                            due_date_as_per_otif_plus = order['cdt'] + timedelta(days=delivery_tolerance)
+                            if first_date_of_month.strftime('%Y-%m-%d') <= due_date_as_per_otif_plus.strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
+                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
+                                if order['ex_delay'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                    otif_plus_sum = otif_plus_sum + 1
+
+                        # calculation for otif
+                        if otif_sum and otif_total_orders_in_month:
+                            otif = (otif_sum/otif_total_orders_in_month) * 100
+
+                        # calculation for ot
+                        if ot_sum and otif_total_orders_in_month:
+                            on_time = (ot_sum/otif_total_orders_in_month) * 100
+
+                        # calculation for if
+                        if if_sum and otif_total_orders_in_month:
+                            in_full = (if_sum/otif_total_orders_in_month) * 100
+                        
+                        # calculation for otif plus
+                        if otif_plus_sum and otif_plus_total_orders_in_month:
+                            otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
+
+                        formatted_month = f"{first_date_of_month:%B %Y}" # format => July 2024
+                        month = formatted_month
+
+                        otif_data = {
+                            'otif_plus': otif_plus,
+                            'otif': otif,
+                            'm': month
+                        }
+
+                        ot_n_if_data = {
+                            'ot': on_time,
+                            'if': in_full,
+                            'm': month
+                        }
+
+                    otif_list_data.append(otif_data)
+                    ot_n_if_list_data.append(ot_n_if_data)
+                logger.info('OTIF value calculated for given orders successfully')
+
+                # distribute month in a week
+                weeks_of_current_month = distribute_month_in_weeks(to_date.year,to_date.month)
+
+                week_number = 0
+                for i, week in enumerate(weeks_of_current_month):
+                    week_number = week_number + 1
+                    weeks_first_date = week[0]
+                    weeks_last_date = week[-1]
+
+                    # OTIF value calculation
+                    otif_sum = 0
+                    otif_total_orders_in_month = 0
+                    otif = 0
+
+                    # OTIF plus value calculation
+                    otif_plus_sum = 0
+                    otif_plus_total_orders_in_month = 0
+                    otif_plus = 0
+
+                    # OT_N_IF value calculation (ot and if calculation)
+                    ot_sum = 0
+                    if_sum = 0
+                    on_time = 0
+                    in_full = 0
+
+                    for key,orders in grid_orders.items():
+                        for order in orders:
+                            # calculate otif value for order between given weeks
+                            if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
+                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                otif_total_orders_in_month = otif_total_orders_in_month + 1
+                                if order['ex_delay'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                    otif_sum = otif_sum + 1
+                                if order['ex_delay'] == 0 and order['pqty'] != pending_qty_as_per_mfg_tolerance:
+                                    ot_sum = ot_sum + 1
+                                if order['ex_delay'] != 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                    if_sum = if_sum + 1
+
+                            # calculate otif plus value for order between given weeks with configurable value
+                            due_date_as_per_otif_plus = order['cdt'] + timedelta(days=delivery_tolerance)
+                            if weeks_first_date.strftime('%Y-%m-%d') <= due_date_as_per_otif_plus.strftime('%Y-%m-%d') <= weeks_first_date.strftime('%Y-%m-%d'):
+                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
+                                if order['ex_delay'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                    otif_plus_sum = otif_plus_sum + 1
+
+                        # calculation for otif
+                        if otif_sum and otif_total_orders_in_month:
+                            otif = (otif_sum/otif_total_orders_in_month) * 100
+
+                        # calculation for ot
+                        if ot_sum and otif_total_orders_in_month:
+                            on_time = (ot_sum/otif_total_orders_in_month) * 100
+
+                        # calculation for if
+                        if if_sum and otif_total_orders_in_month:
+                            in_full = (if_sum/otif_total_orders_in_month) * 100
+
+                        # calculation for otif plus
+                        if otif_plus_sum and otif_plus_total_orders_in_month:
+                            otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
+
+                        formatted_month = f"{weeks_first_date:%B %Y}"      # format => July 2024
+                        formatted_month_week_value = formatted_month + ' - ' + 'wk ' + str(week_number)   # format => July 2024 - wk 1
+                        month = formatted_month_week_value
+                        
+                        otif_data = {
+                            'otif_plus': otif_plus,
+                            'otif': otif,
+                            'm': month
+                        }
+
+                        ot_n_if_data = {
+                            'ot': on_time,
+                            'if': in_full,
+                            'm': month
+                        }
+
+                    otif_list_data.append(otif_data)
+                    ot_n_if_list_data.append(ot_n_if_data)
+                logger.info('OTIF plus value calculated for given orders successfully')
+            
+                # create otif graph data
+                otif_graph = {
+                    'start': from_date,
+                    'end': to_date,
+                    'data': otif_list_data
+                }
+
+                # create otif graph data
+                ot_n_if_graph = {
+                    'start': from_date,
+                    'end': to_date,
+                    'data': ot_n_if_list_data
+                }
+
+                graph = {
+                    'otif': otif_graph,
+                    'ot_n_if': ot_n_if_graph
+                }
+                # calculate graph data and send
+                return api_response(data=graph, msg="Graph data fetched successfully", status_code=status.HTTP_200_OK)
+
 
             grid_orders_list = []
             for key, values in grid_orders.items():
                 for value in values:
                     grid_orders_list.append(value)
-            response_data = {
-                'grid': grid_orders_list,
-                'graph': graph
-            }
-
             logger.info('OTIF graph and grid data created successfully')
-            return api_response(data=response_data,msg='The data has been fetched successfully',status_code=status.HTTP_200_OK)
+
+            # create paginated grid data
+            paginator = CustomPagination()
+            paginated_grid_response_data = paginator.paginate_queryset(grid_orders_list, request)
+            logger.info("Returning the paginated response")
+            return paginator.get_paginated_response(paginated_grid_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as ex:
             logger.info(f'An Exception has occured in the get OTIF analysis view due to {str(ex)}')
             return api_response(msg=f'An Exception has occured in the get OTIF analysis view due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
-    
 
-    def distribute_month_in_weeks(self,year, month):
-                # Get the first and last day of the month
-                first_day_of_month = datetime(year, month, 1)
-                last_day_of_month = datetime(year, month, calendar.monthrange(year, month)[1])
+
+class GetOTandIFAnalysisView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get OTandIF (on time and in full) screen data for orders',
+        manual_parameters=[
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self,request):
+        try:
+            graphflag =request.GET.get('graphflag')
+            graph_data_param = bool(int(graphflag)) if graphflag is not None else False
+
+            # Get the current date
+            todays_date = datetime.now().date()
+
+            # Get the first day of the current month
+            first_day_of_current_month = todays_date.replace(day=1)
+
+            from_date = ''
+            to_date = ''
+            # calculate from which month to which month data need to be collected
+            if first_day_of_current_month == todays_date:
+                from_month = todays_date - relativedelta(months=3)
+                from_date = from_month.replace(day=1)
+                to_date = todays_date + relativedelta(months=-1, day=31)
+            elif todays_date > first_day_of_current_month:
+                from_month = todays_date - relativedelta(months=2)
+                from_date = from_month.replace(day=1)
+                to_date = todays_date
                 
-                # Initialize the list to hold weeks
-                weeks = []
-                current_week = []
+            orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date]).values('bpp').annotate(plnt = F('plant__plant_name'),
+                oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
+                oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
+                rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
+                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'))
+            logger.info('orders data fetched successfully')
+
+            order_ids = [order['oid'] for order in orders]
+
+            # to get customer requested due date
+            projection_orders = ProjectionOrder.objects.filter(order_id__in = order_ids).values('order_id', 'customer_expected_date')
+            logger.info('projection orders data fetched successfully')
+
+            grid_orders = {}
+            crdd = 0
+            extend_of_delay = 0
+            extend_of_delay_in_days = 0
+            tag = 0
+            if orders:
+                for order in orders:
+                    okey = (order['oid'],order['lid'])
+                    if okey not in grid_orders:
+                        grid_orders[okey] = []
+
+                    # claculate extend of shortage value for orders
+                    order_pending_qty = order['pqty']
+                    extend_of_shortage = ((order['pqty']/order['oqty']) * 100)
+
+                    # fetch customer requested due date for orders
+                    for p_order in projection_orders:
+                        if order['oid'] == p_order['order_id']:
+                            crdd = p_order['customer_expected_date']
+
+                    # calculate extend of delay in days for orders
+                    extend_of_delay = order['cdt'] - order['dd']
+                    extend_of_delay_in_days = extend_of_delay.days
+
+                    # calculate tag value
+                    if extend_of_delay != 0 and order_pending_qty != 0:
+                        tag = OTIFTags.OT_False_IF_False
+                    elif extend_of_delay == 0 and order_pending_qty == 0:
+                        tag = OTIFTags.OT_True_IF_True
+                    elif extend_of_delay == 0 and order_pending_qty != 0:
+                        tag = OTIFTags.OT_True_IF_False
+                    elif extend_of_delay != 0 and order_pending_qty == 0:
+                        tag = OTIFTags.OT_False_IF_True
+
+                    grid_orders[okey].append({
+                        'tag': tag,
+                        'bpp': order['bpp'],
+                        'plnt': order['plnt'],
+                        'oid': order['oid'],
+                        'ot': order['ot'],
+                        'lid': order['lid'],
+                        'ic': order['ic'],
+                        'id': order['id'],
+                        'oqty': order['oqty'],
+                        'dd': order['dd'],
+                        'cdt': order['cdt'],
+                        'ex_delay': extend_of_delay_in_days,
+                        'ex_shortage': extend_of_shortage,
+                        'pqty': order['pqty'],
+                        'cc': order['cc'],
+                        'cn': order['cn'],
+                        'crdd': crdd,
+                        'rdt': order['rdt'],
+                        'mjr_r': order['mjr_r'],
+                        'min_r': order['min_r'],
+                        'oattr':order['oattr']
+                        })
+
+            logger.info('extend of shortage value for orders fetched successfully')
+            logger.info('extend of delay in days for orders fetched successfully')
+            logger.info('grid orders fetched successfully')
+
+            ot_list_data = []
+            if_list_data = []
+
+            report_names = [Report_Configurations.OT_failed_difference_range, Report_Configurations.IF_failed_difference_range_in_percent]
+            report_config_values = ReportConfiguration.objects.filter(report_name__in = report_names).values('report_name', 'json_value')
+            OT_failed_difference_range = ''
+            IF_failed_difference_range_in_percent = ''
+
+            for report_config_value in report_config_values:
+                if report_config_value['report_name'] == Report_Configurations.OT_failed_difference_range:
+                    # Value is in numbers of attributes : "low", "high"
+                    OT_failed_difference_range = report_config_value['json_value']
+                elif report_config_value['report_name'] == Report_Configurations.IF_failed_difference_range_in_percent:
+                    # Value is in percentage of attributes : "low", "high"
+                    IF_failed_difference_range_in_percent = report_config_value['json_value']
                 
-                # Iterate through each day of the month
-                current_day = first_day_of_month
-                while current_day <= last_day_of_month:
-                    current_week.append(current_day)
-                    # If it's the end of the week or the last day of the month, add the week to weeks list
-                    if current_day.weekday() == 6 or current_day == last_day_of_month:
-                        weeks.append(current_week)
-                        current_week = []
-                    # Move to the next day
-                    current_day += timedelta(days=1)
-                
-                return weeks
+            # Generate all days between start_date and end_date
+            all_days = [from_date + timedelta(days=i) for i in range((to_date - from_date).days + 1)]
+            # Filter for first days of each month
+            first_day_of_all_month = [day for day in all_days if day.day == 1] # this is list of months, for which otif is calculated
+            del first_day_of_all_month[-1]
+
+            if graph_data_param:
+                #calculate ot failed graph data
+                for first_date_of_month in first_day_of_all_month:
+                    last_date_of_month = datetime(first_date_of_month.year, first_date_of_month.month, calendar.monthrange(first_date_of_month.year, first_date_of_month.month)[1])
+
+                    # OT in OTandIF Calculation
+                    range1_ot_failed_order_count = 0
+                    range2_ot_failed_order_count = 0
+                    range3_ot_failed_order_count = 0
+                    range4_ot_failed_order_count = 0
+
+                    # OT in OTandIF Calculation
+                    range1_1_2 = 0
+                    range2_3_7 = 0
+                    range3_8_15 = 0
+                    range4_16_30 = 0
+
+                    # IF in OTandIF Calculation
+                    range1_if_failed_order_count = 0
+                    range2_if_failed_order_count = 0
+                    range3_if_failed_order_count = 0
+                    range4_if_failed_order_count = 0
+                    range5_if_failed_order_count = 0
+
+                    # IF in OTandIF Calculation
+                    range1_0_2 = 0
+                    range2_20_40 = 0
+                    range3_40_60 = 0
+                    range4_60_80 = 0
+                    range5_80_100 = 0
+
+                    for key,orders in grid_orders.items():
+                        for order in orders:
+                            # calculate ot value for order between given months
+                            if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
+                                order_on_time_failed_difference = order['cdt'] - order['dd']
+                                ot_order_diff_in_days = order_on_time_failed_difference.days
+
+                                if ot_order_diff_in_days > 0:
+                                    for key, range_value in OT_failed_difference_range.items():
+                                        start_of_range = range_value['low']
+                                        end_of_range = range_value['high']
+                                        if start_of_range <= ot_order_diff_in_days <= end_of_range:
+                                            range1_ot_failed_order_count = range1_ot_failed_order_count + 1
+                                        elif start_of_range <= ot_order_diff_in_days <= end_of_range:
+                                            range2_ot_failed_order_count = range2_ot_failed_order_count + 1
+                                        elif start_of_range <= ot_order_diff_in_days <= end_of_range:
+                                            range3_ot_failed_order_count = range3_ot_failed_order_count + 1
+                                        elif start_of_range <= ot_order_diff_in_days <= end_of_range:
+                                            range4_ot_failed_order_count = range4_ot_failed_order_count + 1
+
+                                if order['pqty'] > 0:
+                                    order_in_full_failed_difference_in_percent = (order['pqty'] / order['oqty']) * 100
+                                    for key, range_value in IF_failed_difference_range_in_percent.items():
+                                        start_of_range = range_value['low']
+                                        end_of_range = range_value['high']
+                                        if start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range1_if_failed_order_count = range1_if_failed_order_count + 1
+                                        elif start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range2_if_failed_order_count = range2_if_failed_order_count + 1
+                                        elif start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range3_if_failed_order_count = range3_if_failed_order_count + 1
+                                        elif start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range4_if_failed_order_count = range4_if_failed_order_count + 1
+                                        elif start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range5_if_failed_order_count = range5_if_failed_order_count + 1
+
+                        # Calculation for OT Failed for multiple ranges
+
+                        # calculation for ot range1
+                        range1_1_2 = range1_ot_failed_order_count if range1_ot_failed_order_count else 0
+                        
+                        # calculation for ot range2
+                        range2_3_7 = range2_ot_failed_order_count if range2_ot_failed_order_count else 0
+
+                        # calculation for ot range3
+                        range3_8_15 = range3_ot_failed_order_count if range3_ot_failed_order_count else 0
+
+                        # calculation for ot range4
+                        range4_16_30 = range4_ot_failed_order_count if range4_ot_failed_order_count else 0
+
+                        # Calculation for IF Failed for multiple ranges
+
+                        # calculation for if range1
+                        range1_0_2 = range1_if_failed_order_count if range1_if_failed_order_count else 0
+                        
+                        # calculation for if range2
+                        range2_20_40 = range2_if_failed_order_count if range2_if_failed_order_count else 0
+
+                        # calculation for if range3
+                        range3_40_60 = range3_if_failed_order_count if range3_if_failed_order_count else 0
+
+                        # calculation for if range4
+                        range4_60_80 = range4_if_failed_order_count if range4_if_failed_order_count else 0
+
+                        # calculation for if range5
+                        range5_80_100 = range5_if_failed_order_count if range5_if_failed_order_count else 0
+
+                        formatted_month = f"{first_date_of_month:%B %Y}" # format => July 2024
+                        month = formatted_month
+
+                        ot_failed_data = {
+                            "1_2_d": range1_1_2,
+                            "3_7_d": range2_3_7,
+                            "8_15_d": range3_8_15,
+                            "16_30_d": range4_16_30,
+                            'm': month
+                        }
+
+                        if_failed_data = {
+                            "0_2_p": range1_0_2,
+                            "20_40_p": range2_20_40,
+                            "40_60_p": range3_40_60,
+                            "60_80_p": range4_60_80,
+                            "80_100_p": range5_80_100,
+                            'm': month
+                        }
+
+                    ot_list_data.append(ot_failed_data)
+                    if_list_data.append(if_failed_data)
+                logger.info('OT failed and IF failed value calculated for given orders successfully')
+
+                # distribute month in a week
+                weeks_of_current_month = distribute_month_in_weeks(to_date.year,to_date.month)
+
+                week_number = 0
+                for i, week in enumerate(weeks_of_current_month):
+                    week_number = week_number + 1
+                    weeks_first_date = week[0]
+                    weeks_last_date = week[-1]
+
+                    # OT in OTandIF Calculation
+                    range1_ot_failed_order_count = 0
+                    range2_ot_failed_order_count = 0
+                    range3_ot_failed_order_count = 0
+                    range4_ot_failed_order_count = 0
+
+                    # OT in OTandIF Calculation
+                    range1_1_2 = 0
+                    range2_3_7 = 0
+                    range3_8_15 = 0
+                    range4_16_30 = 0
+
+                    # IF in OTandIF Calculation
+                    range1_if_failed_order_count = 0
+                    range2_if_failed_order_count = 0
+                    range3_if_failed_order_count = 0
+                    range4_if_failed_order_count = 0
+                    range5_if_failed_order_count = 0
+
+                    # IF in OTandIF Calculation
+                    range1_0_2 = 0
+                    range2_20_40 = 0
+                    range3_40_60 = 0
+                    range4_60_80 = 0
+                    range5_80_100 = 0
+
+                    for key,orders in grid_orders.items():
+                        for order in orders:
+                            # calculate ot failed value for order between given weeks
+                            if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
+                                order_on_time_difference = order['cdt'] - order['dd']
+                                ot_order_diff_in_days = order_on_time_difference.days
+
+                                if ot_order_diff_in_days > 0:
+                                    for key, range_value in OT_failed_difference_range.items():
+                                        start_of_range = range_value['low']
+                                        end_of_range = range_value['high']
+                                        if start_of_range <= ot_order_diff_in_days <= end_of_range:
+                                            range1_ot_failed_order_count = range1_ot_failed_order_count + 1
+                                        elif start_of_range <= ot_order_diff_in_days <= end_of_range:
+                                            range2_ot_failed_order_count = range2_ot_failed_order_count + 1
+                                        elif start_of_range <= ot_order_diff_in_days <= end_of_range:
+                                            range3_ot_failed_order_count = range3_ot_failed_order_count + 1
+                                        elif start_of_range <= ot_order_diff_in_days <= end_of_range:
+                                            range4_ot_failed_order_count = range4_ot_failed_order_count + 1
+
+                                if order['pqty'] > 0:
+                                    order_in_full_failed_difference_in_percent = (order['pqty'] / order['oqty']) * 100
+                                    for key, range_value in IF_failed_difference_range_in_percent.items():
+                                        start_of_range = range_value['low']
+                                        end_of_range = range_value['high']
+                                        if start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range1_if_failed_order_count = range1_if_failed_order_count + 1
+                                        elif start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range2_if_failed_order_count = range2_if_failed_order_count + 1
+                                        elif start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range3_if_failed_order_count = range3_if_failed_order_count + 1
+                                        elif start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range4_if_failed_order_count = range4_if_failed_order_count + 1
+                                        elif start_of_range <= order_in_full_failed_difference_in_percent <= end_of_range:
+                                            range5_if_failed_order_count = range5_if_failed_order_count + 1
+
+                        # Calculation for OT Failed for multiple ranges
+
+                        # calculation for ot range1
+                        range1_1_2 = range1_ot_failed_order_count if range1_ot_failed_order_count else 0
+                        
+                        # calculation for ot range2
+                        range2_3_7 = range2_ot_failed_order_count if range2_ot_failed_order_count else 0
+
+                        # calculation for ot range3
+                        range3_8_15 = range3_ot_failed_order_count if range3_ot_failed_order_count else 0
+
+                        # calculation for ot range4
+                        range4_16_30 = range4_ot_failed_order_count if range4_ot_failed_order_count else 0
+
+                        # Calculation for IF Failed for multiple ranges
+
+                        # calculation for if range1
+                        range1_0_2 = range1_if_failed_order_count if range1_if_failed_order_count else 0
+                        
+                        # calculation for if range2
+                        range2_20_40 = range2_if_failed_order_count if range2_if_failed_order_count else 0
+
+                        # calculation for if range3
+                        range3_40_60 = range3_if_failed_order_count if range3_if_failed_order_count else 0
+
+                        # calculation for if range4
+                        range4_60_80 = range4_if_failed_order_count if range4_if_failed_order_count else 0
+
+                        # calculation for if range5
+                        range5_80_100 = range5_if_failed_order_count if range5_if_failed_order_count else 0
+
+                        formatted_month = f"{weeks_first_date:%B %Y}"      # format => July 2024
+                        formatted_month_week = formatted_month + ' - ' + 'wk ' + str(week_number)   # format => July 2024 - wk 1
+                        month = formatted_month_week
+                        
+                        ot_failed_data = {
+                            "1_2_d": range1_1_2,
+                            "3_7_d": range2_3_7,
+                            "8_15_d": range3_8_15,
+                            "16_30_d": range4_16_30,
+                            'm': month
+                        }
+
+                        if_failed_data = {
+                            "0_2_p": range1_0_2,
+                            "20_40_p": range2_20_40,
+                            "40_60_p": range3_40_60,
+                            "60_80_p": range4_60_80,
+                            "80_100_p": range5_80_100,
+                            'm': month
+                        }
+
+                    ot_list_data.append(ot_failed_data)
+                    if_list_data.append(if_failed_data)
+                logger.info('OTIF plus value calculated for given orders successfully')
+            
+                # create ot failed graph data
+                ot_failed_graph = {
+                    'start': from_date,
+                    'end': to_date,
+                    'data': ot_list_data
+                }
+
+                # create if failed graph data
+                if_failed_graph = {
+                    'start': from_date,
+                    'end': to_date,
+                    'data': if_list_data
+                }
+
+                # create graph data
+                graph = {
+                    'ot': ot_failed_graph,
+                    'if': if_failed_graph
+                }
+                # create graph data and send
+                return api_response(data=graph, msg="Graph data fetched successfully", status_code=status.HTTP_200_OK)
+
+            # create grid data
+            grid_orders_list = []
+            for key, values in grid_orders.items():
+                for value in values:
+                    grid_orders_list.append(value)
+            
+            logger.info('OTandIF graph and grid data created successfully')
+
+            # create paginated grid data
+            paginator = CustomPagination()
+            paginated_grid_response_data = paginator.paginate_queryset(grid_orders_list, request)
+            logger.info("Returning the paginated response")
+            return paginator.get_paginated_response(paginated_grid_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An Exception has occured in the get OTIF analysis view due to {str(ex)}')
+            return api_response(msg=f'An Exception has occured in the get OTIF analysis view due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)    
