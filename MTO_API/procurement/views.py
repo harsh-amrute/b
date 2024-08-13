@@ -6,7 +6,7 @@ import re
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.models import AdditionalStock, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DaywiseCoverageHistory, DaywiseCoverageRMDetails, MTAStockGITData, MTOLineItemData, MTOOrderData, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
+from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
@@ -17,6 +17,7 @@ from django.db.models import Sum, Q ,Count,CharField, Value, DecimalField, F, Da
 from django.utils import timezone
 from math import modf
 from decimal import Decimal
+from django.db import transaction
 
 logger = logging.getLogger(__name__)
 
@@ -1895,4 +1896,276 @@ class GetDayWiseCoverageView(APIView):
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
-            
+class ProcurementPlanningSimulationView(APIView):
+    
+    @swagger_auto_schema(
+        operation_description="Perform Procurement Planning",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'stock': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'ic': openapi.Schema(type=openapi.TYPE_STRING, description='Item Code'),
+                            'as': openapi.Schema(type=openapi.TYPE_NUMBER, description='Additional Stock')
+                        },
+                        required=['ic', 'as']
+                    )
+                )
+            }
+        ),
+        responses={
+            200: openapi.Response(description='Performed Procurement Planning successfully'),
+            400: openapi.Response(description='Records were not found')
+        }
+    )
+    def post(self, request, *args, **kwargs):
+        data = request.data
+        try:
+            stocks = data.get('stock', [])
+
+            # Fetch Allocation Configuration 
+            system_type = DBRSettings.objects.get(flag="ComponentAllocationType").value
+            logger.info('Fetched value from DBR Setting table')
+
+            # Fetch the list of all orders from Allocation Sequence table
+            allocation_orders = AllocationSequence.objects.all().values('order_id','line_id','priority','sequence').order_by('priority', 'sequence')
+            logger.info('Fetched orders from Allocation Sequence table')
+
+            # Extract order_id and line_id from allocation_orders
+            allocation_order_ids = allocation_orders.values_list('order_id', 'line_id')
+
+            # if system type is FullOrderwise
+            if system_type == '0':
+                logger.info('system type is FullOrderwise')
+                allocations_to_update = []
+
+                # Extract item codes from stocks
+                item_codes = [stock['ic'] for stock in stocks]
+                stock_dict = {stock['ic']: stock['as'] for stock in stocks}
+
+                # Fetch BatchwiseComponentAllocation records based on order_id, line_id, and item_code
+                batchwise_allocations = BatchwiseComponentAllocation.objects.filter(
+                    order_id__in=[order_id for order_id, _ in allocation_order_ids],
+                    line_item__in=[line_id for _, line_id in allocation_order_ids],
+                    item_code__in=item_codes
+                ).values('id','order_id', 'line_item', 'item_code', 'order_remaining', 'simulated_qty','bom_level')
+                logger.info('BatchwiseComponentAllocation records based on order_id, line_id, and item_code')
+
+                # Reset simulated_qty to 0 for all records in batchwise_allocations
+                for allocation in batchwise_allocations:
+                    allocation['simulated_qty'] = 0
+
+                # Iterate through allocation orders based on priority and sequence
+                for allocation_order in allocation_orders:
+                    order_id = allocation_order['order_id']
+                    line_id = allocation_order['line_id']
+
+                    # Filter the relevant batchwise allocations and sort by bom_level
+                    relevant_allocations = sorted(
+                        [
+                            allocation for allocation in batchwise_allocations 
+                            if allocation['order_id'] == order_id and allocation['line_item'] == line_id
+                        ],
+                        key=lambda x: x['bom_level']  # Sort by bom_level (lower levels first)
+                    )
+                    logger.info('Filtered records from batchwise allocations and sorted by bom_level')
+                    
+                    # Process each allocation
+                    for allocation in relevant_allocations:
+                        item_code = allocation['item_code']
+                        order_remaining = allocation['order_remaining']
+                        simulated_qty = allocation['simulated_qty']
+                        available_stock = stock_dict.get(item_code, 0)
+
+                        # Calculate the required quantity to match the order_remaining
+                        required_qty = order_remaining - simulated_qty
+
+                        if available_stock >= required_qty > 0:
+                            # Allocate the exact quantity needed to match order_remaining
+                            allocation['simulated_qty'] += required_qty
+                            stock_dict[item_code] -= required_qty
+
+                        # Track this allocation for bulk update
+                        allocations_to_update.append(
+                            BatchwiseComponentAllocation(
+                                id=allocation['id'],
+                                simulated_qty=allocation['simulated_qty']
+                            )
+                        )
+                        logger.infro('Perform full orderwise allocation')
+
+                # Perform a bulk update in a single transaction
+                with transaction.atomic():
+                    BatchwiseComponentAllocation.objects.bulk_update(allocations_to_update, ['simulated_qty'])
+                    logger.info('Perform bulk updation of simulated quantity')
+
+            # if system type is Batchwise
+            else:
+                logger.info('system type is Batchwise')
+                order_line_filter = Q()
+                order_id_line_id_set = set()
+
+                for order_id, line_id in allocation_order_ids:
+                    order_line_filter |= Q(order_id=order_id, line_id=line_id)
+                    order_id_line_id_set.add((order_id, line_id))
+
+                # Fetch OrderData where order_id and line_id match those in allocation_order_ids
+                get_order_item = OrderData.objects.filter(order_line_filter).values('order_id', 'line_id', 'item_id')
+                item_ids = [item['item_id'] for item in get_order_item]
+                logger.info('Fetched parent irem code from OrderData based on order_id and line_id')
+
+                # Extract item codes from stocks
+                item_codes = [stock['ic'] for stock in stocks]
+                stock_dict = {stock['ic']: stock['as'] for stock in stocks}
+
+                # Extract order_ids, line_ids, and item_ids from get_order_item
+                order_id_line_id_pairs = [(item['order_id'], item['line_id'], item['item_id']) for item in get_order_item]
+
+                order_filter = Q()
+                for order_id, line_id, item_id in order_id_line_id_pairs:
+                    order_filter |= Q(order_id=order_id, line_item=line_id, parent_code=item_id)
+
+                # Fetch BatchwiseComponentAllocation records based on order_id, line_id, and item_code
+                batchwise_allocations = BatchwiseComponentAllocation.objects.filter(
+                    order_filter,
+                    item_code__in=item_codes
+                ).values('id','order_id', 'line_item', 'item_code', 'order_remaining', 'simulated_qty','bom_level','item_srl_no','parent_code')
+                logger.info('Fetch records based on order_id, line_id, item code and parent code')
+                            
+                batchwise_allocations.update(simulated_qty=0)
+
+                #Fetch order ids and line ids whose RMs are not present in Batchwise Component Allocation table
+                batchwise_allocations_set = set((allocation['order_id'], allocation['line_item']) for allocation in batchwise_allocations)
+                missing_order_line_ids = order_id_line_id_set - batchwise_allocations_set
+
+                if missing_order_line_ids:
+                    logger.warning(f'Missing order_id and line_id pairs in batchwise_allocations: {missing_order_line_ids}')
+                
+                batch_size = MasterItemProductionBatchsize.objects.filter(item_code__in=item_ids).values('item_code', 'batch_size')
+                logger.info('Fetched batch size from Master Item Production Batch size table')
+
+                # Create a dictionary from batch_size with item_code as key and batch_size as value
+                batch_size_dict = {bs['item_code']: bs['batch_size'] for bs in batch_size}
+
+                item_srl_no_list = []
+
+                # Fetch all BOMDetail records for the relevant item_code, bom_srl_no, and item_srl_no
+                bom_details_query = Q()
+                for item_code, bom_srl_no, item_srl_no in item_srl_no_list:
+                    bom_details_query |= Q(
+                        component_item_code=item_code,
+                        bom_srl_no=bom_srl_no,
+                        item_srl_no=item_srl_no
+                    )
+
+                # Perform a single query to fetch all relevant BOMDetail records
+                bom_details = BOMDetail.objects.filter(bom_details_query).values(
+                    'component_item_code', 'bom_srl_no', 'item_srl_no', 'component_qty'
+                )
+                logger.info("Fetched component qty from Bom Detail table based on bom srl no and item srl no")
+
+                # Map the results to the component_qty_dict
+                component_qty_dict = {
+                    (bom_detail['component_item_code'], f"{bom_detail['bom_srl_no']}_{bom_detail['item_srl_no']}"): bom_detail['component_qty']
+                    for bom_detail in bom_details
+                }
+
+                remaining_stock_dict = stock_dict.copy()
+                allocations_to_update = []
+
+                # Assign available stock ('as') to each batchwise allocation where 'item_code' matches the key in stock_dict
+                for allocation_order in allocation_orders:
+                    order_id = allocation_order['order_id']
+                    line_id = allocation_order['line_id']
+                    
+                    # Filter relevant batchwise allocations for the current order and line
+                    relevant_allocations = [
+                        allocation for allocation in batchwise_allocations
+                        if allocation['order_id'] == order_id and allocation['line_item'] == line_id
+                    ]
+
+                    alloc_batch_sizes = []
+                    
+                    # Process only the first allocation that matches the item_code in stock_dict
+                    for allocation in relevant_allocations:
+                        item_code = allocation['item_code']
+                        parent_code = allocation['parent_code']
+                        item_srl_no = allocation['item_srl_no']
+                        available_stock = remaining_stock_dict.get(item_code, 0)
+
+                        # Assign available stock
+                        allocation['stock'] = available_stock
+                        
+                        # Assign batch_size
+                        allocation['batch_size'] = batch_size_dict.get(parent_code)
+
+                        # Assign component_qty based on item_code and item_srl_no
+                        allocation['qty'] = component_qty_dict.get((item_code, item_srl_no), None)
+
+                        # Calculate alloc_batch_size (stock / order_remaining)
+                        order_remaining = allocation['order_remaining']
+                        alloc_batch_size = round(available_stock / order_remaining, 3) if order_remaining else 0
+                        allocation['alloc_batch_size'] = alloc_batch_size
+
+                        # Append alloc_batch_size to the list
+                        alloc_batch_sizes.append(alloc_batch_size)
+
+                        logger.info("Fetched stock, batch_size, qty and alloc_batch_size")
+
+                    # Calculate the minimum alloc_batch_size for this order_id and line_id
+                    if alloc_batch_sizes:
+                        min_batch_size = min(alloc_batch_sizes)
+                    else:
+                        min_batch_size = 0
+                    logger.info("Calculated minimum alloc_batch_size")
+
+                    # Assign min_batch_size to all relevant allocations
+                    for allocation in relevant_allocations:
+                        allocation['min_batch_size'] = min_batch_size
+                        allocation['alloc'] = round(allocation['order_remaining'] * min_batch_size, 3)
+
+                        # Calculate qty_producable (alloc / qty)
+                        qty = allocation.get('qty', 1)
+                        allocation['qty_producable'] = round(allocation['alloc'] / qty, 3) if qty else 0
+
+                        batch_size = allocation['batch_size'] or 1
+                        allocation['qty_prod_per_batch'] = (allocation['qty_producable'] // batch_size) * batch_size
+
+                        # Calculate final_alloc by multiplying qty_prod_per_batch with qty
+                        allocation['final_alloc'] = round(allocation['qty_prod_per_batch'] * qty, 3)
+
+                        logger.info("Calculated min_batch_size, qty producable and final allocation")
+
+                        item_code = allocation['item_code']
+                        available_stock = remaining_stock_dict.get(item_code, allocation['stock'])
+
+                        if allocation['final_alloc'] >= allocation['order_remaining']:
+                            allocation['simulated_qty'] = allocation['order_remaining']
+                            updated_stock = allocation['final_alloc'] - allocation['order_remaining']
+                        else:
+                            allocation['simulated_qty'] = allocation['final_alloc']
+                            updated_stock = allocation['simulated_qty']
+
+                        # Update the available stock in remaining_stock_dict
+                        remaining_stock_dict[item_code] = available_stock - allocation['simulated_qty']
+
+                        allocations_to_update.append(
+                            BatchwiseComponentAllocation(
+                                id=allocation['id'],
+                                simulated_qty=allocation['simulated_qty']
+                            )
+                        )
+                        logger.info("Updated remaining stock and simulated qty based on allocation")
+
+                # Update allocations in bulk
+                with transaction.atomic():
+                    BatchwiseComponentAllocation.objects.bulk_update(allocations_to_update, ['simulated_qty'])
+                    logger.info('Perform bulk updation of simulated quantity')
+
+            return api_response(msg='Performed Procurement Planning successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
