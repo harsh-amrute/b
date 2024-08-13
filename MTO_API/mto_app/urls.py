@@ -7,7 +7,7 @@ DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetrati
 from poogi.views import GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView
 
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
-ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView)
+ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
 
 from .views import (BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView)
@@ -68,5 +68,6 @@ urlpatterns = [
     path('getOTandIFAnalysisData/', GetOTandIFAnalysisView.as_view(), name='Get OT&IF analysis data'),
     path('getLineCCRDetailsData/',GetLineCCRDetailsView.as_view(),name='get the line ccr details'),
     path('updateScheduleOrders/',ScheduleOrdersView.as_view(),name='Schedule orders for DDQ'),
-    path('updateOverallBMReportData/',CreateOverallBMReportView.as_view(),name='create overall bm report data')
+    path('updateOverallBMReportData/',CreateOverallBMReportView.as_view(),name='create overall bm report data'),
+    path('updateProcurementPlanningSimulatedQty/', ProcurementPlanningSimulationView.as_view(), name='update Procurement planning simulation qty data'),
 ]
