@@ -2,7 +2,10 @@ from functools import reduce
 
 import math
 from operator import and_, or_,itemgetter
-from mto_app.models import BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockGITData, OrderData, OrderBufferMapping ,DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks
+from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, 
+CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockGITData, OrderData, OrderBufferMapping ,
+DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
+DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes)
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -739,13 +742,11 @@ class AssignBufferAndEstimatedDueDateView(APIView):
                     continue
 
                 estimated_dd = data['estdd']
-
                 if estimated_dd:
-                    order_data_to_be_updated.append(
-                        OrderData(
-                            computed_dd = estimated_dd
-                        )
-                )
+                    order_instance = orders_dict.get(order_key,{})
+                    if order_instance:
+                        order_instance.computed_dd = estimated_dd
+                        order_data_to_be_updated.append(order_instance)
 
                 if prod_id:
                     buffer = buffers_dict.get(prod_id)
@@ -775,7 +776,7 @@ class AssignBufferAndEstimatedDueDateView(APIView):
                 if order_buffer_mapping_to_create:
                     OrderBufferMapping.objects.bulk_create(order_buffer_mapping_to_create)
                 if order_data_to_be_updated:
-                    OrderData.objects.bulk_update(order_data_to_be_updated,['computed_dd'])
+                    OrderData.objects.bulk_update(order_data_to_be_updated,["computed_dd"])
 
             return api_response(msg='Buffer for selected orders updated successfully', status_code=status.HTTP_200_OK)
         except Exception as e:
@@ -918,24 +919,30 @@ class AssignDueDateView(APIView):
     # is in progress
     @swagger_auto_schema(
     operation_description='DDQ - Assign Due date to the orders',
-    request_body=openapi.Schema(
-        type=openapi.TYPE_ARRAY,
-        items=openapi.Schema(
+        request_body = openapi.Schema(
             type=openapi.TYPE_OBJECT,
             properties={
-                'ok': openapi.Schema(type=openapi.TYPE_STRING, description='order key to update due date'),
-                'dd': openapi.Schema(type=openapi.TYPE_STRING, format='date',description='due date to be assigned'),
-                'rd' : openapi.Schema(type=openapi.TYPE_STRING,format = 'date',description='release date for order'),
-                'pobsz' : openapi.Schema(type=openapi.TYPE_INTEGER,description='post order buffer size for order')
-                    },
-                required=['ok', 'dd','rd']
+                'orderData': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'ok': openapi.Schema(type=openapi.TYPE_STRING, description='order key to update due date'),
+                            'dd': openapi.Schema(type=openapi.TYPE_STRING, format='date', description='due date to be assigned'),
+                            'rd': openapi.Schema(type=openapi.TYPE_STRING, format='date', description='release date for order'),
+                            'pobsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='post order buffer size for order')
+                        },
+                        required=['ok', 'dd', 'rd']
+                    )
                 )
-            )
+            }
         )
+
+    )
 
     def put(self,request):
         try:
-            order_data = request.data
+            order_data = request.data.get('orderData')
             if not order_data:
                 return api_response('The orders and due date cannot be empty',status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -976,7 +983,8 @@ class AssignDueDateView(APIView):
                 'scheduled_on',
                 'due_date',
                 'is_rm_released',
-                'actual_released_date'
+                'actual_released_date',
+                'planned_release_date'
             }
 
             logger.info('Data processed for due date updation')
@@ -989,9 +997,15 @@ class AssignDueDateView(APIView):
 
 
 # ccr for buffer penetration of order will be given by UI 
-class AssignBufferPenetrationView(APIView):
+class CalculateAndUpdateBufferPenetration(APIView):
     @swagger_auto_schema(
         operation_description='Assign the bpp for the orders',
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_STRING
+            )
+        ),
         responses={
             200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No data Found"),
@@ -1000,6 +1014,8 @@ class AssignBufferPenetrationView(APIView):
     )
     def put(self,request):
         try:
+            # proc rope date is not calculated in this api 
+            orders_for_bpp = request.data.get('orderData')
             today = date.today()
             least_allowed_pen = -99999999
             threshold_black = 100
@@ -1007,12 +1023,12 @@ class AssignBufferPenetrationView(APIView):
             threshold_yellow = 34
             threshold_green = 0
             # CCR working date data
-            working_details = DailyWorkingCalendar.objects.filter(working_date__gte=today).values('lno','ccr','plant','working_date').order_by('working_date')
+            ccr_wise_working_dates = DailyWorkingCalendar.objects.filter(working_date__gte=today).values('lno','ccr','plant','working_date').order_by('working_date')
             logger.info('Fetched daily working data for the CCR')
         
             # Calculating next working day for each CCR
             working_date_map = {}
-            for data in working_details:
+            for data in ccr_wise_working_dates:
                     working_key = (data['ccr'],data['plant'])
                     working_date = data['working_date']
                     if working_key not in working_date_map or working_date < working_date_map[working_key]['wd']:
@@ -1022,11 +1038,15 @@ class AssignBufferPenetrationView(APIView):
                     }
             logger.info('Next working date for each ccr and plant has been fetched')
 
+            if orders_for_bpp:
+                filter_condition = {'order_key__in' : orders_for_bpp}
+            else:
+                filter_condition = {}
             #Fetching all the order data
-            all_order_data = OrderData.objects.all()
+            scheduled_Orders = OrderData.objects.filter(due_date__isnull = False,**filter_condition)
             logger.info('All the order data for both MTA and MTO has been fetched')
             # Fetching the MTO data from all order data
-            order_data = all_order_data.filter(is_rm_released = True,vf_order_type = 'MTO').values('order_id','order_key','delay_days','line_id','is_rm_released','item','ccr','plant','vf_order_type','post_order_buffer_size',
+            order_data = scheduled_Orders.filter(is_rm_released = True,vf_order_type = 'MTO').values('order_id','order_key','delay_days','line_id','is_rm_released','item','ccr','plant','vf_order_type','post_order_buffer_size',
             'pre_order_buffer_size','color','bpp','due_date')
             logger.info('Fetched the MTO order data only whose rm is released')
 
@@ -1062,21 +1082,21 @@ class AssignBufferPenetrationView(APIView):
                     post_order_buffer_size = data['post_order_buffer_size'] if data['post_order_buffer_size'] else 0
                     due_date = data['due_date']
                     next_working_data = working_date_map.get((ccr,plant),{})
-                    ccr_working_date_qs = working_details.filter(working_date = due_date,ccr = ccr,plant = plant).values('working_date','lno')
+                    ccr_working_date_qs = ccr_wise_working_dates.filter(working_date = due_date,ccr = ccr,plant = plant).values('working_date','lno')
                     lno = ccr_working_date_qs[0]['lno'] if ccr_working_date_qs else 0
                     data['bpp'] = math.ceil(100 * (( buff_size + post_order_buffer_size) - (lno - next_working_data.get('lno',0))) / ( buff_size + post_order_buffer_size) )
                     bpp = data['bpp']
-                    if bpp < 0 and data['pre_order_buffer_size'] > 0 and date.today() >= buffer_info.get('bdate',0):
+                    if bpp < threshold_green and data['pre_order_buffer_size'] > 0 and date.today() >= buffer_info.get('bdate',0):
                         data['color'] = 'Blue'
-                    elif bpp < 0:
+                    elif bpp < threshold_green:
                         data['color'] = 'White'
-                    elif bpp  >= 0 and bpp < 34:
+                    elif bpp  >= threshold_green and bpp < threshold_yellow:
                         data['color'] = 'Green'
-                    elif bpp>=34 and bpp<67:
+                    elif bpp>=threshold_yellow and bpp<threshold_red:
                         data['color'] = 'Yellow'
-                    elif bpp>=67 and bpp<100:
+                    elif bpp>=threshold_red and bpp<threshold_black:
                         data['color'] = 'Red'
-                    elif bpp>=100:
+                    elif bpp>=threshold_black:
                         data['color'] = 'Black'
                         data['delay_days'] = (next_working_data.get('lno',0) - lno)
                 else:
@@ -1084,114 +1104,11 @@ class AssignBufferPenetrationView(APIView):
                 mto_order_data_to_be_updated.append(data)   
             logger.info('BPP and color has been assigned to the orders')
 
-            # Fetching the MTA order data from all orders
-            mta_order_data = all_order_data.filter(vf_order_type = 'MTA').values('wh_code','item','pending_qty','order_id','order_key','mta_po_date','bpp','color').order_by('item__item_code','wh_code','mta_po_date')
-            logger.info('Fetched only MTA orders whose mto po date is not null')
-
-            wh_codes = [data['wh_code'] for data in mta_order_data]
-            item_codes = [data['item'] for data in mta_order_data]
-
-            # mapping the mta orders based on order key and order id both
-            mta_order_map = {data['order_key'] : data for data in mta_order_data}
-            mta_order_id_based_map = {data['order_id'] : data for data in mta_order_data}
-
-            # keeping the mta orders based on item code and wh_code combined
-            combined_order_data = defaultdict(list)
-            for data in mta_order_data:
-                key = (data['item'], data['wh_code'])
-                combined_order_data[key].append(data)
-
-            # Fetching the MTA Stock data 
-            mta_stock_data = MTAStockGITData.objects.filter(sku_code__in = item_codes,wh_code__in = wh_codes).values('sku_code','wh_code','norm','closing_stock','git','virtual_norm','blue_req','cbr_days')
-            logger.info('Fetched the MTA stock and git data')
-
-            mat_stock_data_map = {(data['sku_code'],data['wh_code']) : data for data in mta_stock_data}
-
-            # joining the mta stock git data and mta order data for calculation purpose
-            final_data = []
-            for (item_code, wh_code), orders in combined_order_data.items():
-                stock = mat_stock_data_map.get((item_code, wh_code))
-                if stock:
-                    for order in orders:
-                        final_data.append({
-                            'row_no': None,  # Will be assigned later
-                            'order_id': order['order_id'],
-                            'unique_oid': order['order_key'],
-                            'order_date': order['mta_po_date'],
-                            'item': item_code,
-                            'wh_code': wh_code,
-                            'total_pending_qty': order['pending_qty'],
-                            'norm': stock['norm'],
-                            'virtual_norm': stock['virtual_norm'],
-                            'blue_req': stock['blue_req'],
-                            'closing_stock': stock['closing_stock'],
-                            'previous_pending_qty': None, 
-                            'bpp': None # Will be calculated later
-                        })
-            
-            # Assign row numbers and sort data
-            final_data.sort(key=itemgetter('item', 'wh_code', 'order_date'))
-            logger.info('Combined both the MTA data and MTA stock and git data')
-
-            for i, record in enumerate(final_data):
-                record['row_no'] = i + 1
-            
-            # calculating the cumulative pending quantity for the arrange orders 
-            cumulative_pending_qty = defaultdict(int)
-            for record in final_data:
-                key = (record['item'], record['wh_code'])
-                prev_pending = cumulative_pending_qty[key]
-                cumulative_pending_qty[key] += record['total_pending_qty']
-                record['previous_pending_qty'] = prev_pending
-            
-            # calculating the buffer penetration for mta orders
-            for record in final_data:
-                virtual_norm = record['virtual_norm']
-                if virtual_norm != 0:
-                    git = mat_stock_data_map.get((record['item'], record['wh_code']), {}).get('git', 0)
-                    buffer_penetration = (100.0 * (virtual_norm - record['closing_stock'] - git - record['previous_pending_qty'])) / abs(virtual_norm)
-                    record['buffer_penetration'] = buffer_penetration
-                else:
-                    record['buffer_penetration'] = least_allowed_pen
-            logger.info('Asssigned the bpp for the MTA orders')
-
-            # Assigning colors based on bpp
-            mta_orders_to_be_updated = []
-            for record in final_data:
-                order_key = record['unique_oid']
-                mta_order = mta_order_map.get(order_key,{})
-                if mta_order:
-                    mta_order['bpp'] = record['buffer_penetration']
-                    bpp = mta_order['bpp']
-                    if bpp < 0:
-                        mta_order['color'] = 'White'
-                    elif threshold_green <= bpp < threshold_yellow:
-                        mta_order['color'] = 'Green'
-                    elif threshold_yellow <= bpp < threshold_red:
-                        mta_order['color'] = 'Yellow'
-                    elif threshold_red <= bpp < threshold_black:
-                        mta_order['color'] = 'Red'
-                    elif bpp >= threshold_black:
-                        mta_order['color'] = 'Black'
-                    mta_orders_to_be_updated.append(mta_order)
-
-                order_id = record['order_id']
-                mta_order_id_based_order = mta_order_id_based_map.get(order_id,{})
-                if mta_order_id_based_order:
-                    if record['buffer_penetration'] < 0 and (record['closing_stock'] + record['previous_pending_qty'] ) <= (record['norm'] + record['blue_req']):
-                        mta_order_id_based_order['color'] = 'Blue'
-                        mta_orders_to_be_updated.append(mta_order_id_based_order)
-            logger.info('Asssigned the colors for the MTA orders')
-
-            
             with transaction.atomic():
                 try:
                     for mto_order in mto_order_data_to_be_updated:
                         order_id = mto_order.pop('order_id', None)
                         OrderData.objects.filter(order_id=order_id).update(**mto_order)
-                    for mta_order in mta_orders_to_be_updated:
-                        order_id = mta_order.pop('order_id', None)
-                        OrderData.objects.filter(order_id=order_id).update(**mta_order)
                     logger.info('Data successfully updated')
                 except Exception as e:
                     logger.error('Error while updating the data', exc_info=True)
@@ -1799,7 +1716,7 @@ class DynamicReleaseView(APIView):
             else:
                 filter_condition = {}
 
-            order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False).exclude(**filter_condition).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name','due_date','planned_release_date','actual_released_date','order_entry_date','bpp','color','major_reason__major_reason_desc'
+            order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False,vf_order_type = 'MTO').exclude(**filter_condition).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name','due_date','planned_release_date','actual_released_date','order_entry_date','bpp','color','major_reason__major_reason_desc'
             ,'minor_reason__minor_reason_desc','total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','route__route_name','ccr','ccr__ccr_code','customer__cust_name',
             'customer__cust_code','expected_due_date','computed_dd','order_stage','delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name','order_attributes','line_order_attributes').order_by('-bpp','order_id')
             logger.info('Fetched the Order data')
@@ -1997,7 +1914,7 @@ class GetLineCCRDetailsView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
-    def get(self,request):
+    def post(self,request):
         try:
             order_keys = request.data
             if not order_keys:
@@ -2017,3 +1934,188 @@ class GetLineCCRDetailsView(APIView):
         except Exception as ex:
             logger.info(f'An Exception has occured in fetching the line ccr details due to {str(ex)}')
             return api_response(msg=f'An Exception has occured in fetching the line ccr details due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+class ScheduleOrdersView(APIView):#DDQ assign due date , bpp and FOL and STPL
+    @swagger_auto_schema(
+        operation_description='Assignment of due date,bpp and fol and STPL',
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'orders' : openapi.Schema(
+                    type=openapi.TYPE_OBJECT
+                ),                
+            },
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def put(self,request):
+        try:
+            orders = request.data.get('orders')
+            if not orders:
+                return api_response(msg='The orders cannot be empty',status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            order_keys = []
+            for data in orders:
+                order_keys.append(data['ok'])
+            with transaction.atomic():
+                due_date_view = AssignDueDateView()
+                due_date_request = request
+                due_date_request.data['orderData'] = orders
+                due_date_response = due_date_view.put(request = due_date_request)
+                if due_date_response.status_code != status.HTTP_200_OK:
+                        raise Exception("Due date assignment failed")
+
+                bpp_view = CalculateAndUpdateBufferPenetration()
+                bpp_request = request
+                bpp_request.data['orderData'] = order_keys
+                bpp_response = bpp_view.put(request=bpp_request)
+                if bpp_response.status_code != status.HTTP_200_OK:
+                    raise Exception("Route assignment failed")
+
+                bm_report_view = CreateOverallBMReportView()
+                bm_report_request = request
+                bm_report_request.data['ok'] = order_keys
+                bm_report_response = bm_report_view.post(request=bm_report_request)
+                if bm_report_response.status_code != status.HTTP_200_OK:
+                    raise Exception("BM report Data saving failed")
+
+            return api_response(msg='Bpp,due date and BM report assigned successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f'Exception has occurred in scheduling orders due to{str(e)}')
+            return api_response(msg=f'Exception has occurred in the DDQBRCEAssignment view due to {str(e)}', status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class CreateOverallBMReportView(APIView):
+    @swagger_auto_schema(
+        operation_description='Add newly scheduled orders to Over all BM Report',
+        request_body=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'ok' : openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_STRING
+                        ),
+                        description='order keys'
+                    )
+                }
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def post(self,request):
+        try:
+            order_keys = request.data.get('ok')
+            order_data = OrderData.objects.filter(order_key__in = order_keys)
+            order_ids = [data.order_id for data in order_data]
+            customer_instance_map = {data.cust_code : data for data in CustomerMaster.objects.all()}
+            order_computed_attributes = {data.order_id : data for data in ComputedOrderAttributes.objects.filter(order_id__in = order_ids)}
+            line_computed_attributes = {(data.order_id,data.line_id) : data for data in ComputedLineAttributes.objects.filter(order_id__in = order_ids)}
+            order_instances = {order.order_key : order for order in order_data}
+            bm_reports_to_be_created = []
+            for order in order_keys:
+                order_data = order_instances.get(order,{})
+                
+                if order_data:
+                    order_computed_attr = order_computed_attributes.get(order_data.order_id,{})
+                    line_computed_attr = line_computed_attributes.get((order_data.order_id,order_data.line_id),{})
+                    bm_reports_to_be_created.append(
+                        OverallBMReport(
+                            order_key = order_data,
+                            order_id = order_data.order_id,
+                            line_id = order_data.line_id,
+                            color = order_data.color,
+                            bpp  = order_data.bpp,
+                            release_date = order_data.planned_release_date,
+                            due_date = order_data.due_date,
+                            plant_id = order_data.plant.plant_id,
+                            dept_id = order_data.dept.dept_id,
+                            dept_code = order_data.dept.dept_code,
+                            pending_qty = order_data.pending_qty,
+                            pending_ccr_qty = order_data.pending_ccr_qty,
+                            allocated_qty = order_data.allocated_fg,
+                            major_r_id = order_data.major_reason.major_reason_id,
+                            minor_r_id = order_data.minor_reason.minor_reason_id,
+                            major_r_desc = order_data.major_reason.major_reason_desc,
+                            minor_r_desc = order_data.minor_reason.minor_reason_desc,
+                            route_name = order_data.route.route_name,
+                            ccr_name = order_data.ccr.ccr_name,
+                            item_code = order_data.item.item_code,
+                            item_desc = order_data.item.item_description,
+                            item_group = order_data.item.item_type.item_type,
+                            order_type = order_data.order_type,
+                            can_finish_from_ui = order_data.can_finish_from_ui,
+                            is_finished = order_data.is_line_finished,
+                            delay_days = order_data.delay_days,
+                            plant_name = order_data.plant.plant_name,
+                            expected_due_date  = order_data.expected_due_date,
+                            cust_code = customer_instance_map.get(order_data.customer,None),
+                            cust_name = order_data.customer.cust_name,
+                            actual_released_date = order_data.actual_released_date,
+                            order_entry_date = order_data.order_entry_date,
+                            order_value = order_data.order_value,
+                            dept_ageing = 0,
+                            trailing_dept = None,
+                            elapsed_days = 0,
+                            need_confirmation = False,
+                            order_attributes = order_data.order_attributes,
+                            line_order_attributes = order_data.line_order_attributes,
+                            item_attributes = order_data.item.attributes,
+                            customer_attributes = order_data.customer.attribute,
+                            oc01 = getattr(order_computed_attr, 'c01', None),
+                            oc02 = getattr(order_computed_attr, 'c02', None),
+                            oc03 = getattr(order_computed_attr, 'c03', None),
+                            oc04 = getattr(order_computed_attr, 'c04', None),
+                            oc05 = getattr(order_computed_attr, 'c05', None),
+                            oc06 = getattr(order_computed_attr, 'c06', None),
+                            oc07 = getattr(order_computed_attr, 'c07', None),
+                            oc08 = getattr(order_computed_attr, 'c08', None),
+                            oc09 = getattr(order_computed_attr, 'c09', None),
+                            oc10 = getattr(order_computed_attr, 'c10', None),
+                            oc11 = getattr(order_computed_attr, 'c11', None),
+                            oc12 = getattr(order_computed_attr, 'c12', None),
+                            oc13 = getattr(order_computed_attr, 'c13', None),
+                            oc14 = getattr(order_computed_attr, 'c14', None),
+                            oc15 = getattr(order_computed_attr, 'c15', None),
+                            oc16 = getattr(order_computed_attr, 'c16', None),
+                            oc17 = getattr(order_computed_attr, 'c17', None),
+                            oc18 = getattr(order_computed_attr, 'c18', None),
+                            oc19 = getattr(order_computed_attr, 'c19', None),
+                            oc20 = getattr(order_computed_attr, 'c20', None),
+                            lc01 = getattr(line_computed_attr, 'c01', None),
+                           lc02 = getattr(line_computed_attr, 'c02', None),
+                         lc03 = getattr(line_computed_attr, 'c03', None),
+                            lc04 = getattr(line_computed_attr, 'c04', None),
+                            lc05 = getattr(line_computed_attr, 'c05', None),
+                            lc06 = getattr(line_computed_attr, 'c06', None),
+                            lc07 = getattr(line_computed_attr, 'c07', None),
+                            lc08 = getattr(line_computed_attr, 'c08', None),
+                            lc09 = getattr(line_computed_attr, 'c09', None),
+                            lc10 = getattr(line_computed_attr, 'c10', None),
+                            lc11 = getattr(line_computed_attr, 'c11', None),
+                            lc12 = getattr(line_computed_attr, 'c12', None),
+                            lc13 = getattr(line_computed_attr, 'c13', None),
+                            lc14 = getattr(line_computed_attr, 'c14', None),
+                            lc15 = getattr(line_computed_attr, 'c15', None),
+                            lc16 = getattr(line_computed_attr, 'c16', None),
+                            lc17 = getattr(line_computed_attr, 'c17', None),
+                            lc18 = getattr(line_computed_attr, 'c18', None),
+                            lc19 = getattr(line_computed_attr, 'c19', None),
+                            lc20 = getattr(line_computed_attr, 'c20', None)
+
+                        )
+                    )
+            with transaction.atomic():
+                if bm_reports_to_be_created:
+                    OverallBMReport.objects.bulk_create(bm_reports_to_be_created)
+            return api_response(msg='BM report has been saved successfully',status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            return api_response(f'An Exception has occured in saving the bm report due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
