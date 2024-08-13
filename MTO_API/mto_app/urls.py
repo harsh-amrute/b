@@ -2,7 +2,7 @@ from django.urls import path
 
 from production.views import (EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,
 GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,
-DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView)
+DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView, GetOrderBalanceView)
 
 from poogi.views import GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView
 
@@ -70,4 +70,5 @@ urlpatterns = [
     path('updateScheduleOrders/',ScheduleOrdersView.as_view(),name='Schedule orders for DDQ'),
     path('updateOverallBMReportData/',CreateOverallBMReportView.as_view(),name='create overall bm report data'),
     path('updateProcurementPlanningSimulatedQty/', ProcurementPlanningSimulationView.as_view(), name='update Procurement planning simulation qty data'),
+    path('getOrderBalanceData/',GetOrderBalanceView.as_view(),name='get balance order for trailing department'),
 ]

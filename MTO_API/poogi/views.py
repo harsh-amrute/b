@@ -50,12 +50,12 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
             print(orders)
             order_data  = OrderData.objects.filter(**filter_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item',
             'item__item_code','plant','plant__plant_name','due_date','planned_release_date','actual_released_date','bpp','total_qty','customer__cust_name','customer__cust_code'
-            ,'major_reason','minor_reason','allocated_fg','vf_order_type')
+            ,'major_reason','minor_reason','allocated_fg','vf_order_type', 'color')
             logger.info('Fetched the data for the delayed orders')
             
             closed_order_data = ClosedOrders.objects.filter(**filter_history_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item',
             'item__item_code','plant','plant__plant_name','due_date','planned_release_date','actual_released_date','bpp','total_qty','customer__cust_name','customer__cust_code'
-            ,'major_reason','minor_reason','allocated_fg','closure_date','vf_order_type')
+            ,'major_reason','minor_reason','allocated_fg','closure_date','vf_order_type', 'color')
             logger.info('Fetched the order history data')
 
             result = []
@@ -82,6 +82,7 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                     'cc': data['customer__cust_code'],
                     'maj': data['major_reason'],
                     'min': data['minor_reason'],
+                    'cl': data['color'],
                     'r' : []
                 }
                 result.append(combined_data)
@@ -108,6 +109,7 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                     'cc': data['customer__cust_code'],
                     'maj': data['major_reason'],
                     'min': data['minor_reason'],
+                    'cl': data['color'],
                     'r' : []
                 }
                 result.append(combined_data)
@@ -398,16 +400,16 @@ class GetOTIFAnalysisView(APIView):
                         'oqty': order['oqty'],
                         'dd': order['dd'],
                         'cdt': order['cdt'],
-                        'ex_delay': extend_of_delay_in_days,
-                        'ex_shortage': extend_of_shortage,
+                        'ed': extend_of_delay_in_days,
+                        'es': extend_of_shortage,
                         'pqty': order['pqty'],
                         'cc': order['cc'],
                         'cn': order['cn'],
                         'crdd': crdd,
-                        'rdt': order['rdt'],
-                        'mjr_r': order['mjr_r'],
-                        'min_r': order['min_r'],
-                        'oattr':order['oattr']
+                        'rd': order['rdt'],
+                        'mjr': order['mjr_r'],
+                        'mnr': order['min_r'],
+                        **order['oattr']
                         })
 
             logger.info('extend of shortage value for orders fetched successfully')

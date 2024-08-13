@@ -1183,8 +1183,9 @@ class OrdersAtRiskView(APIView):
             logger.info(f'An Exception has occurred in the order at risk of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the order at risk because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
 
+# API to Update or process stock allocation on simulation
 class StockAllocationOnSimulationView(APIView):
-    
+
     @swagger_auto_schema(
         manual_parameters=[
             openapi.Parameter(
@@ -1192,7 +1193,7 @@ class StockAllocationOnSimulationView(APIView):
                 openapi.IN_QUERY,
                 description="Pass the user name",
                 type=openapi.TYPE_STRING,
-                
+
             ),
             openapi.Parameter(
                 'is_simulated',
@@ -1212,7 +1213,7 @@ class StockAllocationOnSimulationView(APIView):
             if not username:
                 logger.error("username parameter is required")
                 return api_response(error="username parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
-            
+
             is_simulated = request.GET.get('is_simulated')
             if is_simulated is None:
                 logger.error("is_simulated parameter is required")
@@ -1231,14 +1232,14 @@ class StockAllocationOnSimulationView(APIView):
 
             # Extract item codes from orders
             item_codes = [order['item'] for order in orders]
-            
+
             # Fetch data from EcoStock
             eco_stock_data = EcoStock.objects.filter(
                 item_code__in=item_codes,
                 type__in=['StockInHand', 'StockInQC', 'StockInTransit']
             ).values('item_code', 'type','plant_code__plant_code','identifier').annotate(total_qty=Sum('quantity'))
             logger.info("Fetched EcoStock data")
-            
+
             # Create a dictionary to easily access eco stock data
             eco_stock_dict = {}
             for stock in eco_stock_data:
@@ -1247,17 +1248,17 @@ class StockAllocationOnSimulationView(APIView):
                 total_qty = stock['total_qty']
                 identifier = stock['identifier']
                 plant_code = stock['plant_code__plant_code']
-                
+
                 if item_code not in eco_stock_dict:
                     eco_stock_dict[item_code] = {'sih': 0, 'sqc': 0, 'sit': 0, 'plant_code': plant_code, 'identifier': identifier}
-                
+
                 if stock_type == 'StockInHand':
                     eco_stock_dict[item_code]['sih'] = total_qty
                 elif stock_type == 'StockInQC':
                     eco_stock_dict[item_code]['sqc'] = total_qty
                 elif stock_type == 'StockInTransit':
                     eco_stock_dict[item_code]['sit'] = total_qty
-            
+
             # Append eco stock data to orders
             for order in orders:
                 item_code = order['item']
@@ -1357,9 +1358,9 @@ class StockAllocationOnSimulationView(APIView):
 
             # Delete all existing records in BatchwiseProductionOrderAllocation table
             BatchwiseProductionOrderAllocation.objects.all().delete()
-            
+
             for order in updated_records:
-                
+
                 plant_code = order['plant_code'] if order['plant_code'] is not None else "None"
 
                 batchwise_order = BatchwiseProductionOrderAllocation(
@@ -1376,7 +1377,7 @@ class StockAllocationOnSimulationView(APIView):
                     open_PO=0
                 )
                 batchwise_orders.append(batchwise_order)
-            
+
             logger.info('Records to the Batchwise Production Order Allocation Table added successfully')
 
             # Bulk create BatchwiseProductionOrderAllocation instances
@@ -1394,7 +1395,7 @@ class StockAllocationOnSimulationView(APIView):
         except Exception as e:
             logger.error(f'Error occurred: {e}')
             return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
-        
+
     #Add records to the Calculate Production BOM Requirement Table
     def add_bom_requirement(self, updated_records):
         # Extract order_ids and line_items from batchwise_orders
@@ -1414,11 +1415,11 @@ class StockAllocationOnSimulationView(APIView):
             order_id = order['order_id']
             line_item = order['line_id']
             expected_order_remaining = order['total_qty'] - order['sih'] - order['sqc'] - order['sit']
-            
+
             # Find the corresponding batchwise_order_allocation
             matching_allocation = next(
                 (alloc for alloc in batchwise_order_allocations if alloc['order_id'] == order_id and alloc['line_item'] == line_item), None)
-            
+
             if matching_allocation:
                 if matching_allocation['order_remaining'] == expected_order_remaining:
                     matching_orders.append({'order_id': order_id, 'line_item': line_item, 'priority': order['priority'], 'order_remaining': expected_order_remaining})
@@ -1596,7 +1597,7 @@ class StockAllocationOnSimulationView(APIView):
             )
             batchwise_comp_alloc_order.priority = priority
             batchwise_comp_alloc_orders.append(batchwise_comp_alloc_order)
-        
+
         # Sort production_bom_requirements by priority
         batchwise_comp_alloc_orders.sort(key=lambda x: x.priority)
 
@@ -1609,8 +1610,9 @@ class StockAllocationOnSimulationView(APIView):
 
         logger.info('Records to the Production Component Allocation Table added successfully')
 
+# API to Update fullkit simulation
 class FullKitOnSimulationView(APIView):
-    
+
     @swagger_auto_schema(
         manual_parameters=[
             openapi.Parameter(
@@ -1618,7 +1620,7 @@ class FullKitOnSimulationView(APIView):
                 openapi.IN_QUERY,
                 description="Pass the user name",
                 type=openapi.TYPE_STRING,
-                
+
             ),
             openapi.Parameter(
                 'is_type',
@@ -1635,16 +1637,16 @@ class FullKitOnSimulationView(APIView):
             if not username:
                 logger.error("username parameter is required")
                 return api_response(error="username parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
-            
+
             is_type = request.GET.get('is_type')
             if is_type is None:
                 logger.error("is_type parameter is required")
                 return api_response({"error": "is_type parameter is required"}, status=status.HTTP_400_BAD_REQUEST)
-            
+
             if is_type == "Save":
                 BatchwiseProductionComponentAllocation.objects.all().delete()
                 simulation_components = BatchwiseProductionSimulationComponentAllocation.objects.all()
-                
+
                 # Prepare a list of new BatchwiseProductionComponentAllocation objects
                 new_components = [
                     BatchwiseProductionComponentAllocation(
@@ -1667,10 +1669,10 @@ class FullKitOnSimulationView(APIView):
                     )
                     for component in simulation_components
                 ]
-                
+
                 # Bulk create new BatchwiseProductionComponentAllocation objects
                 BatchwiseProductionComponentAllocation.objects.bulk_create(new_components, batch_size=1000)
-                
+
                 BatchwiseProductionSimulationComponentAllocation.objects.all().delete()
                 logger.info('Simulation saved successfully')
 
@@ -1680,7 +1682,7 @@ class FullKitOnSimulationView(APIView):
                  # Delete records from ExcludedOrders where username matches the input username
                 ExcludedOrders.objects.filter(username=username).delete()
                 logger.info('Simulation canceled successfully')
-            
+
             logger.info('Full kit simulation done')
             return api_response(msg='Full kit simulation done', status_code=status.HTTP_200_OK)
         except Exception as e:
@@ -1725,7 +1727,7 @@ class DynamicReleaseView(APIView):
             item_codes_with_batchsize = {data['item_code']: data['batch_size'] for data in batch_size_for_item_code}
 
             order_keys = [data['order_key'] for data in order_data] 
-            batchwise_production_allocation = Order_WIPDetails.objects.filter(order__in = order_keys).values('order','item_code','dept','wip')
+            batchwise_production_allocation = Order_WIPDetails.objects.filter(order__in = order_keys).values('order','item_code','dept','wip_on_hand')
             logger.info('Fetched the BOM level wise order details')
             production_order_keys = [data['order'] for data in batchwise_production_allocation]
             
@@ -1735,9 +1737,9 @@ class DynamicReleaseView(APIView):
                 allocation_key = data['order']
                 if allocation_key not in allocated_rm:
                     allocated_rm[allocation_key] = {}
-                if data['item_code'] not in allocated_rm[allocation_key] and data['wip']>0:
+                if data['item_code'] not in allocated_rm[allocation_key] and data['wip_on_hand']>0:
                     item_code_for_dept_mapping.add(data['item_code'])
-                    allocated_rm[allocation_key][data['item_code']] = data['wip'] 
+                    allocated_rm[allocation_key][data['item_code']] = data['wip_on_hand'] 
             
 
             item_dept_mapping_data = ItemDeptMapping.objects.filter(item_code__in = item_code_for_dept_mapping).values('item_code','current_dept_id')
@@ -2119,3 +2121,136 @@ class CreateOverallBMReportView(APIView):
             return api_response(msg='BM report has been saved successfully',status_code=status.HTTP_200_OK)
         except Exception as ex:
             return api_response(f'An Exception has occured in saving the bm report due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+            return api_response(msg=f'An Exception has occured in fetching the line ccr details due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+
+# Get API to fetch balance order
+class GetOrderBalanceView(APIView):
+    pagination_class = CustomPagination
+    @swagger_auto_schema(
+        operation_description='Get order balance screen data for orders',
+        manual_parameters=[
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER),
+            openapi.Parameter('ordertype',openapi.IN_QUERY,description='dropdown selection for fetching order of that type',type=openapi.TYPE_STRING)
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request, format=None):
+        try:
+            graphflag =request.GET.get('graphflag')
+            ordertype = request.GET.get('ordertype')
+            graph_data_param = bool(int(graphflag)) if graphflag is not None else False
+            order_type_param = ordertype
+
+            response_data = []
+            orders = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False).values('color',
+            'bpp', 'plant__plant_name', 'order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 'total_qty',
+            'customer__cust_code', 'customer__cust_name', 'ccr__ccr_id', 'ccr__ccr_name', 'order_key',
+            'trailing_dept__dept_name', 'trailing_dept__dept_id', 'order_type__order_type')
+            logger.info("Orders fetched successfully")
+
+            order_keys = []
+            order_keys = [order['order_key'] for order in orders]
+            tdept_ids = [order['trailing_dept__dept_id'] for order in orders]
+
+            wip_orders = Order_WIPDetails.objects.filter(order__in = order_keys).values(
+                'order_id', 'mfg_balance', 'dispatch_balance', 'dept')
+            logger.info("Order details fetched successfully")
+
+            
+            tdept_ord_cnt = {}
+            balance_orders = []
+
+            dispatch_qty = 0
+            pending_qty = 0
+
+            for order in orders:
+                current_wip_orders = wip_orders.filter(order = order)
+                for wip_order in current_wip_orders:
+                        if wip_order['mfg_balance']:
+                            pending_qty += wip_order['mfg_balance']
+                        if wip_order['dispatch_balance']:
+                            dispatch_qty += wip_order['dispatch_balance']
+                balance_orders.append({
+                    'bpp': order['bpp'],
+                    'plnt': order['plant__plant_name'],
+                    'oid': order['order_id'],
+                    'otyp': order['vf_order_type'],
+                    'li_id': order['line_id'],
+                    'itmc': order['item_id'],
+                    'itmd': order['item__item_description'],
+                    'oqty': order['total_qty'],
+                    'tdept': order['trailing_dept__dept_name'],
+                    'bal_mfg': pending_qty,
+                    'bal_dis': dispatch_qty,
+                    'cc': order['customer__cust_code'],
+                    'cn': order['customer__cust_name'],
+                    'clr': order['color'],
+                    'tdept_id': order['trailing_dept__dept_id']
+                })
+
+            balance_to_mfg = {}
+            balance_to_disp = {}
+
+            if graph_data_param:
+                trailing_dept_details  = orders.values('color','trailing_dept__dept_name').annotate(color_count = Count('color')).order_by('trailing_dept__dept_name','color')
+                for dept in trailing_dept_details:
+                    if dept['trailing_dept__dept_name'] not in tdept_ord_cnt:
+                        tdept_ord_cnt[dept['trailing_dept__dept_name']] = {}
+                    if dept['color'] not in tdept_ord_cnt[dept['trailing_dept__dept_name']]:
+                        tdept_ord_cnt[dept['trailing_dept__dept_name']][dept['color']] = 0 
+                    tdept_ord_cnt[dept['trailing_dept__dept_name']][dept['color']] = dept['color_count']
+                logger.info("Trailing department wise orders fetched successfully")
+
+                if order_type_param and graph_data_param:
+                    orders_of_ordertype = orders.filter(order_type__order_type = order_type_param)
+
+                    if orders_of_ordertype:
+                        bal_to_dispatch = 0
+                        bal_to_mfg = 0
+                        for order in orders_of_ordertype:
+                            for wip_order in wip_orders:
+                                color = None
+                                wip_dept = None
+                                if order['order_key'] == wip_order['order_id'] and order['trailing_dept__dept_id'] == wip_order['dept']:
+                                    color = order['color']
+                                    bal_to_mfg += wip_order['mfg_balance'] if wip_order['mfg_balance'] else 0
+                                    bal_to_dispatch += wip_order['dispatch_balance'] if wip_order['dispatch_balance'] else 0
+                                    wip_dept = order['trailing_dept__dept_name']
+
+                                if wip_dept and color:
+                                    if wip_dept not in balance_to_mfg:
+                                        balance_to_mfg[wip_dept] = {}
+
+                                    if wip_dept not in balance_to_disp:
+                                        balance_to_disp[wip_dept] = {}
+
+                                    if color not in balance_to_mfg[wip_dept]:
+                                        balance_to_mfg[wip_dept][color] = 0 
+
+                                    if color not in balance_to_disp[wip_dept]:
+                                        balance_to_disp[wip_dept][color] = 0 
+
+                                    balance_to_mfg[wip_dept][color] = bal_to_mfg
+                                    balance_to_disp[wip_dept][color] = bal_to_dispatch
+                    logger.info("Trailing department wise balance to manufacture and balance to disptach is calculated successfully for orders of specific order type")
+                response_data.append({
+                    'tdept_ord_cnt' : tdept_ord_cnt,
+                    'mfg': balance_to_mfg,
+                    'disp': balance_to_disp
+                })
+                return api_response(data = response_data,msg='Line CCR Details has been fetched successfully',status_code=status.HTTP_200_OK)
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(balance_orders, request)
+
+            logger.info("Returning the paginated response")
+            return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred: {str(e)}")
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
