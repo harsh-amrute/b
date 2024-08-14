@@ -50,12 +50,12 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
             print(orders)
             order_data  = OrderData.objects.filter(**filter_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item',
             'item__item_code','plant','plant__plant_name','due_date','planned_release_date','actual_released_date','bpp','total_qty','customer__cust_name','customer__cust_code'
-            ,'major_reason','minor_reason','allocated_fg','vf_order_type', 'color')
+            ,'major_reason','minor_reason','allocated_fg','vf_order_type','color')
             logger.info('Fetched the data for the delayed orders')
             
             closed_order_data = ClosedOrders.objects.filter(**filter_history_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item',
             'item__item_code','plant','plant__plant_name','due_date','planned_release_date','actual_released_date','bpp','total_qty','customer__cust_name','customer__cust_code'
-            ,'major_reason','minor_reason','allocated_fg','closure_date','vf_order_type', 'color')
+            ,'major_reason','minor_reason','allocated_fg','closure_date','vf_order_type','color')
             logger.info('Fetched the order history data')
 
             result = []
@@ -64,6 +64,7 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                     'oid': data['order_id'],
                     'lid': data['line_id'],
                     'ok': data['order_key'],
+                    'cl' : data['color'],
                     'it': data['item'],
                     'ic': data['item__item_code'],
                     'ot' : data['vf_order_type'],
@@ -82,7 +83,6 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                     'cc': data['customer__cust_code'],
                     'maj': data['major_reason'],
                     'min': data['minor_reason'],
-                    'cl': data['color'],
                     'r' : []
                 }
                 result.append(combined_data)
@@ -91,6 +91,7 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                     'oid': data['order_id'],
                     'lid': data['line_id'],
                     'ok': data['order_key'],
+                    'cl' : data['color'],
                     'it': data['item'],
                     'ic': data['item__item_code'],
                     'ot' : data['vf_order_type'],
@@ -109,7 +110,6 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                     'cc': data['customer__cust_code'],
                     'maj': data['major_reason'],
                     'min': data['minor_reason'],
-                    'cl': data['color'],
                     'r' : []
                 }
                 result.append(combined_data)

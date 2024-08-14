@@ -2,9 +2,11 @@ from django.urls import path
 
 from production.views import (EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,
 GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,
-DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView, GetOrderBalanceView)
+DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView,
+DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView)
 
-from poogi.views import GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView
+from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
+AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView)
 
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
@@ -71,4 +73,8 @@ urlpatterns = [
     path('updateOverallBMReportData/',CreateOverallBMReportView.as_view(),name='create overall bm report data'),
     path('updateProcurementPlanningSimulatedQty/', ProcurementPlanningSimulationView.as_view(), name='update Procurement planning simulation qty data'),
     path('getOrderBalanceData/',GetOrderBalanceView.as_view(),name='get balance order for trailing department'),
+    path('getDeptWiseBMReportData/',DeptWiseBMReportView.as_view(),name='get dept wise bm report data'),
+    path('getDeptWiseWipData/',DepartmentWiseWIPForOrdersView.as_view(),name='get dept wise wip data for order'),
+    path('createBMReportRemarksData/',UpdateBMReportRemarksView.as_view(),name='create BM Report Remarks data for order')
+
 ]

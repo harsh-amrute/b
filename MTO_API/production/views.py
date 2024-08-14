@@ -974,6 +974,9 @@ class AssignDueDateView(APIView):
                 if auto_release:
                     order.actual_released_date = release_date
                     order.is_rm_released = True
+                else:
+                    order.actual_released_date = None
+                    order.is_rm_released = False
 
                 orders_to_be_updated.append(order)
 
@@ -1086,7 +1089,8 @@ class CalculateAndUpdateBufferPenetration(APIView):
                     lno = ccr_working_date_qs[0]['lno'] if ccr_working_date_qs else 0
                     data['bpp'] = math.ceil(100 * (( buff_size + post_order_buffer_size) - (lno - next_working_data.get('lno',0))) / ( buff_size + post_order_buffer_size) )
                     bpp = data['bpp']
-                    if bpp < threshold_green and data['pre_order_buffer_size'] > 0 and date.today() >= buffer_info.get('bdate',0):
+                    pre_order_buffer_size = data['pre_order_buffer_size'] if  data['pre_order_buffer_size'] else 0
+                    if bpp < threshold_green and pre_order_buffer_size > 0 and date.today() >= buffer_info.get('bdate',0):
                         data['color'] = 'Blue'
                     elif bpp < threshold_green:
                         data['color'] = 'White'
@@ -1721,7 +1725,7 @@ class DynamicReleaseView(APIView):
             order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False,vf_order_type = 'MTO').exclude(**filter_condition).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name','due_date','planned_release_date','actual_released_date','order_entry_date','bpp','color','major_reason__major_reason_desc'
             ,'minor_reason__minor_reason_desc','total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','route__route_name','ccr','ccr__ccr_code','customer__cust_name',
             'customer__cust_code','expected_due_date','computed_dd','order_stage','delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name','order_attributes','line_order_attributes').order_by('-bpp','order_id')
-            logger.info('Fetched the Order data')
+            logger.info('Fetched the MTO Order data')
             
             batch_size_for_item_code = MasterItemProductionBatchsize.objects.filter(item_code__in = [data['item__item_code'] for data in order_data]).values('item_code','batch_size')
             item_codes_with_batchsize = {data['item_code']: data['batch_size'] for data in batch_size_for_item_code}
@@ -1886,6 +1890,8 @@ class UpdateDynamicReleaseOrderView(APIView):
                 return api_response(msg='There must be atleast one order to be updated',status_code=status.HTTP_400_BAD_REQUEST)
             today = date.today()
             order_data = OrderData.objects.filter(order_key__in = order_keys,vf_order_type = 'MTO')
+            logger.info('Data fetched that need to be updated')
+            
             order_data_to_be_updated = []
             for data in order_data:
                 data.is_rm_released =True
@@ -1976,7 +1982,7 @@ class ScheduleOrdersView(APIView):#DDQ assign due date , bpp and FOL and STPL
                 bpp_request.data['orderData'] = order_keys
                 bpp_response = bpp_view.put(request=bpp_request)
                 if bpp_response.status_code != status.HTTP_200_OK:
-                    raise Exception("Route assignment failed")
+                    raise Exception("Buffer penetration Calculation failed")
 
                 bm_report_view = CreateOverallBMReportView()
                 bm_report_request = request
@@ -1984,7 +1990,6 @@ class ScheduleOrdersView(APIView):#DDQ assign due date , bpp and FOL and STPL
                 bm_report_response = bm_report_view.post(request=bm_report_request)
                 if bm_report_response.status_code != status.HTTP_200_OK:
                     raise Exception("BM report Data saving failed")
-
             return api_response(msg='Bpp,due date and BM report assigned successfully', status_code=status.HTTP_200_OK)
 
         except Exception as e:
@@ -2025,96 +2030,96 @@ class CreateOverallBMReportView(APIView):
             bm_reports_to_be_created = []
             for order in order_keys:
                 order_data = order_instances.get(order,{})
-                
                 if order_data:
                     order_computed_attr = order_computed_attributes.get(order_data.order_id,{})
                     line_computed_attr = line_computed_attributes.get((order_data.order_id,order_data.line_id),{})
-                    bm_reports_to_be_created.append(
-                        OverallBMReport(
-                            order_key = order_data,
-                            order_id = order_data.order_id,
-                            line_id = order_data.line_id,
-                            color = order_data.color,
-                            bpp  = order_data.bpp,
-                            release_date = order_data.planned_release_date,
-                            due_date = order_data.due_date,
-                            plant_id = order_data.plant.plant_id,
-                            dept_id = order_data.dept.dept_id,
-                            dept_code = order_data.dept.dept_code,
-                            pending_qty = order_data.pending_qty,
-                            pending_ccr_qty = order_data.pending_ccr_qty,
-                            allocated_qty = order_data.allocated_fg,
-                            major_r_id = order_data.major_reason.major_reason_id,
-                            minor_r_id = order_data.minor_reason.minor_reason_id,
-                            major_r_desc = order_data.major_reason.major_reason_desc,
-                            minor_r_desc = order_data.minor_reason.minor_reason_desc,
-                            route_name = order_data.route.route_name,
-                            ccr_name = order_data.ccr.ccr_name,
-                            item_code = order_data.item.item_code,
-                            item_desc = order_data.item.item_description,
-                            item_group = order_data.item.item_type.item_type,
-                            order_type = order_data.order_type,
-                            can_finish_from_ui = order_data.can_finish_from_ui,
-                            is_finished = order_data.is_line_finished,
-                            delay_days = order_data.delay_days,
-                            plant_name = order_data.plant.plant_name,
-                            expected_due_date  = order_data.expected_due_date,
-                            cust_code = customer_instance_map.get(order_data.customer,None),
-                            cust_name = order_data.customer.cust_name,
-                            actual_released_date = order_data.actual_released_date,
-                            order_entry_date = order_data.order_entry_date,
-                            order_value = order_data.order_value,
-                            dept_ageing = 0,
-                            trailing_dept = None,
-                            elapsed_days = 0,
-                            need_confirmation = False,
-                            order_attributes = order_data.order_attributes,
-                            line_order_attributes = order_data.line_order_attributes,
-                            item_attributes = order_data.item.attributes,
-                            customer_attributes = order_data.customer.attribute,
-                            oc01 = getattr(order_computed_attr, 'c01', None),
-                            oc02 = getattr(order_computed_attr, 'c02', None),
-                            oc03 = getattr(order_computed_attr, 'c03', None),
-                            oc04 = getattr(order_computed_attr, 'c04', None),
-                            oc05 = getattr(order_computed_attr, 'c05', None),
-                            oc06 = getattr(order_computed_attr, 'c06', None),
-                            oc07 = getattr(order_computed_attr, 'c07', None),
-                            oc08 = getattr(order_computed_attr, 'c08', None),
-                            oc09 = getattr(order_computed_attr, 'c09', None),
-                            oc10 = getattr(order_computed_attr, 'c10', None),
-                            oc11 = getattr(order_computed_attr, 'c11', None),
-                            oc12 = getattr(order_computed_attr, 'c12', None),
-                            oc13 = getattr(order_computed_attr, 'c13', None),
-                            oc14 = getattr(order_computed_attr, 'c14', None),
-                            oc15 = getattr(order_computed_attr, 'c15', None),
-                            oc16 = getattr(order_computed_attr, 'c16', None),
-                            oc17 = getattr(order_computed_attr, 'c17', None),
-                            oc18 = getattr(order_computed_attr, 'c18', None),
-                            oc19 = getattr(order_computed_attr, 'c19', None),
-                            oc20 = getattr(order_computed_attr, 'c20', None),
-                            lc01 = getattr(line_computed_attr, 'c01', None),
-                           lc02 = getattr(line_computed_attr, 'c02', None),
-                         lc03 = getattr(line_computed_attr, 'c03', None),
-                            lc04 = getattr(line_computed_attr, 'c04', None),
-                            lc05 = getattr(line_computed_attr, 'c05', None),
-                            lc06 = getattr(line_computed_attr, 'c06', None),
-                            lc07 = getattr(line_computed_attr, 'c07', None),
-                            lc08 = getattr(line_computed_attr, 'c08', None),
-                            lc09 = getattr(line_computed_attr, 'c09', None),
-                            lc10 = getattr(line_computed_attr, 'c10', None),
-                            lc11 = getattr(line_computed_attr, 'c11', None),
-                            lc12 = getattr(line_computed_attr, 'c12', None),
-                            lc13 = getattr(line_computed_attr, 'c13', None),
-                            lc14 = getattr(line_computed_attr, 'c14', None),
-                            lc15 = getattr(line_computed_attr, 'c15', None),
-                            lc16 = getattr(line_computed_attr, 'c16', None),
-                            lc17 = getattr(line_computed_attr, 'c17', None),
-                            lc18 = getattr(line_computed_attr, 'c18', None),
-                            lc19 = getattr(line_computed_attr, 'c19', None),
-                            lc20 = getattr(line_computed_attr, 'c20', None)
+                    if order_data.is_rm_released == True and order_data.planned_release_date <= date.today():
+                        bm_reports_to_be_created.append(
+                            OverallBMReport(
+                                order_key = order_data,
+                                order_id = order_data.order_id,
+                                line_id = order_data.line_id,
+                                color = order_data.color,
+                                bpp  = order_data.bpp,
+                                release_date = order_data.planned_release_date,
+                                due_date = order_data.due_date,
+                                plant_id = order_data.plant.plant_id,
+                                dept_id = order_data.dept.dept_id,
+                                dept_code = order_data.dept.dept_code,
+                                pending_qty = order_data.pending_qty,
+                                pending_ccr_qty = order_data.pending_ccr_qty,
+                                allocated_qty = order_data.allocated_fg,
+                                major_r_id = order_data.major_reason.major_reason_id,
+                                minor_r_id = order_data.minor_reason.minor_reason_id,
+                                major_r_desc = order_data.major_reason.major_reason_desc,
+                                minor_r_desc = order_data.minor_reason.minor_reason_desc,
+                                route_name = order_data.route.route_name,
+                                ccr_name = order_data.ccr.ccr_name,
+                                item_code = order_data.item.item_code,
+                                item_desc = order_data.item.item_description,
+                                item_group = order_data.item.item_type.item_type,
+                                order_type = order_data.order_type,
+                                can_finish_from_ui = order_data.can_finish_from_ui,
+                                is_finished = order_data.is_line_finished,
+                                delay_days = order_data.delay_days,
+                                plant_name = order_data.plant.plant_name,
+                                expected_due_date  = order_data.expected_due_date,
+                                cust_code = customer_instance_map.get(order_data.customer,None),
+                                cust_name = order_data.customer.cust_name,
+                                actual_released_date = order_data.actual_released_date,
+                                order_entry_date = order_data.order_entry_date,
+                                order_value = order_data.order_value,
+                                dept_ageing = 0,
+                                trailing_dept = None,
+                                elapsed_days = 0,
+                                need_confirmation = False,
+                                order_attributes = order_data.order_attributes,
+                                line_order_attributes = order_data.line_order_attributes,
+                                item_attributes = order_data.item.attributes,
+                                customer_attributes = order_data.customer.attribute,
+                                oc01 = getattr(order_computed_attr, 'c01', None),
+                                oc02 = getattr(order_computed_attr, 'c02', None),
+                                oc03 = getattr(order_computed_attr, 'c03', None),
+                                oc04 = getattr(order_computed_attr, 'c04', None),
+                                oc05 = getattr(order_computed_attr, 'c05', None),
+                                oc06 = getattr(order_computed_attr, 'c06', None),
+                                oc07 = getattr(order_computed_attr, 'c07', None),
+                                oc08 = getattr(order_computed_attr, 'c08', None),
+                                oc09 = getattr(order_computed_attr, 'c09', None),
+                                oc10 = getattr(order_computed_attr, 'c10', None),
+                                oc11 = getattr(order_computed_attr, 'c11', None),
+                                oc12 = getattr(order_computed_attr, 'c12', None),
+                                oc13 = getattr(order_computed_attr, 'c13', None),
+                                oc14 = getattr(order_computed_attr, 'c14', None),
+                                oc15 = getattr(order_computed_attr, 'c15', None),
+                                oc16 = getattr(order_computed_attr, 'c16', None),
+                                oc17 = getattr(order_computed_attr, 'c17', None),
+                                oc18 = getattr(order_computed_attr, 'c18', None),
+                                oc19 = getattr(order_computed_attr, 'c19', None),
+                                oc20 = getattr(order_computed_attr, 'c20', None),
+                                lc01 = getattr(line_computed_attr, 'c01', None),
+                                lc02 = getattr(line_computed_attr, 'c02', None),
+                                lc03 = getattr(line_computed_attr, 'c03', None),
+                                lc04 = getattr(line_computed_attr, 'c04', None),
+                                lc05 = getattr(line_computed_attr, 'c05', None),
+                                lc06 = getattr(line_computed_attr, 'c06', None),
+                                lc07 = getattr(line_computed_attr, 'c07', None),
+                                lc08 = getattr(line_computed_attr, 'c08', None),
+                                lc09 = getattr(line_computed_attr, 'c09', None),
+                                lc10 = getattr(line_computed_attr, 'c10', None),
+                                lc11 = getattr(line_computed_attr, 'c11', None),
+                                lc12 = getattr(line_computed_attr, 'c12', None),
+                                lc13 = getattr(line_computed_attr, 'c13', None),
+                                lc14 = getattr(line_computed_attr, 'c14', None),
+                                lc15 = getattr(line_computed_attr, 'c15', None),
+                                lc16 = getattr(line_computed_attr, 'c16', None),
+                                lc17 = getattr(line_computed_attr, 'c17', None),
+                                lc18 = getattr(line_computed_attr, 'c18', None),
+                                lc19 = getattr(line_computed_attr, 'c19', None),
+                                lc20 = getattr(line_computed_attr, 'c20', None)
 
+                            )
                         )
-                    )
             with transaction.atomic():
                 if bm_reports_to_be_created:
                     OverallBMReport.objects.bulk_create(bm_reports_to_be_created)
@@ -2254,3 +2259,239 @@ class GetOrderBalanceView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class DeptWiseBMReportView(APIView):
+    pagination_class = CustomPagination
+    
+    @swagger_auto_schema(
+        operation_description='Get department-wise BM report data',
+        manual_parameters=[
+            openapi.Parameter('avawip', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Order with full WIP', required=True),
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data found"),
+            400: openapi.Response(description="Bad request"),
+        }
+    )
+    def get(self, request):
+        try:
+            wip_available = request.GET.get('avawip')
+            wip_available_param = bool(int(wip_available)) if wip_available else None
+            
+            # Query the required fields from OrderData
+            order_data = OrderData.objects.all().values(
+                'order_id','line_id','order_key','item','plant',
+                'dept','due_date', 'planned_release_date','actual_released_date', 'order_entry_date', 'pre_order_buffer_size',
+                'post_order_buffer_size','bpp','color','delay_days','is_rm_released','major_reason','minor_reason',
+                'total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','ccr',
+                'is_line_finished','computed_dd', 'can_finish_from_ui', 'is_manual_buffer_assigned', 'expected_due_date',
+                'customer','order_stage','vf_order_type','market_based_order_type','scheduled_on','order_clearance_flag',
+                'order_value','wh_code','mta_po_date','order_attributes','line_order_attributes','order_type',
+                'is_closed','order_type__desc','dept__dept_name','plant__plant_name','customer__cust_name','route__route_name'
+            )
+            
+            logger.info('Fetched order data')
+            order_keys = [order['order_key'] for order in order_data]
+            order_wip_details = Order_WIPDetails.objects.filter(order__in=order_keys).values('wip_on_hand','mfg_balance','elapsed_days','order')
+            logger.info('Fetched order WIP data')
+
+            wip_data = {}
+            order_elapsed_days = order_wip_details.values('order', 'dept', 'elapsed_days')
+            order_elapsed_days_map = {(data['order'], data['dept']): data['elapsed_days'] for data in order_elapsed_days}
+            logger.info('Fetched order and department-wise elapsed days')
+
+            for data in order_wip_details:
+                if data['order'] not in wip_data:
+                    wip_data[data['order']] = {
+                        'woh': 0,
+                        'mfg': 0,
+                        'ed': 0
+                    }
+                wip_data[data['order']]['woh'] += data['wip_on_hand']
+                wip_data[data['order']]['mfg'] += data['mfg_balance']
+                wip_data[data['order']]['ed'] += data['elapsed_days']
+            logger.info('Fetched order WIP cumulative data')
+
+            orders_with_wip = []
+            for order_key,values in wip_data.items():
+                if values.get('woh') > 0:
+                    orders_with_wip.append(order_key)
+            logger.info('Order that needed to be considered are calculated')
+
+            if wip_available_param:
+                filter_condition = {'order_key__in': orders_with_wip}
+            else:
+                filter_condition = {}
+            
+            item_desc_map = {data['item_code'] : data['item_description'] for data in ItemMaster.objects.values('item_code','item_description')}
+            
+            order_data = order_data.filter(**filter_condition)
+            logger.info('Filtered those orders whose WIP was available')
+
+            data_for_grid = []
+            for order in order_data:
+                wip = wip_data.get(order['order_key'], {})
+                elapsed_days = order_elapsed_days_map.get((order['order_key'], order['dept']), None)
+                combined_data = {
+                    'bpp': order['bpp'],
+                    'ot': order['order_type__desc'],
+                    'oid': order['order_id'],
+                    'lid': order['line_id'],
+                    'ok': order['order_key'],
+                    'ic': order['item'],
+                    'id': item_desc_map.get(order['item'], None),
+                    'oq': order['total_qty'],
+                    'woh': wip.get('woh', 0),
+                    'mfg': wip.get('mfg', 0),
+                    'td': order['dept__dept_name']if order['dept'] else None,
+                    'pn': order['plant__plant_name'] if order['plant'] else None,
+                    'cn': order['customer__cust_name'] if order['customer'] else None,
+                    'dd': order['due_date'],
+                    'crdd': order['expected_due_date'],
+                    'rd': order['planned_release_date'],
+                    'rot': order['route__route_name'] if order['route'] else None,
+                    'ed': 0,
+                    'da': elapsed_days,
+                    'rm': []
+                }
+                line_attribute = order['line_order_attributes']
+                if line_attribute:
+                    combined_data.update(line_attribute)
+                order_attribute = order['order_attributes']
+                if order_attribute:
+                    combined_data.update(order_attribute)
+                data_for_grid.append(combined_data)
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
+            print(paginated_response_data)
+            logger.info("Dept-wise BM report data has been fetched successfully")
+            return paginator.get_paginated_response(paginated_response_data, msg="Dept Wise data fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An exception occurred while fetching details for dept-wise BM report due to {str(ex)}')
+            return api_response(msg=f'An exception occurred while fetching details for dept-wise BM report due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+class DepartmentWiseWIPForOrdersView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get WIP data for specific orders dept wise',
+        manual_parameters=[
+            openapi.Parameter(
+                'ok', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_ARRAY, 
+                items=openapi.Items(type=openapi.TYPE_STRING),
+                description='Array of order keys'
+            )
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            400: openapi.Response(description="Bad request"),
+        }
+    )
+    def get(self,request):
+        try:
+            order_keys = request.GET.getlist('ok')
+            if not order_keys:
+                return api_response('There order keys cannot be null',status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            order_data = OrderData.objects.filter(order_key__in = order_keys).values('order_key','total_qty','line_id')
+            logger.info('Fetched order data')
+
+            order_qty_map = {data['order_key'] : data for data in order_data}
+            order_wip = Order_WIPDetails.objects.filter(order__in = order_keys).values('dept','item_code','order','wip_on_hand','mfg_balance','entered_on')
+            logger.info('Fetched order wip data')
+
+            item_codes = set([data['item_code'] for data in order_wip])
+            dept_to_dept_mapping = {data.current_dept_id : data.next_dept_id for data in ItemDeptMapping.objects.filter(item_code__in = item_codes)}
+            logger.info('Fetched dept to next dept mapping data')
+
+            dept_wise_wip = {}
+            for data in order_wip:
+                order_dt = order_qty_map.get(data['order'],{})
+                if data['order'] not in dept_wise_wip:
+                    dept_wise_wip[data['order']] = {}
+                if 'total_qty' not in dept_wise_wip[data['order']]:
+                    dept_wise_wip[data['order']]['tq'] = order_dt.get('total_qty',0)
+                    dept_wise_wip[data['order']]['li'] = order_dt.get('line_id',None)
+                if data['dept'] not in dept_wise_wip[data['order']]:
+                    dept_wise_wip[data['order']][data['dept']] = {
+                        'woh' : 0,
+                        'mfg' : 0,
+                        'int' : 0,
+                        'out' : 0
+                    }
+                dept_wise_wip[data['order']][data['dept']]['int'] = data['entered_on']
+                dept_wise_wip[data['order']][data['dept']]['woh'] += data['wip_on_hand']
+                dept_wise_wip[data['order']][data['dept']]['mfg'] += data['mfg_balance']
+
+            for order_key, order_data in dept_wise_wip.items():
+                for curr_dept, dept_data in order_data.items():
+                    if isinstance(curr_dept, int) and curr_dept in dept_to_dept_mapping:
+                        next_dept = dept_to_dept_mapping[curr_dept]
+                        if next_dept in order_data:
+                            dept_data['out'] = order_data[next_dept]['int']
+
+            logger.info('Assigned the out date to the parent dept of order')
+
+            return api_response(data=dept_wise_wip,msg='dept wise wip has been fetched',status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An Exception has occured in getting dept wise wip due to {str(ex)}')
+            return api_response(msg=f'An Exception has occured in getting dept wise wip due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+class UpdateBMReportRemarksView(APIView):
+    @swagger_auto_schema(
+        operation_description='add the remark for data',
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'ok' : openapi.Schema(type=openapi.TYPE_STRING,description='order key'),
+                    'dept' : openapi.Schema(type=openapi.TYPE_INTEGER,description='dept id'),
+                    'rm' : openapi.Schema(type=openapi.TYPE_STRING,description='remark'),
+                    'user' : openapi.Schema(type=openapi.TYPE_STRING,description='user who added remark')
+                }
+            )
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }    
+    )
+    def post(self,request):
+        try:
+            remarks = request.data
+            order_keys = [data['ok'] for data in remarks]
+            dept_ids = [data['dept'] for data in remarks]
+            orders = OrderData.objects.filter(order_key__in = order_keys)
+            logger.info('Fetched the order data instances')
+
+            depts = DeptMaster.objects.filter(dept_id__in = dept_ids)
+            logger.info('Fetched the dept data instances')
+
+            depts_map = {dept.dept_id : dept for dept in depts}
+            orders_map = {order.order_key : order for order in orders}
+
+            remarks_to_be_created = []
+            for remark in remarks:
+                order_key = remark['ok']
+                dept = remark['dept']
+                remark_str = remark['rm']
+                user = remark['user']
+                remarks_to_be_created.append(
+                    BMReportRemarks(
+                        order = orders_map.get(order_key,{}),
+                        dept = depts_map.get(dept,{}),
+                        remark = remark_str,
+                        added_on = date.today(),
+                        added_by = user
+                    )
+                )
+
+            with transaction.atomic():
+                if remarks_to_be_created:
+                    BMReportRemarks.objects.bulk_create(remarks_to_be_created)
+            return api_response(msg='The remarks for the orders has been saved successfully',status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An Exception has occured while saving remarks due to {str(ex)}')
+            return api_response(msg=f'An Exception has occured while saving remarks due to {str(ex)} in update bm report remarks',status_code=status.HTTP_400_BAD_REQUEST)
