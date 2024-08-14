@@ -1713,6 +1713,10 @@ class GetDayWiseCoverageView(APIView):
                     , plant = F('plant__plant_id'))
                 all_orders = daywise_coverage_orders.union(order_data_orders)
 
+            order_ids = []
+            line_ids = []
+            plant_ids = []
+
             if all_orders:
                 order_ids = [order['order_id'] for order in all_orders]
                 line_ids = [order['line_id'] for order in all_orders]

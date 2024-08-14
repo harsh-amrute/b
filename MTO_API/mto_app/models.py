@@ -654,6 +654,7 @@ class OrderData(models.Model):
     line_order_attributes = models.JSONField(null=True)
     order_type = models.ForeignKey(OrderTypeMaster, on_delete=models.RESTRICT, related_name='order_data_master_order_type', null=True, blank=True) # As of now it is nullable, in future it may change to not null based on discussion
     is_closed = models.BooleanField(default=False)
+    trailing_dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='order_data_master_trailing_dept', null=True, default='')
 
     class Meta:
         db_table = 'OrderData'
@@ -689,11 +690,12 @@ class ItemDeptMapping(models.Model):
 class Order_WIPDetails(models.Model):
     order = models.ForeignKey(OrderData, on_delete=models.CASCADE, related_name='order_wip_details_order_data')
     item_code = models.CharField(max_length=50)
-    wip = models.DecimalField(max_digits=13, decimal_places=3,null=True)
+    wip_on_hand = models.DecimalField(max_digits=13, decimal_places=3,null=True)
     dept = models.ForeignKey(DeptMaster,on_delete=models.RESTRICT,related_name='order_wip_master_dept')
     mfg_balance = models.DecimalField(max_digits=13,decimal_places=3,null=True)
     entered_on = models.DateField(null=True)
     elapsed_days = models.IntegerField(default=0)
+    dispatch_balance = models.DecimalField(max_digits=13,decimal_places=3,null=True)
 
     class Meta:
         db_table = 'Order_WIPDetails'
