@@ -1,9 +1,10 @@
+from decimal import ROUND_HALF_UP, Decimal
 from functools import reduce
 
 import math
 from operator import and_, or_,itemgetter
 from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, 
-CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, MTAStockGITData, OrderData, OrderBufferMapping ,
+CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
 DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes)
 import logging
@@ -2495,3 +2496,372 @@ class UpdateBMReportRemarksView(APIView):
         except Exception as ex:
             logger.info(f'An Exception has occured while saving remarks due to {str(ex)}')
             return api_response(msg=f'An Exception has occured while saving remarks due to {str(ex)} in update bm report remarks',status_code=status.HTTP_400_BAD_REQUEST)
+
+# API for Full kit Assignment Data
+class GetFullKitAssignmentDataWithGraphView(APIView):
+    @swagger_auto_schema(
+        manual_parameters=[
+            openapi.Parameter(
+                'is_fullkit',
+                openapi.IN_QUERY,
+                description="Pass boolean value True or False for full kit",
+                type=openapi.TYPE_BOOLEAN,
+            ),
+            openapi.Parameter(
+                'load_data_after_simulation',
+                openapi.IN_QUERY,
+                description="Pass boolean value True or False to get value for full kits available column",
+                type=openapi.TYPE_BOOLEAN,
+            ),
+            openapi.Parameter(
+                'load_graph_data',
+                openapi.IN_QUERY,
+                description="Pass boolean value True or False to load graph related values",
+                type=openapi.TYPE_BOOLEAN,
+            )
+        ],
+        responses={200: 'Success', 404: 'Not Found'}
+    )
+
+    def get(self, request, format=None):
+        try:
+            is_fullkit = request.GET.get('is_fullkit')
+            load_data_after_simulation = request.GET.get('load_data_after_simulation')
+            load_graph_data = request.GET.get('load_graph_data')
+            
+            if is_fullkit is None and load_data_after_simulation is None:
+                logger.error("is_fullkit and load_data_after_simulation parameters are required")
+                return api_response({"error": "is_fullkit and load_data_after_simulation parameters are required"}, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Convert input params to a booleanitem , total_qty, color and due due from 
+            is_fullkit = is_fullkit.lower() in ['true', '1', 'yes']
+            load_data_after_simulation = load_data_after_simulation.lower() in ['true', '1', 'yes']
+            load_graph_data = load_graph_data.lower() in ['true', '1', 'yes']
+            
+            # Fetch necessary fields using only
+            orders = OrderData.objects.filter(is_rm_released=False).only('order_id', 'line_id').values('order_id', 'line_id', 'item', 'total_qty', 'color', 'due_date','route', 'route__route_name', 'order_entry_date')
+            logger.info('Fetched Orders data records')
+
+            # Create a dictionary for quick lookups
+            orders_dict = {(order['order_id'], order['line_id']): order for order in orders}
+
+            # Fetch item descriptions from ItemMaster based on item codes from orders
+            all_item_codes = set(order['item'] for order in orders)
+            sku_descriptions = {sku['item_code']: sku['item_description'] for sku in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
+            logger.info("Fetched SKU descriptions from ItemMaster")
+
+            # Call the common function to fetch leaf nodes (RM present at leaf node)
+            leaf_item_codes = fetch_leaf_nodes()
+
+            order_id_list = [order['order_id'] for order in orders]
+            line_id_list = [order['line_id'] for order in orders]
+
+            # Dictionary to store cumulative data
+            cumulative_data = defaultdict(lambda: {'cum_ord_qty': 0, 'cum_rem_qty': 0})
+
+            # Process in batches
+            batch_size = 1000
+            total_orders = len(order_id_list)
+            allocation_pairs = set()
+
+            with transaction.atomic():
+                for start in range(0, total_orders, batch_size):
+                    end = start + batch_size
+                    batchwise_allocations = BatchwiseProductionComponentAllocation.objects.filter(
+                        order_id__in=order_id_list[start:end],
+                        line_item__in=line_id_list[start:end],
+                        item_code__in=leaf_item_codes
+                    ).only('order_id', 'line_item', 'item_code','order_qty', 'order_remaining', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit').values('order_id', 'line_item', 'item_code', 'order_qty', 'order_remaining', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit')
+    
+                    for allocation in batchwise_allocations:
+                        key = (allocation['order_id'], allocation['line_item'], allocation['item_code'])
+                        cumulative_data[key]['cum_ord_qty'] += allocation['order_qty']
+                        cumulative_data[key]['cum_rem_qty'] += allocation['order_remaining']
+                        cumulative_data[key]['stock_on_hand'] = allocation.get('stock_on_hand', 0)
+                        cumulative_data[key]['stock_in_qc'] = allocation.get('stock_in_qc', 0)
+                        cumulative_data[key]['stock_in_transit'] = allocation.get('stock_in_transit', 0)
+                        allocation_pairs.add((allocation['order_id'], allocation['line_item']))
+
+            logger.info("Fetched Batchwise Component Allocations data")
+
+            # Fetch data from BatchwiseProductionOrderAllocation based on the pairs from batchwise_allocations
+            filter_conditions = Q()
+            for order_id, line_item in allocation_pairs:
+                filter_conditions |= Q(order_id=order_id, line_item=line_item)
+
+            order_allocation_data = BatchwiseProductionOrderAllocation.objects.filter(
+                filter_conditions
+            ).only('order_id', 'line_item', 'order_remaining').values('order_id', 'line_item', 'order_remaining')
+
+            logger.info('Fetched batchwise production order data')
+
+            bom_requirement_data = CalculateProductionBOMRequirement.objects.filter(
+                filter_conditions
+            ).only('order_id', 'line_item', 'component_requirement','component_item_code').values('order_id', 'line_item', 'component_requirement','component_item_code')
+
+            logger.info('Fetched calculate production BOM requirement data')
+
+            # Calculate batch size
+            batch_size_data = {}
+            for (order_id, line_item, item_code), data in cumulative_data.items():
+                order_remaining = next((item['order_remaining'] for item in order_allocation_data if item['order_id'] == order_id and item['line_item'] == line_item), 0)
+                total_stock = data['stock_on_hand'] + data['stock_in_qc'] + data['stock_in_transit']
+                
+                for bom in bom_requirement_data:
+                    if bom['order_id'] == order_id and bom['line_item'] == line_item and bom['component_item_code'] == item_code:
+                        component_requirement = bom['component_requirement']
+                        batch_size = (order_remaining / component_requirement) * total_stock
+                        batch_size_data[(order_id, line_item, item_code)] = batch_size
+
+            logger.info('Calculated batch size based on orderid and line item')
+
+            # Calculate kit status
+            kit_status_list = []
+            added_combinations = set()
+
+            for (order_id, line_item, item_code), data in cumulative_data.items():
+                if (order_id, line_item) in added_combinations:
+                    continue  # Skip if combination already added
+
+                cum_ord_qty = data['cum_ord_qty']
+                cum_rem_qty = data['cum_rem_qty']
+                if cum_ord_qty == cum_rem_qty:
+                    kit_status = "NK"
+                elif cum_rem_qty == 0:
+                    kit_status = "FK"
+                else:
+                    kit_status = "PK"
+                order_info = orders_dict.get((order_id, line_item), {})
+                item_description = sku_descriptions.get(order_info.get('item'), "Description not found")
+                batch_size = batch_size_data.get((order_id, line_item, item_code), 0)
+                kit_status_list.append({
+                    'order_id': order_id,
+                    'line_item': line_item,
+                    'kit_status': kit_status,
+                    'item': order_info.get('item'),
+                    'total_qty': order_info.get('total_qty'),
+                    'color': order_info.get('color'),
+                    'due_date': order_info.get('due_date'),
+                    'route': order_info.get('route'),
+                    'route_name': order_info.get('route__route_name'),
+                    'item_description': item_description,
+                    'order_entry_date': order_info.get('order_entry_date'),
+                    'batch_size': batch_size,
+                    'kits_befor_simulation': batch_size,
+                    'full_kit_available': batch_size 
+                })
+                added_combinations.add((order_id, line_item))
+
+            if load_data_after_simulation is not None:
+                if load_data_after_simulation:
+                    batch_size = 1000
+                    total_orders = len(order_id_list)
+                    simulation_allocation_pairs = set()
+                    full_kit_value = {}
+
+                    with transaction.atomic():
+                        for start in range(0, total_orders, batch_size):
+                            end = start + batch_size
+                            batchwise_simulation_alloc = BatchwiseProductionSimulationComponentAllocation.objects.filter(
+                                order_id__in=order_id_list[start:end],
+                                line_item__in=line_id_list[start:end],
+                                item_code__in=leaf_item_codes
+                            ).only('order_id', 'line_item', 'item_code', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit').values('order_id', 'line_item', 'item_code', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit')
+
+                            for simulation_allocation in batchwise_simulation_alloc:
+                                key = (simulation_allocation['order_id'], simulation_allocation['line_item'], simulation_allocation['item_code'])
+                                if key not in full_kit_value:
+                                    full_kit_value[key] = {'stock_on_hand': 0, 'stock_in_qc': 0, 'stock_in_transit': 0}
+                                full_kit_value[key]['stock_on_hand'] = simulation_allocation.get('stock_on_hand', 0)
+                                full_kit_value[key]['stock_in_qc'] = simulation_allocation.get('stock_in_qc', 0)
+                                full_kit_value[key]['stock_in_transit'] = simulation_allocation.get('stock_in_transit', 0)
+                                simulation_allocation_pairs.add((simulation_allocation['order_id'], simulation_allocation['line_item']))
+
+                    # Calculate full kits availability
+                    calculated_full_kit_data = {}
+                    for (order_id, line_item, item_code), data in full_kit_value.items():
+                        order_remaining = next((item['order_remaining'] for item in order_allocation_data if item['order_id'] == order_id and item['line_item'] == line_item), 0)
+                        total_stock = data['stock_on_hand'] + data['stock_in_qc'] + data['stock_in_transit']
+                        
+                        for bom in bom_requirement_data:
+                            if bom['order_id'] == order_id and bom['line_item'] == line_item and bom['component_item_code'] == item_code:
+                                component_requirement = bom['component_requirement']
+                                calculated_value = (order_remaining / component_requirement) * total_stock
+                                calculated_full_kit_data[(order_id, line_item, item_code)] = calculated_value
+
+                    for kit in kit_status_list:
+                        key = (kit['order_id'], kit['line_item'], item_code)
+                        if key in calculated_full_kit_data:
+                            kit['full_kit_available'] = calculated_full_kit_data[key]
+
+                logger.info('Fetched full kits available data based on Production Simulation table')
+
+            if is_fullkit is not None:
+                if is_fullkit:
+                    kit_status_list = [kit for kit in kit_status_list if kit['kit_status'] == 'FK']
+
+            #Fetch graph related details
+            if load_graph_data is not None:
+                if load_graph_data:
+                    # Extract all unique routes from kit_status_list
+                    unique_routes = list({kit['route'] for kit in kit_status_list})
+
+                    # Fetch unique ccr_id from RouteDetails
+                    unique_ccr_ids = RouteDetails.objects.filter(route__in=unique_routes).values_list('ccr_id', flat=True).distinct()
+
+                    # Fetch records from CCRMaster based on unique ccr_id
+                    ccr_master_data = CCRMaster.objects.filter(ccr_id__in=unique_ccr_ids).values('ccr_id', 'cumulative_wip_limit', 'ccr_name', 'working_hours_per_day')
+                    ccr_data_dict = {ccr['ccr_id']: {'cumulative_wip_limit': ccr['cumulative_wip_limit'], 'ccr_name': ccr['ccr_name'], 'working_hours_per_day': ccr['working_hours_per_day']} for ccr in ccr_master_data}
+
+                    # Fetch stpl_in_days from FOL_Data based on unique ccr_id
+                    fol_data = FOL_Data.objects.filter(ccr_id__in=unique_ccr_ids).values('ccr_id', 'stpl_in_days')
+                    for fol in fol_data:
+                        if fol['ccr_id'] in ccr_data_dict:
+                            ccr_data_dict[fol['ccr_id']]['stpl_in_days'] = fol['stpl_in_days']
+
+                    # Fetch touch_time_in_mins from CCRItemTypeMapping based on unique ccr_id
+                    ccr_item_type_data = CCRItemTypeMapping.objects.filter(ccr_id__in=unique_ccr_ids).values('ccr_id', 'touch_time_in_mins')
+                    for ccr_item_data in ccr_item_type_data:
+                        if ccr_item_data['ccr_id'] in ccr_data_dict:
+                            ccr_data_dict[ccr_item_data['ccr_id']]['touch_time_in_mins'] = ccr_item_data['touch_time_in_mins']
+
+                    # Calculate quantity per day for each ccr_id
+                    for ccr_id, ccr_data in ccr_data_dict.items():
+                        working_hours_per_day = ccr_data.get('working_hours_per_day', 0)
+                        touch_time_in_mins = ccr_data.get('touch_time_in_mins', 1)  # Default to 1 to avoid division by zero
+                        ccr_data['quantity_per_day'] = (working_hours_per_day * 60) / touch_time_in_mins
+
+                    # Fetch all route-ccr_id mappings in a single query
+                    route_ccr_mapping = RouteDetails.objects.values_list('route', 'ccr_id')
+                    route_ccr_dict = defaultdict(set)
+
+                    # Populate route_ccr_dict with route-ccr_id mappings
+                    for route, ccr_id in route_ccr_mapping:
+                        route_ccr_dict[route].add(ccr_id)
+
+                    # Initialize a dictionary to store total quantities for each ccr_id
+                    ccr_total_qty = defaultdict(int)
+
+                    # Set to track processed (route, ccr_id) combinations
+                    processed_combinations = set()
+
+                    for kit in kit_status_list:
+                        route = kit['route']
+                        total_qty = kit['total_qty']
+                        
+                        # Fetch all ccr_ids associated with the current route from the pre-fetched dictionary
+                        ccr_ids = route_ccr_dict.get(route, [])
+                        
+                        for ccr_id in ccr_ids:
+                            combination = (route, ccr_id)
+                            # Only process the combination if it has not been processed before
+                            if combination not in processed_combinations:
+                                ccr_total_qty[ccr_id] += total_qty
+                                processed_combinations.add(combination)
+
+                    # Add total quantity to ccr_data_dict and calculate allowed_full_kits
+                    for ccr_id, total_qty in ccr_total_qty.items():
+                        if ccr_id in ccr_data_dict:
+                            # Add total quantity to ccr_data_dict
+                            ccr_data_dict[ccr_id]['total_qty'] = total_qty
+                            
+                            # Calculate allowed_full_kits
+                            quantity_per_day = ccr_data_dict.get(ccr_id, {}).get('quantity_per_day', 1)  # Default to 1 to avoid division by zero
+                            allowed_full_kits = total_qty / quantity_per_day
+                            allowed_full_kits = Decimal(allowed_full_kits).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                            ccr_data_dict[ccr_id]['allowed_full_kits'] = allowed_full_kits
+
+                    # Remove keys from ccr_data_dict
+                    for ccr_id in ccr_data_dict:
+                        ccr_data_dict[ccr_id].pop('touch_time_in_mins', None)
+                        ccr_data_dict[ccr_id].pop('working_hours_per_day', None)
+                        ccr_data_dict[ccr_id].pop('quantity_per_day', None)
+                        ccr_data_dict[ccr_id].pop('total_qty', None)
+
+                    range_value = DBRSettings.objects.filter(flag='full kit threshold').values('value')
+                    if range_value.exists():
+                        range_value_str = range_value.first()['value']
+                        range_value = Decimal(range_value_str)
+
+                    # Classify ccr_data_dict objects into categories
+                    underloaded = []
+                    overloaded = []
+                    balanced = []
+
+                    for ccr_id, data in ccr_data_dict.items():
+                        allowed_full_kits = data.get('allowed_full_kits', 0)
+                        cumulative_wip_limit = data.get('cumulative_wip_limit', 0)
+                        stpl_in_days = data.get('stpl_in_days', 0)
+
+                        if allowed_full_kits == 0:
+                            continue 
+
+                        # Calculate the total value
+                        total_value = allowed_full_kits + stpl_in_days
+
+                        # Calculate the deviation range based on the percentage of cumulative_wip_limit
+                        deviation_range = (range_value / 100) * cumulative_wip_limit
+                        lower_limit = cumulative_wip_limit - deviation_range
+                        upper_limit = cumulative_wip_limit + deviation_range
+
+                        # Compare total_value with the calculated range
+                        if total_value < lower_limit:
+                            underloaded.append(data)
+                        elif total_value > upper_limit:
+                            overloaded.append(data)
+                        else:
+                            balanced.append(data)
+                            
+                    kit_status_list.append({
+                        'underloaded': underloaded,
+                        'overloaded': overloaded,
+                        'balanced': balanced
+                    })
+
+            logger.info('Classified kit status into Underloaded, Overloaded, and Balanced categories')
+            
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(kit_status_list, request)
+
+            logger.info('Fetched Full kit Assignment data successfully')
+            return paginator.get_paginated_response(paginated_response_data, msg='Fetched Full kit Assignment data successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+
+class ResetOrderView(APIView):
+
+    @swagger_auto_schema(
+        manual_parameters=[
+            openapi.Parameter(
+                'username',
+                openapi.IN_QUERY,
+                description="Pass the user name",
+                type=openapi.TYPE_STRING,
+                
+            ),
+        ],
+        responses={200: 'Success', 404: 'Not Found'}
+    )
+    def delete(self, request, format=None):
+        try:
+            username = request.GET.get('username')
+            logger.info(f"Received DELETE request with releaseDate: {username}")
+
+            if not username:
+                logger.error("releaseDate parameter is required")
+                return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            # Delete records in FreeRMStock model
+            FreeRMStock.objects.filter(username=username).delete()
+            logger.info(f"Deleted records from FreeRMStock for username: {username}")
+
+            # Delete records in ExcludedOrders model
+            ExcludedOrders.objects.filter(username=username).delete()
+            logger.info(f"Deleted records from ExcludedOrders for username: {username}")
+
+            return api_response(msg='All records deleted successfully', status_code=status.HTTP_200_OK)    
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+        
