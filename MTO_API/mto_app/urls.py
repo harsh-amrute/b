@@ -3,14 +3,14 @@ from django.urls import path
 from production.views import (EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,
 GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,
 DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView,
-DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,GetFullKitAssignmentDataWithGraphView, ResetOrderView)
+DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,GetFullKitAssignmentDataWithGraphView, ResetOrderView, STPLandFullkitInDaysView,
+ExcludeOrdersForFullkitAssignmentView)
 
 from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
-AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView)
+AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView)
 
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
-ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView,
-AddFreeRMStockView)
+ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
 
 from .views import (BufferMasterView, DeptMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView)
@@ -78,7 +78,8 @@ urlpatterns = [
     path('getDeptWiseWipData/',DepartmentWiseWIPForOrdersView.as_view(),name='get dept wise wip data for order'),
     path('createBMReportRemarksData/',UpdateBMReportRemarksView.as_view(),name='create BM Report Remarks data for order'),
     path('getFullKitAssignmentDataWithGraphData/',GetFullKitAssignmentDataWithGraphView.as_view(),name='get fullkit assignment data with graph data'),
-    path('updateFreeRMStock/',AddFreeRMStockView.as_view(),name='add free RM stock'),
-    path('updateResetOrderData/',ResetOrderView.as_view(),name='update free RM stock and update excluded orders')
-
+    path('updateExcludedOrdersForFullkitAssignment/',ExcludeOrdersForFullkitAssignmentView.as_view(),name='add free RM stock'),
+    path('updateResetOrderData/',ResetOrderView.as_view(),name='update free RM stock and update excluded orders'),
+    path('getSTPLandFullkitInDaysData/' ,STPLandFullkitInDaysView.as_view(),name = 'fetch STPL and Fullkit in days data'),
+    path('getResourceUtilizationAndWIPProfileData/' ,GetResourceUtilizationAndWIPProfileView.as_view(),name = 'fetch STPL and Fullkit in days data')
 ]

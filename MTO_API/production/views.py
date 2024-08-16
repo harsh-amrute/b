@@ -4,7 +4,7 @@ from functools import reduce
 import math
 from operator import and_, or_,itemgetter
 from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, 
-CCRMaster, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
+CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
 DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes)
 import logging
@@ -14,6 +14,8 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max
+from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
+from django.db.models import Q, F,Count, Sum,Case,When,IntegerField
 from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes
@@ -2457,7 +2459,6 @@ class DeptWiseBMReportView(APIView):
                 data_for_grid.append(combined_data)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
-            print(paginated_response_data)
             logger.info("Dept-wise BM report data has been fetched successfully")
             return paginator.get_paginated_response(paginated_response_data, msg="Dept Wise data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as ex:
@@ -2956,4 +2957,278 @@ class ResetOrderView(APIView):
         except Exception as e:
             logger.error(f'Error occurred: {e}')
             return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
-        
+
+class ExcludeOrdersForFullkitAssignmentView(APIView):
+    
+    @swagger_auto_schema(
+        operation_description="Add rm code and its data to free rm stock table",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'on': openapi.Schema(type=openapi.TYPE_STRING, description='Order ID'),
+                    'lid': openapi.Schema(type=openapi.TYPE_STRING, description='Line item')
+                },
+                required=['on', 'lid']
+            )
+        ),
+        responses={
+            200: openapi.Response(description='All records added/updated successfully'),
+            400: openapi.Response(description='Records were not found')
+        }
+    )
+    def post(self, request, *args, **kwargs):
+        data = request.data
+        try:
+            # Call the common function to fetch leaf nodes
+            leaf_item_codes = fetch_leaf_nodes()
+
+            with transaction.atomic():
+                bulk_create_list = []
+                bulk_update_list = []
+                excluded_orders_list = []
+
+                # Create a queryset for filtering based on the unique constraints
+                query = Q()
+                for order in data.get('orders', []):
+                    query |= Q(order_id=order['on'], line_item=order['lid'])
+
+                # Fetch relevant BatchwiseComponentAllocation objects and aggregate in the query
+                allocations = BatchwiseComponentAllocation.objects.filter(query, item_code__in=leaf_item_codes).values(
+                    'item_code','order_id', 'line_item'
+                ).annotate(
+                    total_stock_on_hand=Sum('stock_on_hand'),
+                    total_stock_in_qc=Sum('stock_in_qc'),
+                    total_stock_in_transit=Sum('stock_in_transit')
+                )
+                logger.info('Fetched records and aggregated the data')
+
+                # Create a dictionary to map allocations based on item_code
+                allocations_dict = {}
+                for allocation in allocations:
+                    item_code = allocation['item_code']
+                    username = data.get('username')
+                    key = (item_code, username)
+                    if key not in allocations_dict:
+                        allocations_dict[key] = {
+                            'total_stock_on_hand': 0,
+                            'total_stock_in_qc': 0,
+                            'total_stock_in_transit': 0,
+                        }
+                    allocations_dict[key]['total_stock_on_hand'] += allocation['total_stock_on_hand']
+                    allocations_dict[key]['total_stock_in_qc'] += allocation['total_stock_in_qc']
+                    allocations_dict[key]['total_stock_in_transit'] += allocation['total_stock_in_transit']
+
+                    # Add to excluded orders list
+                    excluded_orders_list.append(
+                        ExcludedOrders(
+                            order_id=allocation['order_id'],
+                            line_item=allocation['line_item'],
+                            username=data.get('username')
+                        )
+                    )
+
+                # Fetch existing FreeRMStock records to check for updates
+                existing_stock_records = FreeRMStock.objects.filter(
+                    item_code__in=[item_code for item_code, _ in allocations_dict.keys()],
+                    username=username
+                )
+
+                existing_stock_dict = {(stock.item_code, stock.username): stock for stock in existing_stock_records}
+
+                for (item_code, username), stock in allocations_dict.items():
+                    if (item_code, username) in existing_stock_dict:
+                        # Update existing record
+                        existing_stock = existing_stock_dict[(item_code, username)]
+                        existing_stock.stock_on_hand = stock['total_stock_on_hand']
+                        existing_stock.stock_in_qc = stock['total_stock_in_qc']
+                        existing_stock.stock_in_transit = stock['total_stock_in_transit']
+                        bulk_update_list.append(existing_stock)
+                    else:
+                        # Create new record
+                        bulk_create_list.append(
+                            FreeRMStock(
+                                item_code=item_code,
+                                stock_on_hand=stock['total_stock_on_hand'],
+                                stock_in_qc=stock['total_stock_in_qc'],
+                                stock_in_transit=stock['total_stock_in_transit'],
+                                username=data.get('username')
+                            )
+                        )
+
+                # Bulk update existing FreeRMStock objects
+                FreeRMStock.objects.bulk_update(bulk_update_list, ['stock_on_hand', 'stock_in_qc', 'stock_in_transit'])
+
+                # Bulk create new FreeRMStock objects
+                FreeRMStock.objects.bulk_create(bulk_create_list)
+
+                # Bulk create excluded orders
+                ExcludedOrders.objects.bulk_create(excluded_orders_list, ignore_conflicts=True)
+
+            logger.info('All records added/updated successfully')
+            return api_response(msg='All records added/updated successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+
+class STPLandFullkitInDaysView(APIView):
+    pagination_class = CustomPagination
+    @swagger_auto_schema(
+        operation_description='Get order balance screen data for orders',
+        manual_parameters=[
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self,request):
+        try:
+            graphflag =request.GET.get('graphflag')
+            graph_data_param = bool(int(graphflag)) if graphflag is not None else False
+            result = ''
+
+            # Fetch order (fg) data
+            orders = OrderData.objects.values('order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 
+                'total_qty', 'pending_qty', 'is_rm_released', 'plant__plant_name', 'dept__dept_name',
+                'ccr__ccr_group__ccr_group_name', 'ccr__ccr_name', 'ccr__ccr_id', 'ccr__working_hours_per_day'
+            )
+            logger.info("Order data fetched successfully")
+
+            # Fetch FOL data for all CCRs (collecting additional attributes for fullkit list)
+            ccr_ids = [order['ccr__ccr_id'] for order in orders]
+            ccr_fol_data = FOL_Data.objects.filter(ccr_id__in=ccr_ids).prefetch_related('ccr').values('ccr__ccr_id', 'ccr__ccr_name',
+                 'ccr__cumulative_wip_limit', 'stpl_in_days', 'fol_in_days').annotate(un_fk = (F('fol_in_days') + F('stpl_in_days')) - F('stpl_in_days'))
+            logger.info("stpl with limits fetched successfully")  
+            
+            stpl = []
+            for fol_data in ccr_fol_data:
+                stpl.append({
+                    'ccr_n': fol_data['ccr__ccr_name'],
+                    'limit': fol_data['ccr__cumulative_wip_limit'],
+                    'r_wip': fol_data['stpl_in_days']
+                })
+            logger.info("stpl with limits structured in list successfully")
+
+            # Fetch batchwise component data for level 0
+            order_ids = [order['order_id'] for order in orders]
+            fg_data = BatchwiseProductionOrderAllocation.objects.filter(order_id__in = order_ids).values(
+                'order_id','line_item','item_code').annotate(available_fg=F('stock_on_hand') + F('stock_in_qc') + F('stock_in_transit'))
+            logger.info("batchwise component fetched successfully")
+            fg_details = {(data['order_id'],data['line_item'],data['item_code']) : data for data in fg_data}
+
+            # Fetch batchwise component data for level1 to level n
+            rm_data = BatchwiseProductionComponentAllocation.objects.filter(order_id__in = order_ids).values(
+                'order_id','line_item','item_code', 'order_remaining', 'bom_level').annotate(available_rm=F('stock_on_hand') + F('stock_in_qc') + F('stock_in_transit'), 
+                required_rm = F('order_qty'), wip = F('stock_in_qc') + F('stock_in_transit'))
+            logger.info("batchwise component fetched successfully")
+                
+            grid_orders = {}
+            for order in orders:
+                okey = (order['order_id'], order['line_id'], order['item_id'])
+                if okey not in grid_orders:
+                    grid_orders[okey] = []
+                grid_orders[okey].append({
+                    'ic': order['item_id'],
+                    'req': order['total_qty'],
+                    'plnt': order['plant__plant_name'],
+                    'cg': order['ccr__ccr_group__ccr_group_name'],
+                    'dept': order['dept__dept_name'],
+                    'ccr': order['ccr__ccr_name'],
+                    'stk': '',
+                    'wip': '',
+                    'gap': '',
+                    'un_fk': '',
+                    'fk': False,
+                    'lvl': 'level 0',
+                    'is_rm': order['is_rm_released'],
+                    'whrs': order['ccr__working_hours_per_day'],
+                    'pqty': order['pending_qty'],
+                    'rm_dtls':[]
+                })
+            logger.info("grid orders fetched and formed successfully")
+
+            wip_dtls = CCRUtilizationHistory.objects.filter(ccr__in = ccr_ids).values('ccr__ccr_name', 'wip_released_days')
+
+            for key, order_values in grid_orders.items():
+                for wip in wip_dtls:
+                    if order_values[0]['ccr'] == wip['ccr__ccr_name']:
+                        order_values[0]['wip'] = wip['wip_released_days']
+            logger.info("wip details fetched successfully")
+
+            rm_dtls = {}
+            # collecting rm which belongs to specific order
+            for rm in rm_data:
+                okey = (rm['order_id'],rm['line_item'])
+                if okey not in rm_dtls:
+                    rm_dtls[okey] = []
+                rm_dtls[okey].append({
+                        'rc': rm['item_code'],
+                        'req': rm['required_rm'], 
+                        'stk': rm['available_rm'], 
+                        'wip': rm['wip'],
+                        'gap': rm['required_rm'] - rm['available_rm'],
+                        'lvl': rm['bom_level'],
+                        'or': rm['order_remaining']
+                })
+            logger.info("rm details fetched successfully")
+
+            for okey in grid_orders:
+                if okey in fg_details:
+                    print(fg_details[okey]['available_fg'])
+                    grid_orders[okey][0]['stk'] = fg_details[okey]['available_fg']
+                    grid_orders[okey][0]['gap'] = grid_orders[okey][0]['req'] - fg_details[okey]['available_fg']
+                okey_for_rm = okey[:-1]
+                if okey_for_rm in rm_dtls :
+                    grid_orders[okey][0]['rm_dtls'].append(rm_dtls[okey_for_rm])
+
+            tt_details_of_ccr = CCRItemTypeMapping.objects.filter(ccr__in = ccr_ids).values('ccr', 'ccr__ccr_name', 'item_type', 'touch_time_in_mins')
+
+            orderwise_fullkit_in_days = {}
+            for key, order_values in grid_orders.items():
+                for ccr in tt_details_of_ccr:
+                    if order_values[0]['ccr'] == ccr['ccr__ccr_name']:
+                        ord_rem_sum = sum(item['or'] for sublist in grid_orders[key][0]['rm_dtls'] for item in sublist if item.get('or'))
+                        if ord_rem_sum == 0 and grid_orders[key][0]['is_rm']:
+                            if order_values[0]['whrs'] != 0 and order_values[0]['whrs']:
+                                ccr_capacity = (ccr['touch_time_in_mins'] * 60) / order_values[0]['whrs']
+                                if ccr_capacity and ccr_capacity > 0:
+                                    fullkit_in_days = order_values[0]['pqty']/ccr_capacity
+                            if ccr['ccr__ccr_name'] not in orderwise_fullkit_in_days:
+                                orderwise_fullkit_in_days[ccr['ccr__ccr_name']] = 0
+                            orderwise_fullkit_in_days[ccr['ccr__ccr_name']] = fullkit_in_days
+                        elif ord_rem_sum == 0 and not grid_orders[key][0]['is_rm']:
+                            if order_values[0]['whrs'] != 0 and order_values[0]['whrs']:
+                                ccr_capacity = (ccr['touch_time_in_mins'] * 60) / order_values[0]['whrs']
+                                if ccr_capacity and ccr_capacity > 0:
+                                    fullkit_in_days = order_values[0]['pqty']/ccr_capacity
+                            grid_orders[key][0]['un_fk'] = fullkit_in_days
+            logger.info("graph data fetched successfully")
+
+            for key,value in grid_orders.items():
+                if value[0]['whrs']:
+                    del value[0]['whrs']
+                if value[0]['pqty']:
+                    del value[0]['pqty']
+                if value[0]['is_rm']:
+                    del value[0]['is_rm']
+
+            if graph_data_param:
+                result = {
+                    'stpl': stpl,
+                    'fk':orderwise_fullkit_in_days
+                }
+                return api_response(data = result,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(list(grid_orders.values()), request)
+
+            logger.info("Returning the paginated response")
+            return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+            
+        except Exception as e:
+            logger.info(f'An Exception has occurred in the stpl and fullkit in days of {str(e)}')
+            return api_response(msg=f'An Exception has occurred in the stpl and fullkit in days because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
