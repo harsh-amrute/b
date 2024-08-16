@@ -20,6 +20,8 @@ from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes
 from collections import defaultdict
+from dateutil.relativedelta import relativedelta
+import numpy as np
 
 #Create your views here.
 
@@ -94,7 +96,7 @@ class UpdateOrderDueDateView(APIView):
                     order.buffer_date = None
                     order_buffer_date_to_update.append(order)
                 logger.info('collected order buffer date data to be updated')
-
+ 
                 #create orderKey and reason dict
                 order_reason_dict = {order['ok']:order['r'] for order in orders_to_be_rescheduled}
                 logger.info('Order key and reason dictionary created')               
@@ -105,7 +107,7 @@ class UpdateOrderDueDateView(APIView):
                     key = order.order_key
                     order_log_instance = DDQChangesLog(order=order,org_due_date=order.due_date,is_unscheduled=True,is_due_date_changed=False,user_name=user_name, updated_on = datetime.now(),reason = order_reason_dict.get(key))
                     orders_log_instances.append(order_log_instance)
-
+ 
                     # re-initialize orderdata fields
                     order.due_date = None
                     order.actual_released_date = None
@@ -146,7 +148,7 @@ class UpdateOrderDueDateView(APIView):
                                         'delay_days'
                                     }
                 logger.info('created list of fields to be updated in orderData table')
-
+ 
                 with transaction.atomic():
                     OrderData.objects.bulk_update(orders_to_update, fields_to_update)
                     OrderBufferMapping.objects.bulk_update(order_buffer_date_to_update,['buffer_date'])
@@ -154,7 +156,7 @@ class UpdateOrderDueDateView(APIView):
                     DDQChangesLog.objects.bulk_create(orders_log_instances)
                     #update stpl and FOL
                     logger.info('Unschedule data updated in Order Data table and log data inserted')
-
+ 
             else: #Overwrite DD
                 logger.info('Overwrite order Due Date started')
                 order_requestData_dict = {order['ok']:{ 'dd':order['dd'], 'r':order['r']} for order in orders_to_be_rescheduled} 
@@ -254,6 +256,12 @@ class UpdateOrderDueDateView(APIView):
                     bm_response = bm_report_view.post(request=bm_report_request)
                     if bm_response.status_code != status.HTTP_200_OK:
                         raise Exception("Create Overall BM Report Failed")
+                    
+                    fol_api_view = UpdateFOLandSTPL()
+                    fol_request = request
+                    fol_response = fol_api_view.put(request=fol_request)
+                    if fol_response.status_code != status.HTTP_200_OK:
+                        raise Exception("FOl update data failed")
 
             logger.info('Order Rescheduling data updated successfully')
             return api_response(msg='Order Rescheduling data updated successfully', status_code=status.HTTP_200_OK)
@@ -636,6 +644,8 @@ class GetBOMLevelWiseAllocationDataView(APIView):
         try:
             order_id = request.GET.get('oid')
             line_id = request.GET.get('lid')
+            if not order_id and not line_id:
+                return api_response(msg='The order id and line id cannot be null')
             level_wise_component_allocation = BatchwiseProductionComponentAllocation.objects.filter(order_id = order_id,line_item = line_id).values(
                     'srl_no', 'order_id', 'line_item', 'item_code', 'plant_code', 'parent_code', 'bom_level',
                     'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining',
@@ -1996,6 +2006,11 @@ class UpdateDynamicReleaseOrderView(APIView):
             with transaction.atomic():
                 if order_data_to_be_updated:
                     OrderData.objects.bulk_update(order_data_to_be_updated,fields_to_be_updated)
+                fol_api_view = UpdateFOLandSTPL()
+                fol_request = request
+                fol_response = fol_api_view.put(request=fol_request)
+                if fol_response.status_code != status.HTTP_200_OK:
+                    raise Exception("FOl update data failed")
             
             return api_response(msg='The orders has been released',status_code=status.HTTP_200_OK)
 
@@ -2081,11 +2096,18 @@ class ScheduleOrdersView(APIView):#DDQ assign due date , bpp and FOL and STPL
                 bm_report_response = bm_report_view.post(request=bm_report_request)
                 if bm_report_response.status_code != status.HTTP_200_OK:
                     raise Exception("BM report Data saving failed")
-            return api_response(msg='Bpp,due date and BM report assigned successfully', status_code=status.HTTP_200_OK)
+                
+                fol_api_view = UpdateFOLandSTPL()
+                fol_request = request
+                fol_response = fol_api_view.put(request=fol_request)
+                if fol_response.status_code != status.HTTP_200_OK:
+                    raise Exception("FOl update data failed")
+
+            return api_response(msg='Bpp,due date,BM report and fol and stpl assigned successfully', status_code=status.HTTP_200_OK)
 
         except Exception as e:
             logger.error(f'Exception has occurred in scheduling orders due to{str(e)}')
-            return api_response(msg=f'Exception has occurred in the DDQBRCEAssignment view due to {str(e)}', status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return api_response(msg=f'Exception has occurred in the scheduling orders view due to {str(e)}', status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class CreateOverallBMReportView(APIView):
@@ -2482,9 +2504,19 @@ class DepartmentWiseWIPForOrdersView(APIView):
             400: openapi.Response(description="Bad request"),
         }
     )
-    def get(self,request):
+    def get(self, request):
+        return self.getdeptwisewipdata(request)
+
+    def post(self, request):
+        return self.getdeptwisewipdata(request, method='POST')
+
+    def getdeptwisewipdata(self,request,method='GET'):
         try:
-            order_keys = request.GET.getlist('ok')
+            if method == 'GET':
+                order_keys = request.GET.getlist('ok')
+            else:  # POST
+                order_keys = request.data
+                
             if not order_keys:
                 return api_response('There order keys cannot be null',status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
             order_data = OrderData.objects.filter(order_key__in = order_keys).values('order_key','total_qty','line_id')
@@ -2728,20 +2760,20 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 item_description = sku_descriptions.get(order_info.get('item'), "Description not found")
                 batch_size = batch_size_data.get((order_id, line_item, item_code), 0)
                 kit_status_list.append({
-                    'order_id': order_id,
-                    'line_item': line_item,
-                    'kit_status': kit_status,
-                    'item': order_info.get('item'),
-                    'total_qty': order_info.get('total_qty'),
-                    'color': order_info.get('color'),
-                    'due_date': order_info.get('due_date'),
-                    'route': order_info.get('route'),
-                    'route_name': order_info.get('route__route_name'),
-                    'item_description': item_description,
-                    'order_entry_date': order_info.get('order_entry_date'),
-                    'batch_size': batch_size,
-                    'kits_befor_simulation': batch_size,
-                    'full_kit_available': batch_size 
+                    'on': order_id,
+                    'lid': line_item,
+                    'ks': kit_status,
+                    'ic': order_info.get('item'),
+                    'oq': order_info.get('total_qty'),
+                    'cp': order_info.get('color'),
+                    'odd': order_info.get('due_date'),
+                    'rc': order_info.get('route'),
+                    'rn': order_info.get('route__route_name'),
+                    'id': item_description,
+                    'ord': order_info.get('order_entry_date'),
+                    'bs': batch_size,
+                    'kbs': batch_size,
+                    'fka': batch_size 
                 })
                 added_combinations.add((order_id, line_item))
 
@@ -3232,3 +3264,292 @@ class STPLandFullkitInDaysView(APIView):
         except Exception as e:
             logger.info(f'An Exception has occurred in the stpl and fullkit in days of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the stpl and fullkit in days because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class UpdateFOLandSTPL(APIView):
+    @swagger_auto_schema(
+        operation_description='update the STPL and FOL',
+        request_body=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'ok' : openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_STRING
+                        ),
+                        description='order keys'
+                    )
+                }
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+       
+    )
+    def put(self,request):
+        try:
+            # bpp condition >= 0
+            # FOL data
+            fol_data_instance = FOL_Data.objects.all()
+           
+            ccr_ids = [data.ccr for data in fol_data_instance]
+            logger.info('Fetched the FOL data')
+ 
+            todays_date = date.today()
+ 
+            # Daily working calender data
+            working_details = DailyWorkingCalendar.objects.filter(ccr__in = ccr_ids,working_date__gte=todays_date).values('lno','ccr','plant','working_date').order_by('working_date')
+            logger.info('Fetched daily working data for the CCR')
+ 
+            ccr_next_working_date_map = {}
+            for data in working_details:
+                    working_key = data['ccr']
+                    working_date = data['working_date']
+                    if working_key not in ccr_next_working_date_map or working_date < ccr_next_working_date_map[working_key]['wd']:
+                        ccr_next_working_date_map[working_key] = {
+                            'lno' : data['lno'],
+                            'wd' : working_date
+                        }
+                       
+            # CCR master data
+            ccr_details = CCRMaster.objects.annotate(capacity =F('working_hours_per_day')*60).values('ccr_id','plant','capacity','fol_horizon')
+            logger.info('Fetched ccr master data and capacity based on working hours per day')
+ 
+            ccr_details_mapping = {data['ccr_id'] : data for data in ccr_details}
+            ccr_fol_data = {}
+            for data in ccr_details:
+                ccr_key = data['ccr_id']
+                next_wd_lno = ccr_next_working_date_map.get(ccr_key,{})
+                if ccr_key not in ccr_fol_data:
+                    horizon_date_qs = working_details.filter(lno = (data['fol_horizon']  + next_wd_lno.get('lno',0))).values('working_date')
+                    horizon_date = horizon_date_qs[0]['working_date'] if horizon_date_qs else next_wd_lno.get('wd',date.today())
+                    ccr_fol_data[ccr_key] = {
+                        'fhd' : horizon_date ,
+                        'wd' : next_wd_lno.get('wd',None),
+                        'cdI' : next_wd_lno.get('lno') if next_wd_lno.get('lno') else 0,
+                        'mtofol' : 0,
+                        'mtostpl' : 0,
+                        'mtafol': 0 ,
+                        'mtastpl' : 0
+                    }
+ 
+            # Order data both MTO and MTA orders are fetched here
+            scheduled_Orders = OrderData.objects.filter(is_line_finished = False).values('order_key','bpp','order_id','line_id','plant','ccr','due_date','is_rm_released','vf_order_type')
+            logger.info('Fetched order data for both MTO and MTA')
+ 
+            #MTO order for FOL and STPL
+            mto_scheduled_order_data = scheduled_Orders.filter(vf_order_type = 'MTO', due_date__isnull = False)
+            logger.info('Fetched the MTO order data')
+ 
+            mto_scheduled_order_keys = [data['order_key'] for data in mto_scheduled_order_data]
+ 
+            # Line CCR details for all orders
+            line_ccr_details = LineCCRDetails.objects.values('order','ccr','pending_ccr_qty','order_load')
+            logger.info('Fetched the Line ccr details for the orders')
+ 
+            #liner ccr details for mto order
+            mto_scheduled_orders_line_ccr_details = line_ccr_details.filter(order__in = mto_scheduled_order_keys)
+ 
+            # order buffer for mto orders
+            order_buffer_mapping = OrderBufferMapping.objects.filter(order__in = mto_scheduled_order_keys).values('order','buffer__buffer_type__buffer_type','buffer_date')
+            logger.info('Fetched the order buffer data for production buffer date')
+ 
+            order_buffer_date_map = {}
+            for data in order_buffer_mapping:
+                order = data['order']
+                buffer_type = data['buffer__buffer_type__buffer_type'].lower()
+                if 'prod' in buffer_type:
+                    if order not in order_buffer_date_map:
+                        order_buffer_date_map[order] = data['buffer_date']
+           
+            # max fol horizon for mto orders
+            orderwise_mfhd = defaultdict(lambda: {'mfhd': None, 'pbd': None})
+            for data in mto_scheduled_orders_line_ccr_details:
+                order = data['order']
+                ccr = data['ccr']
+                fol_data = ccr_fol_data.get(ccr, {})
+                prod_buffer_date = order_buffer_date_map.get(order, 0)
+                if orderwise_mfhd[order]['pbd'] is None and prod_buffer_date :
+                    orderwise_mfhd[order]['pbd'] = prod_buffer_date
+                mfhd = orderwise_mfhd[order]['mfhd'] if orderwise_mfhd[order]['mfhd'] else None
+                fhd = fol_data.get('fhd', None)
+                if mfhd and fhd:
+                    max_fol_horizon_date = max(mfhd, fhd)
+                elif fhd and not mfhd:
+                    max_fol_horizon_date = fhd
+                else:
+                    max_fol_horizon_date = mfhd
+                
+                orderwise_mfhd[order]['mfhd'] = max_fol_horizon_date
+ 
+            # MTO orders to be considered for FOL - orders whose release date is within Fol Horizon are to be considered for FOL calculations
+            mto_orders_to_be_considered_for_FOL = []
+            for key,value in orderwise_mfhd.items():
+                if value['mfhd'] and value['pbd']:
+                    if value['mfhd'] <= value['pbd']:
+                        mto_orders_to_be_considered_for_FOL.append(key)
+           
+            # line ccr for filtered MTO FOL orders
+            filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.filter(order__in = mto_orders_to_be_considered_for_FOL)
+            ccr_order_loads = filtered_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
+           
+            # FOL data for MTO
+            mto_fol_in_days = {}
+            for data in ccr_order_loads:
+                if data['ccr'] not in mto_fol_in_days:
+                    ccr_detail = ccr_details_mapping.get(data['ccr'],{})
+                    capacity = ccr_detail['capacity']
+                    mto_fol_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
+                    # else data['total_order_load'] is not done in script but here its done to handle error on UI
+           
+            # orders for MTO STPL
+            mto_order_for_stpl = mto_scheduled_order_data.filter(is_rm_released = True)
+            mto_stpl_order_keys = [data['order_key'] for data in mto_order_for_stpl]
+            stpl_orders_to_be_considered = []
+            for keys in mto_stpl_order_keys:
+                if keys in mto_orders_to_be_considered_for_FOL:
+                    stpl_orders_to_be_considered.append(key)
+ 
+            # line ccr details for MTO STPL
+            mto_stpl_filter_line_ccr_data = mto_scheduled_orders_line_ccr_details.filter(order__in = stpl_orders_to_be_considered)
+            mto_stpl_ccr_order_loads = mto_stpl_filter_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
+            mto_stpl_in_days = {}
+            for data in mto_stpl_ccr_order_loads:
+                if data['ccr'] not in mto_stpl_in_days:
+                    ccr_detail = ccr_details_mapping.get(data['ccr'],{})
+                    capacity = ccr_detail['capacity']
+                    mto_stpl_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
+                    # else data['total_order_load'] is not done in script but here its done to handle error on UI
+           
+            is_mta_capacity_reserved = DBRSettings.objects.get(flag = 'IsMTACapacityReserved').value
+            mta_fol_in_days = {}
+            mta_stpl_in_days = {}
+            if int(is_mta_capacity_reserved) == 1 or is_mta_capacity_reserved == 'True':
+                #MTA orders FOL and STPL
+                mta_order_data = scheduled_Orders.filter(vf_order_type = 'MTA')
+                logger.info('Fetched the MTA order data')
+ 
+                mta_order_keys = [data['order_key'] for data in mta_order_data]
+ 
+                # MTA orders line ccr details
+                mta_line_ccr_details = line_ccr_details.filter(order__in = mta_order_keys)
+                logger.info('Fetched the line ccr details for the MTA orders')
+ 
+                # max fol horizon for mta data
+                max_fol_horizon_date_mta = defaultdict(lambda: {'mfhd': None, 'cd': None})
+                for data in mta_line_ccr_details:
+                    order = data['order']
+                    ccr = data['ccr']
+                    fol_data = ccr_fol_data.get(ccr, {})
+                    currentIndex = fol_data.get('cdI',None)
+                    horizon_date_qs = working_details.filter(lno = currentIndex).values('working_date')
+                    currentDate = horizon_date_qs[0]['working_date'] if horizon_date_qs else None
+                    max_fol_horizon_date_mta[order]['cd'] = currentDate
+                    mfhd = max_fol_horizon_date_mta[order]['mfhd'] if max_fol_horizon_date_mta[order]['mfhd'] else None
+                    fhd = fol_data.get('fhd', None)
+                    if mfhd and fhd:
+                        max_fol_horizon_date = max(mfhd, fhd)
+                    elif fhd and not mfhd:
+                        max_fol_horizon_date = fhd
+                    else:
+                        max_fol_horizon_date = mfhd
+                    max_fol_horizon_date_mta[order]['mfhd'] = max_fol_horizon_date          
+ 
+                # order to be considered for FOL MTA
+                mta_orders_to_be_considered = []
+                for key,value in max_fol_horizon_date_mta.items():
+                    if value['mfhd'] and value['cd']:
+                        if value['mfhd'] <= value['cd']:
+                            mta_orders_to_be_considered.append(key)
+               
+ 
+                # line ccr for filtered MTA FOL orders
+                mta_filter_line_ccr_data = mta_line_ccr_details.filter(order__in = mta_orders_to_be_considered)
+                mta_ccr_order_loads = mta_filter_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
+               
+                
+ 
+            # FOL data for MTA
+           
+                for data in mta_ccr_order_loads:
+                    if data['ccr'] not in mta_fol_in_days:
+                        ccr_detail = ccr_details_mapping.get(data['ccr'],{})
+                        capacity = ccr_detail['capacity']
+                        mta_fol_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
+               
+ 
+                #MTA order for STPL
+                mta_order_for_stpl = mta_order_data.filter(bpp__gt = 0)
+                order_key_for_mta_stpl = [data['order_key'] for data in mta_order_for_stpl]
+                mta_stpl_orders_to_be_considered = []
+                for keys in order_key_for_mta_stpl:
+                    if keys in mta_orders_to_be_considered:
+                        mta_stpl_orders_to_be_considered.append(key)
+ 
+                # MTA STPL in days
+                mta_stpl_filtered_line_ccr_data = mta_line_ccr_details.filter(order__in = mta_stpl_orders_to_be_considered)
+                mta_stpl_ccr_order_load = mta_stpl_filtered_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
+               
+                for data in mta_stpl_ccr_order_load:
+                    if data['ccr'] not in mta_stpl_in_days:
+                        ccr_detail = ccr_details_mapping.get(data['ccr'],{})
+                        capacity = ccr_detail['capacity']
+                        mta_stpl_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
+           
+            # ccrs whose data needed to be updated in the fol data
+            ccrs_of_line_ccr_details = [data['ccr'] for data in line_ccr_details]
+            fol_data_to_be_created = []
+            fol_data_to_be_updated = []
+ 
+            # Getting CCR instances
+            ccr_instances = CCRMaster.objects.all()
+            logger.info('Fetched the ccr instances')
+            ccr_instance_mapping = {data.ccr_id : data for data in ccr_instances}
+            # getting fol data instances
+            fol_data_instance_mapping = {data.ccr : data for data in fol_data_instance}
+           
+            unique_ccrs_in_line_ccr_details = set(ccrs_of_line_ccr_details)
+            for ccr in unique_ccrs_in_line_ccr_details:
+                mto_fol = mto_fol_in_days.get(ccr,0)
+                mta_fol = mta_fol_in_days.get(ccr,0)
+                mto_stpl = mto_stpl_in_days.get(ccr,0)
+                mta_stpl = mta_stpl_in_days.get(ccr,0)
+                fol_in_days = (mto_fol + mta_fol) if mto_fol and mta_fol else (mto_fol if  mto_fol else mta_fol)
+                stpl_in_days = (mto_stpl + mta_stpl) if mto_stpl and mta_stpl else (mto_stpl if  mto_stpl else mta_stpl)
+                fol_end_date_qs = working_details.filter(lno = fol_in_days).values('working_date')
+                fol_end_date =  fol_end_date_qs[0]['working_date'] if fol_end_date_qs else None
+                if fol_end_date is not None:
+                    if ccr in fol_data_instance_mapping:
+                        fol_instance = fol_data_instance_mapping.get(ccr)
+                        fol_instance.fol_in_days = fol_in_days
+                        fol_instance.fol_end_date = fol_end_date
+                        fol_instance.stpl_in_days = stpl_in_days
+                        fol_data_to_be_updated.append(fol_instance)
+                    else:
+                        fol_data_to_be_created.append(
+                            FOL_Data(
+                            fol_end_date = fol_end_date,
+                            fol_in_days = fol_in_days,
+                            stpl_in_days = stpl_in_days,
+                            ccr = ccr_instance_mapping.get(ccr),
+                            occupied_qty_in_units = None,
+                            occupied_qty_in_mins = None,
+                        ))
+ 
+            fol_data_fields = {
+                'fol_end_date',
+                'fol_in_days',
+                'stpl_in_days',
+            }
+            with transaction.atomic():
+                if fol_data_to_be_updated:
+                    FOL_Data.objects.bulk_update(fol_data_to_be_updated,fol_data_fields)
+                if fol_data_to_be_created:
+                    FOL_Data.objects.bulk_create(fol_data_to_be_created)
+               
+            return api_response(msg="FOL and STPL calculated and data has been saved Successfully",status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'Some exception has been occured in the update fol and stpl view due to {str(ex)}')
+            return api_response(msg=f'Some exception has been occured in the update fol and stpl view  due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
