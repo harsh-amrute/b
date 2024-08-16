@@ -1860,6 +1860,22 @@ class ReleaseTrend(models.Model):
 
     def __str__(self):
         return f"{self.actual_released_date}"
+
+
+# ======================================================= # 
+# CCRUtilizationHistory model 
+# ======================================================= #
+class CCRUtilizationHistory(models.Model): 
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='ccr_utilization_history_master_ccr') 
+    entry_on = models.DateField() 
+    produced = models.DecimalField(max_digits=13, decimal_places=2) 
+    capacity = models.DecimalField(max_digits=13, decimal_places=2) 
+    cumulative_wip_limit = models.IntegerField(null=True, blank=True) 
+    wip_released_days = models.IntegerField() 
+
+    class Meta: 
+        db_table = "CCR_Utilization_History"
+
     
 # =======================================================
 # BOM Tables
@@ -2239,11 +2255,11 @@ class MasterLocation(models.Model):
 # =======================================================
 class ProjectionOrderRaw(models.Model):
     order_id = models.CharField(primary_key=True, max_length=200)
-    cust_name = models.CharField(max_length=50)
+    cust_name = models.CharField(max_length=50, null=True)
     customer_expected_date = models.DateField()
     order_date = models.CharField(max_length=50)
     plant_code = models.CharField(max_length=50)
-    cust_code_id = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name="projection_order_raw_customer_master")
+    cust_code = models.ForeignKey(CustomerMaster, null=True, on_delete=models.RESTRICT, related_name="projection_order_raw_customer_master")
 
     class Meta:
         db_table = 'Projection_Order_Raw'
@@ -2262,7 +2278,7 @@ class ProjectionOrderDetailsRaw(models.Model):
     balance_order_qty = models.DecimalField(max_digits=13, decimal_places=3)
     order_value = models.DecimalField(max_digits=13, decimal_places=3, null=True) 
     order_id = 	models.CharField(max_length=200)
-    vf_order_type = models.CharField(max_length=200, null=True)
+    vf_order_type = models.CharField(max_length=200)
     due_date = models.DateField(null=True)
     bpp = models.DecimalField(max_digits=13, decimal_places=3, null=True) 
 

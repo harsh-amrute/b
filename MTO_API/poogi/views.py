@@ -1,4 +1,5 @@
 import calendar
+from collections import defaultdict
 import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
@@ -7,7 +8,7 @@ from mto_app.common.commonfunctions import CustomPagination, api_response, distr
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
-from mto_app.models import BMReportRemarks, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder, ReportConfiguration
+from mto_app.models import BMReportRemarks, CCRUtilizationHistory, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder, ReportConfiguration
 from .models import *
 import logging
 from datetime import date, datetime, timedelta
@@ -1040,3 +1041,140 @@ class GetOTandIFAnalysisView(APIView):
         except Exception as ex:
             logger.info(f'An Exception has occured in the get OTIF analysis view due to {str(ex)}')
             return api_response(msg=f'An Exception has occured in the get OTIF analysis view due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)    
+
+
+class GetResourceUtilizationAndWIPProfileView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get Resource Utilization and WIP Profile Data",
+        manual_parameters=[
+            openapi.Parameter('plantid', openapi.IN_QUERY, description="Plant ID", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('deptid', openapi.IN_QUERY, description="Department ID", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('ccrid', openapi.IN_QUERY, description="CCR ID", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('hs', openapi.IN_QUERY, description="Horizon Start date", type=openapi.TYPE_STRING),
+            openapi.Parameter('he', openapi.IN_QUERY, description="Horizon End date", type=openapi.TYPE_STRING),
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            400: "Bad Request: Error retrieving data"
+        }
+    )
+    def get(self, request, format=None):
+        try:
+            plantid = request.GET.get('plantid')
+            deptid = request.GET.get('deptid')
+            ccrid = request.GET.get('ccrid')
+            hs = request.GET.get('hs')
+            he = request.GET.get('he')
+
+            start_date = datetime.strptime(hs, "%Y-%m-%d").date()
+            end_date = datetime.strptime(he, "%Y-%m-%d").date()
+
+             # Initialize filter dictionary
+            filter_kwargs = {
+                'entry_on__range': [start_date, end_date],
+                'ccr_id__is_valid': True
+            }
+
+            if plantid:
+                filter_kwargs['ccr_id__plant'] = plantid
+            if deptid:
+                filter_kwargs['ccr_id__dept'] = deptid
+
+            ccr_data = CCRUtilizationHistory.objects.filter(**filter_kwargs).values('ccr_id', 'entry_on', 'produced','capacity', 'ccr_id__ccr_name','wip_released_days','ccr_id__cumulative_wip_limit')
+            logger.info('Fetched records from CCR Utilization History table based on filters')
+
+            # Calculate Utilization value
+            utilization_data = defaultdict(list)
+            for record in ccr_data:
+                produced = record['produced']
+                capacity = record['capacity']
+                percent_utilization = round((produced / capacity) * 100, 2) if capacity else 0
+                record['percent_utilization'] = percent_utilization
+                utilization_data[record['ccr_id__ccr_name']].append(percent_utilization)
+
+            # Calculate average percent_utilization for each ccr_id
+            result = []
+            for ccr_name, percent_list in utilization_data.items():
+                average_utilization = sum(percent_list) / len(percent_list) if percent_list else 0
+                result.append({
+                    'ccr': ccr_name,
+                    'aup': round(average_utilization, 2)
+                })
+            logger.info('Fetched Utilization values')
+
+            # Calculate WIP Limit
+            wip_data = defaultdict(list)
+            wip_cumulative_limits = {}
+            for record in ccr_data:
+                cumulative_wip_limit = record['ccr_id__cumulative_wip_limit']
+                wip_released_days = record['wip_released_days']
+                avg_usage = round((wip_released_days / cumulative_wip_limit) * 100, 2) if wip_released_days else 0
+                record['avg_usage'] = avg_usage
+                wip_data[record['ccr_id__ccr_name']].append(avg_usage)
+                wip_cumulative_limits[record['ccr_id__ccr_name']] = cumulative_wip_limit
+
+            wip_result = {
+                'ulimit': [],
+                'olimit': []
+            }
+
+            threshold_value = float(DBRSettings.objects.get(flag="WIPThresholdLimit").value)
+
+            for ccr_name, avg_usage_percent in wip_data.items():
+                average_utilization = sum(avg_usage_percent) / len(avg_usage_percent) if avg_usage_percent else 0
+                cumulative_limit = wip_cumulative_limits[ccr_name]
+                new_limit = cumulative_limit * (1 + threshold_value / 100)
+                
+                if new_limit > average_utilization:
+                    wip_result['ulimit'].append({
+                        'ccr': ccr_name,
+                        'awip': round(average_utilization, 2),
+                        'lm': round(cumulative_limit, 2)
+                    })
+                else:
+                    wip_result['olimit'].append({
+                        'ccr': ccr_name,
+                        'awip': round(average_utilization, 2),
+                        'lm': round(cumulative_limit, 2)
+                    })
+            logger.info('Fetched WIP Limit values')
+
+            # Analytics part
+            analytics = {}
+            if wip_result['olimit']:
+                max_awip_record = max(wip_result['olimit'], key=lambda x: x['awip'])
+
+                ccr_name = max_awip_record['ccr']
+
+                # Filter ccr_data for the specific ccr_name
+                if ccrid: 
+                    filtered_data = [record for record in ccr_data if str(record['ccr_id']) == str(ccrid)]
+                else:
+                    filtered_data = [record for record in ccr_data if record['ccr_id__ccr_name'] == ccr_name]
+
+                # Populate the analytics dictionary
+                for record in filtered_data:
+                    date = record['entry_on'].strftime('%Y-%m-%d')  # Ensure date is formatted as string
+                    percent_utilization = record['percent_utilization']
+                    cumulative_wip_limit = record['ccr_id__cumulative_wip_limit']
+                    wip_released_days = record['wip_released_days']
+                    
+                    new_cumulative_limit = cumulative_wip_limit * (1 + threshold_value / 100)
+                    wc_status = 'ol' if wip_released_days > new_cumulative_limit else 'ul'
+
+                    analytics[date] = {
+                        'up': percent_utilization,
+                        'wc': wc_status
+                    }
+            logger.info('Fetched Analytics data')
+
+            response_data = {
+                'utilization': result,
+                'wiplimit': wip_result,
+                'analytics': analytics
+            }
+
+            return api_response(data = response_data, msg='Data fetched successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
