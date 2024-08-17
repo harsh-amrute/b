@@ -3,8 +3,8 @@ from django.urls import path
 from production.views import (EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,
 GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,
 DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView,
-DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,GetFullKitAssignmentDataWithGraphView, ResetOrderView, STPLandFullkitInDaysView,
-ExcludeOrdersForFullkitAssignmentView)
+DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,UpdateFOLandSTPL,GetFullKitAssignmentDataWithGraphView,ResetOrderView,
+ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView)
 
 from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
 AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView)
@@ -81,5 +81,6 @@ urlpatterns = [
     path('updateExcludedOrdersForFullkitAssignment/',ExcludeOrdersForFullkitAssignmentView.as_view(),name='add free RM stock'),
     path('updateResetOrderData/',ResetOrderView.as_view(),name='update free RM stock and update excluded orders'),
     path('getSTPLandFullkitInDaysData/' ,STPLandFullkitInDaysView.as_view(),name = 'fetch STPL and Fullkit in days data'),
-    path('getResourceUtilizationAndWIPProfileData/' ,GetResourceUtilizationAndWIPProfileView.as_view(),name = 'fetch STPL and Fullkit in days data')
+    path('getResourceUtilizationAndWIPProfileData/' ,GetResourceUtilizationAndWIPProfileView.as_view(),name = 'fetch STPL and Fullkit in days data'),
+    path('UpdateFolAndStpl/',UpdateFOLandSTPL.as_view(),name='update fol and stpl'),
 ]
