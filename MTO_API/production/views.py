@@ -20,8 +20,7 @@ from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes
 from collections import defaultdict
-from dateutil.relativedelta import relativedelta
-import numpy as np
+
 
 #Create your views here.
 
@@ -2768,7 +2767,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     'cp': order_info.get('color'),
                     'odd': order_info.get('due_date'),
                     'rc': order_info.get('route'),
-                    'rn': order_info.get('route__route_name'),
+                    'r': order_info.get('route__route_name'),
                     'id': item_description,
                     'ord': order_info.get('order_entry_date'),
                     'bs': batch_size,
@@ -2825,6 +2824,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 if is_fullkit:
                     kit_status_list = [kit for kit in kit_status_list if kit['kit_status'] == 'FK']
 
+            graph_data = []
             #Fetch graph related details
             if load_graph_data is not None:
                 if load_graph_data:
@@ -2937,11 +2937,13 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         else:
                             balanced.append(data)
                             
-                    kit_status_list.append({
+                    graph_data.append({
                         'underloaded': underloaded,
                         'overloaded': overloaded,
                         'balanced': balanced
                     })
+                logger.info('graph data fetched and only sending that')
+                return api_response(data=graph_data,msg='graph data fetched successfully',status_code=status.HTTP_200_OK)
 
             logger.info('Classified kit status into Underloaded, Overloaded, and Balanced categories')
             
@@ -2951,8 +2953,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             logger.info('Fetched Full kit Assignment data successfully')
             return paginator.get_paginated_response(paginated_response_data, msg='Fetched Full kit Assignment data successfully', status_code=status.HTTP_200_OK)
         except Exception as e:
-            logger.error(f'Error occurred: {e}')
-            return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+            logger.error(f'Error occurred in the full kit assignment api view: {e}')
+            return api_response(msg=f'Error occurred in the full kit assignment api view: {e}', status_code=status.HTTP_400_BAD_REQUEST)
 
 class ResetOrderView(APIView):
 
