@@ -85,6 +85,6 @@ urlpatterns = [
     path('UpdateFolAndStpl/',UpdateFOLandSTPL.as_view(),name='update fol and stpl'),
     path('getElapsedTimeData/',GetElapsedTimeDataView.as_view(),name='get elapsed time data'),
     path('getElapsedDaysforDeptPlantData/',ElapsedTimeForPlantAndDeptView.as_view(),name='get elapsed days data for dept and plant'),
-   path('getLeadTimeData/',LeadTimeForOrdersView.as_view(),name='get lead time data for orders')
+    path('getLeadTimeData/',LeadTimeForOrdersView.as_view(),name='get lead time data for orders'),
     path('getTopFailureReasonsData/',TopFailureReasonsView.as_view(),name='Get top failure reasons'),
 ]

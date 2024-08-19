@@ -121,7 +121,7 @@ def distribute_month_in_weeks(year, month):
             # Move to the next day
         current_day += timedelta(days=1)
                 
-                return weeks
+    return weeks
 
 def calculate_quartiles_and_whiskers(data):
         sorted_data = np.sort(data)
@@ -132,8 +132,6 @@ def calculate_quartiles_and_whiskers(data):
         lower_whisker = max(min(sorted_data), Q1 - 1.5 * IQR)
         upper_whisker = min(max(sorted_data), Q3 + 1.5 * IQR)
         return Q1, Q2, Q3, lower_whisker, upper_whisker
-    
-    return weeks
 
 def get_OTIF_status_of_order(pending_qty, order_close_date, order_due_date):
     order_pending_qty = pending_qty
