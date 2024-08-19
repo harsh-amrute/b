@@ -7,7 +7,7 @@ DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBM
 ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView,GetElapsedTimeDataView,ElapsedTimeForPlantAndDeptView,LeadTimeForOrdersView)
 
 from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
-AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView)
+AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView, TopFailureReasonsView)
 
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
@@ -86,4 +86,5 @@ urlpatterns = [
     path('getElapsedTimeData/',GetElapsedTimeDataView.as_view(),name='get elapsed time data'),
     path('getElapsedDaysforDeptPlantData/',ElapsedTimeForPlantAndDeptView.as_view(),name='get elapsed days data for dept and plant'),
    path('getLeadTimeData/',LeadTimeForOrdersView.as_view(),name='get lead time data for orders')
+    path('getTopFailureReasonsData/',TopFailureReasonsView.as_view(),name='Get top failure reasons'),
 ]
