@@ -7,6 +7,7 @@ import math
 from mto_app.models import *
 import logging
 import re
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +120,16 @@ def distribute_month_in_weeks(year, month):
                     current_day += timedelta(days=1)
                 
                 return weeks
+
+def calculate_quartiles_and_whiskers(data):
+        sorted_data = np.sort(data)
+        Q1 = np.percentile(sorted_data, 25)
+        Q2 = np.median(sorted_data)
+        Q3 = np.percentile(sorted_data, 75)
+        IQR = Q3 - Q1
+        lower_whisker = max(min(sorted_data), Q1 - 1.5 * IQR)
+        upper_whisker = min(max(sorted_data), Q3 + 1.5 * IQR)
+        return Q1, Q2, Q3, lower_whisker, upper_whisker
     
 
     

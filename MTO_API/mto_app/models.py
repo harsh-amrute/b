@@ -1161,6 +1161,7 @@ class ClosedOrders(models.Model):
     line_order_attributes = models.JSONField(null=True)
     customer_attributes = models.JSONField(null=True)
     item_attributes = models.JSONField(null=True)
+    order_type = models.ForeignKey(OrderTypeMaster, on_delete=models.RESTRICT, related_name='closed_orders_master_order_type', null=True, blank=True) # As of now it is nullable, in future it may change to not null based on discussion
 
     class Meta:
         db_table = 'ClosedOrders'
