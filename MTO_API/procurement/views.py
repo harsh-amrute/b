@@ -1887,15 +1887,16 @@ class GetDayWiseCoverageView(APIView):
                             'children': all_rms.get((order_id,line_id), [])
                         })
             logger.info('grid orders fetched successfully')
+            sorting_sequence = {"NK": 0, "PK": 1, "FK": 2}
+            sorted_data = ''
             if not grid_orders:
                 response_data = rundatewise_orders
                 return api_response(data = response_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
             else:
                 response_data = grid_orders.get(planned_release_date.strftime('%Y-%m-%d'))
-                paginator = CustomPagination()
-                paginated_response_data = paginator.paginate_queryset(response_data, request)
-                logger.info("Returning the paginated response")
-                return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+                sorted_data = sorted(response_data, key=lambda x: sorting_sequence[x['s']])
+                logger.info("Returning the grid records as response")
+                return api_response(data = sorted_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)

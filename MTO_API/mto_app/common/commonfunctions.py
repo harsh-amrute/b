@@ -9,6 +9,8 @@ import logging
 import re
 import numpy as np
 
+from mto_app.utils import OTIFTags
+
 logger = logging.getLogger(__name__)
 
 class CustomPagination(PageNumberPagination):
@@ -100,26 +102,26 @@ def filter_order_data_by_params(queryset,filters):
     return queryset
 
 def distribute_month_in_weeks(year, month):
-                # Get the first and last day of the month
-                first_day_of_month = datetime(year, month, 1)
-                last_day_of_month = datetime(year, month, calendar.monthrange(year, month)[1])
+    # Get the first and last day of the month
+    first_day_of_month = datetime(year, month, 1)
+    last_day_of_month = datetime(year, month, calendar.monthrange(year, month)[1])
                 
-                # Initialize the list to hold weeks
-                weeks = []
-                current_week = []
+    # Initialize the list to hold weeks
+    weeks = []
+    current_week = []
                 
-                # Iterate through each day of the month
-                current_day = first_day_of_month
-                while current_day <= last_day_of_month:
-                    current_week.append(current_day)
-                    # If it's the end of the week or the last day of the month, add the week to weeks list
-                    if current_day.weekday() == 6 or current_day == last_day_of_month:
-                        weeks.append(current_week)
-                        current_week = []
-                    # Move to the next day
-                    current_day += timedelta(days=1)
+    # Iterate through each day of the month
+    current_day = first_day_of_month
+    while current_day <= last_day_of_month:
+        current_week.append(current_day)
+        # If it's the end of the week or the last day of the month, add the week to weeks list
+        if current_day.weekday() == 6 or current_day == last_day_of_month:
+            weeks.append(current_week)
+            current_week = []
+            # Move to the next day
+        current_day += timedelta(days=1)
                 
-                return weeks
+    return weeks
 
 def calculate_quartiles_and_whiskers(data):
         sorted_data = np.sort(data)
@@ -130,6 +132,24 @@ def calculate_quartiles_and_whiskers(data):
         lower_whisker = max(min(sorted_data), Q1 - 1.5 * IQR)
         upper_whisker = min(max(sorted_data), Q3 + 1.5 * IQR)
         return Q1, Q2, Q3, lower_whisker, upper_whisker
+
+def get_OTIF_status_of_order(pending_qty, order_close_date, order_due_date):
+    order_pending_qty = pending_qty
+    extend_of_delay = order_close_date - order_due_date
+    tag = 0
+    # calculate tag value
+    if extend_of_delay != 0 and order_pending_qty > 0:
+        tag = OTIFTags.OT_False_IF_False
+    elif extend_of_delay == 0 and order_pending_qty == 0:
+        tag = OTIFTags.OT_True_IF_True
+    elif extend_of_delay == 0 and order_pending_qty > 0:
+        tag = OTIFTags.OT_True_IF_False
+    elif extend_of_delay != 0 and order_pending_qty == 0:
+        tag = OTIFTags.OT_False_IF_True
+    else:
+        tag = 0
+    return tag
+
     
 
     

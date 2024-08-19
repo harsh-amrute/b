@@ -2273,7 +2273,7 @@ class GetOrderBalanceView(APIView):
 
             response_data = []
             orders = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False).values('color',
-            'bpp', 'plant__plant_name', 'order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 'total_qty',
+            'bpp', 'plant__plant_name', 'order_id', 'order_type__desc', 'line_id', 'item_id', 'item__item_description', 'total_qty',
             'customer__cust_code', 'customer__cust_name', 'ccr__ccr_id', 'ccr__ccr_name', 'order_key',
             'trailing_dept__dept_name', 'trailing_dept__dept_id', 'order_type__order_type')
             logger.info("Orders fetched successfully")
@@ -2304,7 +2304,7 @@ class GetOrderBalanceView(APIView):
                     'bpp': order['bpp'],
                     'plnt': order['plant__plant_name'],
                     'oid': order['order_id'],
-                    'otyp': order['vf_order_type'],
+                    'otyp': order['order_type__desc'],
                     'li_id': order['line_id'],
                     'itmc': order['item_id'],
                     'itmd': order['item__item_description'],
@@ -3242,7 +3242,6 @@ class STPLandFullkitInDaysView(APIView):
 
             for okey in grid_orders:
                 if okey in fg_details:
-                    print(fg_details[okey]['available_fg'])
                     grid_orders[okey][0]['stk'] = fg_details[okey]['available_fg']
                     grid_orders[okey][0]['gap'] = grid_orders[okey][0]['req'] - fg_details[okey]['available_fg']
                 okey_for_rm = okey[:-1]
