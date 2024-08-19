@@ -3009,29 +3009,41 @@ class ResetOrderView(APIView):
             return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
 
 class ExcludeOrdersForFullkitAssignmentView(APIView):
-    
+
     @swagger_auto_schema(
         operation_description="Add rm code and its data to free rm stock table",
-        request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
+        request_body = openapi.Schema(
                 type=openapi.TYPE_OBJECT,
                 properties={
-                    'on': openapi.Schema(type=openapi.TYPE_STRING, description='Order ID'),
-                    'lid': openapi.Schema(type=openapi.TYPE_STRING, description='Line item')
+                    'orders': openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'on': openapi.Schema(type=openapi.TYPE_STRING, description='Order ID'),
+                                'lid': openapi.Schema(type=openapi.TYPE_STRING, description='Line item'),
+                            },
+                            required=['on', 'lid']
+                        )
+                    ),
+                    'username': openapi.Schema(
+                        type=openapi.TYPE_STRING,
+                        description='Username'
+                    )
                 },
-                required=['on', 'lid']
-            )
-        ),
+                required=['orders', 'username']
+            ),
+
         responses={
             200: openapi.Response(description='All records added/updated successfully'),
             400: openapi.Response(description='Records were not found')
         }
     )
     def post(self, request, *args, **kwargs):
-        data = request.data
+
         try:
             # Call the common function to fetch leaf nodes
+            data = request.data
             leaf_item_codes = fetch_leaf_nodes()
 
             with transaction.atomic():
@@ -3041,7 +3053,7 @@ class ExcludeOrdersForFullkitAssignmentView(APIView):
 
                 # Create a queryset for filtering based on the unique constraints
                 query = Q()
-                for order in data.get('orders', []):
+                for order in data.get('orders'):
                     query |= Q(order_id=order['on'], line_item=order['lid'])
 
                 # Fetch relevant BatchwiseComponentAllocation objects and aggregate in the query
@@ -3121,6 +3133,7 @@ class ExcludeOrdersForFullkitAssignmentView(APIView):
         except Exception as e:
             logger.error(f'Error occurred: {e}')
             return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+ 
 
 class STPLandFullkitInDaysView(APIView):
     pagination_class = CustomPagination
