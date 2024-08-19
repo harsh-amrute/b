@@ -300,7 +300,7 @@ class ItemMaster(models.Model):
 # POOGIMajorReason model
 # ========================================================
 class POOGIMajorReason(models.Model):
-    major_reason_id = models.IntegerField(primary_key=True)
+    major_reason_id = models.AutoField(primary_key=True)
     major_reason_code = models.CharField(max_length=50)
     major_reason_desc = models.CharField(max_length=200)
     plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='poogi_major_reason_master_plant', null=True, blank= True)
@@ -320,7 +320,7 @@ class POOGIMajorReason(models.Model):
 # POOGIMinorReason model
 # ========================================================
 class POOGIMinorReason(models.Model):
-    minor_reason_id = models.IntegerField(primary_key=True)
+    minor_reason_id = models.AutoField(primary_key=True)
     minor_reason_code = models.CharField(max_length=50)
     minor_reason_desc = models.CharField(max_length=200)
     major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='poogi_minor_reason_poogi_major_reason')
@@ -1743,7 +1743,7 @@ class BatchwiseProductionSimulationComponentAllocation(models.Model):
 class OrderBufferMappingRaw(models.Model):
     order_id = models.CharField(max_length=500)
     line_id = models.CharField(max_length=500)
-    buffer_id = models.IntegerField()
+    buffer_id = models.IntegerField(null=True)
 
     class Meta:
         db_table = 'Map_Order_Buffer_Raw'

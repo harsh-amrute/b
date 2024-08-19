@@ -22,6 +22,7 @@ from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_
 from collections import defaultdict
 from dateutil.relativedelta import relativedelta
 import numpy as np
+from mto_app.utils import OTIFTags
 
 
 #Create your views here.
@@ -3607,7 +3608,7 @@ class GetElapsedTimeDataView(APIView):
             
             
             order_data = ClosedOrders.objects.filter(order_key__in = order_id_set).values('bpp','order_type__desc','plant','plant__plant_name','line_id','item__item_code','total_qty','due_date','customer__cust_name','customer__cust_code',
-            'order_id','order_key','color')
+            'order_id','order_key','color','closure_date','pending_qty')
             logger.info('Fetched the order data for that specific order of last 7 days')
 
             order_plant_map = {data['order_key'] : data['plant__plant_name'] for data in order_data}
@@ -3634,6 +3635,17 @@ class GetElapsedTimeDataView(APIView):
                 order_key = order['order_key']
                 lead_time_in_days = lead_time.get(order_key,0)
                 dept_details = order_dept_elapsed_time.get(order_key,{})
+                tags = 0
+                pending_qty = order['pending_qty']
+                on_time_failed = order['due_date'] < order['closure_date']
+                if on_time_failed is True and pending_qty >0:
+                    tags = OTIFTags.OT_False_IF_False
+                elif on_time_failed is False and pending_qty==0:
+                    tags = OTIFTags.OT_True_IF_True
+                elif on_time_failed is True and pending_qty==0:
+                    tags = OTIFTags.OT_False_IF_True
+                else:
+                    tags = OTIFTags.OT_True_IF_False
                 combined_data = {
                     'oid' : order['order_id'],
                     'lid' : order['line_id'],
@@ -3649,7 +3661,8 @@ class GetElapsedTimeDataView(APIView):
                     'oqty' : order['total_qty'],
                     'dd' : order['due_date'],
                     'ddtl' : dept_details,
-                    'lt' : lead_time_in_days
+                    'lt' : lead_time_in_days,
+                    'tg' : tags
                 }
                 data_for_grid.append(combined_data)
             logger.info('Data for grid has been generated')
@@ -3862,3 +3875,201 @@ class ElapsedTimeForPlantAndDeptView(APIView):
             logger.info(f'An Exception has occurred in fetching the elapsed days data for {dept} and {plant} due to {str(ex)}')
             return api_response(msg=f'An Exception has occurred in fetching the elapsed days data for {dept} and {plant} due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
 
+
+class LeadTimeForOrdersView(APIView):
+    pagination_class = CustomPagination
+
+    @swagger_auto_schema(
+        operation_description='Lead time for orders data',
+        manual_parameters=[
+            openapi.Parameter('graphflag', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Graph flag')
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def process_month_data(self, start_date, end_date, closed_orders):
+        closed_orders_data = closed_orders.filter(closure_date__range=[start_date, end_date])
+        data_for_quartile_division = [data['lead_time'].days for data in closed_orders_data]
+        if data_for_quartile_division:
+            return calculate_quartiles_and_whiskers(data_for_quartile_division)
+        return None
+
+    def process_weekly_data(self, start_date, end_date, closed_orders, graph_data, month_name):
+        weekly_data = self.process_month_data(start_date, end_date, closed_orders)
+        if weekly_data:
+            week_key = f"{month_name} - Week {((start_date.day - 1) // 7) + 1}"
+            graph_data[week_key] = {
+                'q1': weekly_data[0],
+                'q2': weekly_data[1],
+                'q3': weekly_data[2],
+                'lw': weekly_data[3],
+                'uw': weekly_data[4],
+            }
+
+    def get(self, request):
+        try:
+            graphflag = request.GET.get('graphflag')
+            graph_param = bool(int(graphflag)) if graphflag else False
+            today = date.today()
+            three_months_ago_date = today - relativedelta(months=3)
+            three_months_ago_date = three_months_ago_date.replace(day=1)
+
+            closed_orders = ClosedOrders.objects.filter(
+                actual_released_date__isnull=False,
+                closure_date__range=[three_months_ago_date, today]
+            ).values(
+                'bpp', 'order_type__desc', 'plant', 'plant__plant_name', 'line_id', 'item__item_code',
+                'total_qty', 'due_date', 'customer__cust_name', 'customer__cust_code', 'order_id',
+                'order_key', 'color', 'closure_date', 'actual_released_date', 'order_attributes',
+                'line_order_attributes', 'item_attributes', 'customer_attributes','pending_qty'
+            ).annotate(lead_time=ExpressionWrapper(F('closure_date') - F('actual_released_date'), output_field=DurationField()))
+            logger.info('Fetch the closed order data')
+
+            data_for_grid = []
+            for order in closed_orders:
+                tags = 0
+                pending_qty = order['pending_qty']
+                on_time_failed = order['due_date'] < order['closure_date']
+                if on_time_failed is True and pending_qty >0:
+                    tags = OTIFTags.OT_False_IF_False
+                elif on_time_failed is False and pending_qty==0:
+                    tags = OTIFTags.OT_True_IF_True
+                elif on_time_failed is True and pending_qty==0:
+                    tags = OTIFTags.OT_False_IF_True
+                else:
+                    tags = OTIFTags.OT_True_IF_False
+                combined_data = {
+                    'bpp': order['bpp'],
+                    'ot': order['order_type__desc'],
+                    'pc': order['plant'],
+                    'pn': order['plant__plant_name'],
+                    'lid': order['line_id'],
+                    'ic': order['item__item_code'],
+                    'oq': order['total_qty'],
+                    'dd': order['due_date'],
+                    'cn': order['customer__cust_name'],
+                    'cc': order['customer__cust_code'],
+                    'oid': order['order_id'],
+                    'ok': order['order_key'],
+                    'cl': order['color'],
+                    'cd': order['closure_date'],
+                    'ar': order['actual_released_date'],
+                    'lt': order['lead_time'].days, 
+                    'tg' : tags 
+                }
+                line_attr = order['line_order_attributes']
+                if line_attr:
+                    combined_data.update(line_attr)
+                
+                # Update combined_data with order_attributes
+                order_attr = order['order_attributes']
+                if order_attr:
+                    combined_data.update(order_attr)
+                
+                # Update combined_data with item_attributes
+                item_attr = order['item_attributes']
+                if item_attr:
+                    combined_data.update(item_attr)
+                
+                # Update combined_data with customer_attributes
+                customer_attr = order['customer_attributes']
+                if customer_attr:
+                    combined_data.update(customer_attr)
+
+                data_for_grid.append(combined_data)
+            logger.info('Data for grid has been fetched')
+            if not graph_param:
+                paginator = CustomPagination()
+                paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
+                logger.info("Returning the paginated response for lead time for orders")
+                return paginator.get_paginated_response(paginated_response_data, msg="Lead time data fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                graph_data = {}
+                if today.day == 1:
+                    three_months_ago = today - relativedelta(months=3)
+                    three_months_ago = three_months_ago.replace(day=1)
+                    two_months_ago = three_months_ago + relativedelta(months=1)
+                    one_month_ago = today - relativedelta(months=1)
+                    one_month_ago = one_month_ago.replace(day=1)
+                    current_month_start = today.replace(day=1)
+
+                    # Process data for three months ago
+                    three_months_ago_last_day = two_months_ago - timedelta(days=1)
+                    three_months_ago_data = self.process_month_data(three_months_ago, three_months_ago_last_day, closed_orders)
+                    if (three_months_ago_data):
+                        graph_data[three_months_ago.strftime("%B %Y")] = {
+                            'q1': three_months_ago_data[0],
+                            'q2': three_months_ago_data[1],
+                            'q3': three_months_ago_data[2],
+                            'lw': three_months_ago_data[3],
+                            'uw': three_months_ago_data[4],
+                        }
+
+                    # Process data for two months ago
+                    two_months_ago_last_day = one_month_ago - timedelta(days=1)
+                    two_months_ago_data = self.process_month_data(two_months_ago, two_months_ago_last_day, closed_orders)
+                    if (two_months_ago_data):
+                        graph_data[two_months_ago.strftime("%B %Y")] = {
+                            'q1': two_months_ago_data[0],
+                            'q2': two_months_ago_data[1],
+                            'q3': two_months_ago_data[2],
+                            'lw': two_months_ago_data[3],
+                            'uw': two_months_ago_data[4],
+                        }
+
+                    # Process last month's data by week
+                    for week_num in range(1, 6):
+                        week_start = one_month_ago + timedelta(days=(week_num - 1) * 7)
+                        week_end = min(one_month_ago + timedelta(days=week_num * 7 - 1), current_month_start - timedelta(days=1))
+                        if week_start > current_month_start - timedelta(days=1):
+                            break
+                        self.process_weekly_data(week_start, week_end, closed_orders, graph_data, one_month_ago.strftime('%B %Y'))
+
+                    logger.info('Proess the data for the last 3 months if today is the first day of the month')
+                # Handle case when today is not the first day of the month
+                else:
+                    two_months_ago = today - relativedelta(months=2)
+                    two_months_ago = two_months_ago.replace(day=1)
+                    one_month_ago = two_months_ago + relativedelta(months=1)
+                    one_month_ago = one_month_ago.replace(day=1)
+                    current_month_start = today.replace(day=1)
+
+                    # Process data for two months ago
+                    two_months_ago_last_day = one_month_ago - timedelta(days=1)
+                    two_months_ago_data = self.process_month_data(two_months_ago, two_months_ago_last_day, closed_orders)
+                    if (two_months_ago_data):
+                        graph_data[two_months_ago.strftime("%B %Y")] = {
+                            'q1': two_months_ago_data[0],
+                            'q2': two_months_ago_data[1],
+                            'q3': two_months_ago_data[2],
+                            'lw': two_months_ago_data[3],
+                            'uw': two_months_ago_data[4],
+                        }
+
+                    # Process data for one month ago
+                    one_month_ago_last_day = current_month_start - timedelta(days=1)
+                    one_month_ago_data = self.process_month_data(one_month_ago, one_month_ago_last_day, closed_orders)
+                    if (one_month_ago_data):
+                        graph_data[one_month_ago.strftime("%B %Y")] = {
+                            'q1': one_month_ago_data[0],
+                            'q2': one_month_ago_data[1],
+                            'q3': one_month_ago_data[2],
+                            'lw': one_month_ago_data[3],
+                            'uw': one_month_ago_data[4],
+                        }
+
+                    # Process current month's data by week
+                    for week_num in range(1, 6):
+                        week_start = current_month_start + timedelta(days=(week_num - 1) * 7)
+                        week_end = min(current_month_start + timedelta(days=week_num * 7 - 1), today)
+                        if week_start > today:
+                            break
+                        self.process_weekly_data(week_start, week_end, closed_orders, graph_data, current_month_start.strftime('%B %Y'))
+                    logger.info('Proess the data for the last 3 months if today is not the first day of the month')
+                return api_response(data=graph_data, msg='Lead time data fetched successfully', status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An exception occurred while fetching the data for the lead time API due to {str(ex)}')
+            return api_response(msg=f'An exception occurred while fetching the data for the lead time API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
