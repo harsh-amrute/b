@@ -4,7 +4,7 @@ from production.views import (EnquiryResponseView, FullKitOnSimulationView, GetO
 GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,
 DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView,
 DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,UpdateFOLandSTPL,GetFullKitAssignmentDataWithGraphView,ResetOrderView,
-ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView)
+ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView,GetElapsedTimeDataView,ElapsedTimeForPlantAndDeptView)
 
 from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
 AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView)
@@ -83,4 +83,7 @@ urlpatterns = [
     path('getSTPLandFullkitInDaysData/' ,STPLandFullkitInDaysView.as_view(),name = 'fetch STPL and Fullkit in days data'),
     path('getResourceUtilizationAndWIPProfileData/' ,GetResourceUtilizationAndWIPProfileView.as_view(),name = 'fetch STPL and Fullkit in days data'),
     path('UpdateFolAndStpl/',UpdateFOLandSTPL.as_view(),name='update fol and stpl'),
+    path('getElapsedTimeData/',GetElapsedTimeDataView.as_view(),name='get elapsed time data'),
+    path('getElapsedDaysforDeptPlantData/',ElapsedTimeForPlantAndDeptView.as_view(),name='get elapsed days data for dept and plant'),
+   
 ]
