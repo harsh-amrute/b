@@ -246,7 +246,7 @@ class GetBMReportRemarksView(APIView):
             order_key = request.GET.get('ok')
             if not order_key:
                 return api_response('Order key parameter is required',status_code=status.HTTP_400_BAD_REQUEST)
-            order_remarks_data = BMReportRemarks.objects.filter(order = order_key).values('dept','remark','added_on','added_by')
+            order_remarks_data = BMReportRemarks.objects.filter(order = order_key).values('dept','remark','added_on','added_by').order_by('-added_on')
             logger.info('Fetched the remarks for the order')
 
             if not order_remarks_data:
