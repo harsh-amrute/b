@@ -4,7 +4,8 @@ from production.views import (EnquiryResponseView, FullKitOnSimulationView, GetO
 GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,
 DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView,
 DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,UpdateFOLandSTPL,GetFullKitAssignmentDataWithGraphView,ResetOrderView,
-ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView,GetElapsedTimeDataView,ElapsedTimeForPlantAndDeptView,LeadTimeForOrdersView,BomLevelExplosionView)
+ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView,GetElapsedTimeDataView,ElapsedTimeForPlantAndDeptView,LeadTimeForOrdersView,BomLevelExplosionView,
+)
 
 from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
 AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView, TopFailureReasonsView)
@@ -87,5 +88,6 @@ urlpatterns = [
     path('getElapsedDaysforDeptPlantData/',ElapsedTimeForPlantAndDeptView.as_view(),name='get elapsed days data for dept and plant'),
     path('getLeadTimeData/',LeadTimeForOrdersView.as_view(),name='get lead time data for orders'),
     path('getTopFailureReasonsData/',TopFailureReasonsView.as_view(),name='Get top failure reasons'),
-    path('getbomexplosionData/',BomLevelExplosionView.as_view(),name='bom level explosion')
+    path('getBomExplosionData/',BomLevelExplosionView.as_view(),name='bom level explosion'),
+    
 ]

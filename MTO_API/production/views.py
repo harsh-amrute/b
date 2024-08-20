@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
-from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField
+from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -2420,6 +2420,25 @@ class DeptWiseBMReportView(APIView):
             order_elapsed_days_map = {(data['order'], data['dept']): data['elapsed_days'] for data in order_elapsed_days}
             logger.info('Fetched order and department-wise elapsed days')
 
+            first_remarks = (
+                BMReportRemarks.objects
+                .values('order')
+                .annotate(min_added_on=Min('added_on'))
+                .order_by('order', 'min_added_on')
+            )
+
+            # Get the first remark for each order using the min_added_on
+            order_remarks_data = (
+                BMReportRemarks.objects
+                .filter(order__in=[item['order'] for item in first_remarks], added_on__in=[item['min_added_on'] for item in first_remarks])
+                .values('order', 'dept', 'remark', 'added_on', 'added_by')
+                .order_by('order', 'added_on')
+            )
+            order_remarks_dict = {
+                item['order']: item
+                for item in order_remarks_data
+            }
+
             for data in order_wip_details:
                 if data['order'] not in wip_data:
                     wip_data[data['order']] = {
@@ -2452,9 +2471,12 @@ class DeptWiseBMReportView(APIView):
             for order in order_data:
                 wip = wip_data.get(order['order_key'], {})
                 elapsed_days = order_elapsed_days_map.get((order['order_key'], order['dept']), None)
+                latest_remark = order_remarks_dict.get(order['order_key'],{})
+                latest_remark = latest_remark.get('remark',None)
                 combined_data = {
                     'bpp': order['bpp'],
                     'ot': order['order_type__desc'],
+                    'cl' : order['color'],
                     'oid': order['order_id'],
                     'lid': order['line_id'],
                     'ok': order['order_key'],
@@ -2472,6 +2494,7 @@ class DeptWiseBMReportView(APIView):
                     'rot': order['route__route_name'] if order['route'] else None,
                     'ed': 0,
                     'da': elapsed_days,
+                    'lr' : latest_remark,
                     'rm': []
                 }
                 line_attribute = order['line_order_attributes']
@@ -2481,6 +2504,7 @@ class DeptWiseBMReportView(APIView):
                 if order_attribute:
                     combined_data.update(order_attribute)
                 data_for_grid.append(combined_data)
+            
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
             logger.info("Dept-wise BM report data has been fetched successfully")
@@ -2610,8 +2634,7 @@ class UpdateBMReportRemarksView(APIView):
                 dept = remark['dept']
                 remark_str = remark['rm']
                 user = remark['user']
-                bm_report_instance = bm_report_remarks_instances.filter(order = order_key,added_on = date.today())
-                bm_report_instance = bm_report_instance[0]
+                bm_report_instance = bm_report_remarks_instances.filter(order = order_key,added_on = date.today()).first()
                 if bm_report_instance:
                     bm_report_instance.remark = remark_str
                     remarks_to_be_updated.append(
@@ -3689,24 +3712,26 @@ class GetElapsedTimeDataView(APIView):
                         dept_plant_key = (order_plant,data['dept__dept_name'])
                         if dept_plant_key not in data_for_box_plot:
                             data_for_box_plot[dept_plant_key] = []
-                        data_for_box_plot[dept_plant_key].append(
-                            (data['exited_on'] - data['entered_on']).days
-                        )
+                        if data['entered_on'] is not None:
+                            data_for_box_plot[dept_plant_key].append(
+                                (data['exited_on'] - data['entered_on']).days
+                            )
                 logger.info('Data for quartile division is generated')
 
                 quartile_division_based_on_plant_dept = {}
                 for key,value in data_for_box_plot.items():
                     if str(key) not in quartile_division_based_on_plant_dept:
                         quartile_division_based_on_plant_dept[str(key)] = {}
-                    Q1, Q2, Q3, lower_whisker, upper_whisker = calculate_quartiles_and_whiskers(value)
-                    quartile_division_based_on_plant_dept[str(key)] = {
-                        'q1' : Q1,
-                        'q2' : Q2,
-                        'q3' : Q3,
-                        'lw' : lower_whisker,
-                        'uw' : upper_whisker,
-                        'cl' : 'Grey'
-                    }
+                    quartiles_values = calculate_quartiles_and_whiskers(value)
+                    if None not in quartiles_values:
+                        quartile_division_based_on_plant_dept[str(key)] = {
+                            'q1' : quartiles_values[0],
+                            'q2' : quartiles_values[1],
+                            'q3' : quartiles_values[2],
+                            'lw' : quartiles_values[3],
+                            'uw' : quartiles_values[4],
+                            'cl' : 'Grey'
+                        }
                 logger.info('Quartile division for current week generated successfully')
 
                 data_for_four_weeks_from_last_week = {}
@@ -3730,22 +3755,24 @@ class GetElapsedTimeDataView(APIView):
                         dept_plant_key = (order_plant,data['dept__dept_name'])
                         if dept_plant_key not in data_for_four_weeks_from_last_week:
                             data_for_four_weeks_from_last_week[dept_plant_key] = []
-                        data_for_four_weeks_from_last_week[dept_plant_key].append(
-                            (data['exited_on'] - data['entered_on']).days
-                        )
+                        if data['entered_on'] is not None:
+                            data_for_four_weeks_from_last_week[dept_plant_key].append(
+                                (data['exited_on'] - data['entered_on']).days
+                            )
 
                 quartile_division_data_for_dept_history = {}
                 for key,value in data_for_four_weeks_from_last_week.items():
                     if str(key) not in quartile_division_data_for_dept_history:
                         quartile_division_data_for_dept_history[str(key)] = {}
-                    Q1, Q2, Q3, lower_whisker, upper_whisker = calculate_quartiles_and_whiskers(value)
-                    quartile_division_data_for_dept_history[str(key)] = {
-                        'q1' : Q1,
-                        'q2' : Q2,
-                        'q3' : Q3,
-                        'lw' : lower_whisker,
-                        'uw' : upper_whisker
-                    }
+                    quartiles_values = calculate_quartiles_and_whiskers(value)
+                    if None not in quartiles_values:
+                        quartile_division_data_for_dept_history[str(key)] = {
+                                'q1' : quartiles_values[0],
+                                'q2' : quartiles_values[1],
+                                'q3' : quartiles_values[2],
+                                'lw' : quartiles_values[3],
+                                'uw' : quartiles_values[4],
+                            }
 
                 for dept_plant,quartiles in quartile_division_based_on_plant_dept.items():
                     if dept_plant in quartile_division_data_for_dept_history:
@@ -3807,7 +3834,7 @@ class ElapsedTimeForPlantAndDeptView(APIView):
     
     def process_quartile_data(self, order_wip_details, order_plant_map, start_date, end_date, label):
         data = self.process_month_data(start_date, end_date, order_wip_details, order_plant_map)
-        if data:
+        if  data:
             return {
                 label: {
                     'q1': data[0],
@@ -3848,11 +3875,11 @@ class ElapsedTimeForPlantAndDeptView(APIView):
             if todays_date.day == 1:
                 # Process 3 months ago
                 three_months_ago_last_day = two_months_ago - timedelta(days=1)
-                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, three_months_ago, three_months_ago_last_day, three_months_ago.strftime("%B %Y")))
+                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, three_months_ago, three_months_ago_last_day, three_months_ago.strftime("%b %Y")))
 
                 # Process 2 months ago
                 two_months_ago_last_day = one_month_ago - timedelta(days=1)
-                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, two_months_ago, two_months_ago_last_day, two_months_ago.strftime("%B %Y")))
+                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, two_months_ago, two_months_ago_last_day, two_months_ago.strftime("%b %Y")))
 
                 # Process last month's data by week
                 for week_num in range(1, 6):
@@ -3860,16 +3887,16 @@ class ElapsedTimeForPlantAndDeptView(APIView):
                     week_end = min(one_month_ago + timedelta(days=week_num * 7 - 1), current_month_start - timedelta(days=1))
                     if week_start > current_month_start - timedelta(days=1):
                         break
-                    week_key = f"{one_month_ago.strftime('%B %Y')} - Week {week_num}"
+                    week_key = f"{one_month_ago.strftime('%b %Y')} - Week {week_num}"
                     graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, week_start, week_end, week_key))
             else:
                 # Process 2 months ago
                 two_months_ago_last_day = one_month_ago - timedelta(days=1)
-                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, two_months_ago, two_months_ago_last_day, two_months_ago.strftime("%B %Y")))
+                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, two_months_ago, two_months_ago_last_day, two_months_ago.strftime("%b %Y")))
 
                 # Process last month
                 one_month_ago_last_day = current_month_start - timedelta(days=1)
-                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, one_month_ago, one_month_ago_last_day, one_month_ago.strftime("%B %Y")))
+                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, one_month_ago, one_month_ago_last_day, one_month_ago.strftime("%b %Y")))
 
                 # Process current month's data by week
                 for week_num in range(1, 6):
@@ -3877,7 +3904,7 @@ class ElapsedTimeForPlantAndDeptView(APIView):
                     week_end = min(current_month_start + timedelta(days=week_num * 7 - 1), todays_date)
                     if week_start > todays_date:
                         break
-                    week_key = f"{current_month_start.strftime('%B %Y')} - Week {week_num}"
+                    week_key = f"{current_month_start.strftime('%b %Y')} - Week {week_num}"
                     graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, week_start, week_end, week_key))
             
             return api_response(data=graph_data, msg='Elapsed time data for graph fetched successfully', status_code=status.HTTP_200_OK)
@@ -4012,7 +4039,7 @@ class LeadTimeForOrdersView(APIView):
                     three_months_ago_last_day = two_months_ago - timedelta(days=1)
                     three_months_ago_data = self.process_month_data(three_months_ago, three_months_ago_last_day, closed_orders)
                     if (three_months_ago_data):
-                        graph_data[three_months_ago.strftime("%B %Y")] = {
+                        graph_data[three_months_ago.strftime("%b %Y")] = {
                             'q1': three_months_ago_data[0],
                             'q2': three_months_ago_data[1],
                             'q3': three_months_ago_data[2],
@@ -4024,7 +4051,7 @@ class LeadTimeForOrdersView(APIView):
                     two_months_ago_last_day = one_month_ago - timedelta(days=1)
                     two_months_ago_data = self.process_month_data(two_months_ago, two_months_ago_last_day, closed_orders)
                     if (two_months_ago_data):
-                        graph_data[two_months_ago.strftime("%B %Y")] = {
+                        graph_data[two_months_ago.strftime("%b %Y")] = {
                             'q1': two_months_ago_data[0],
                             'q2': two_months_ago_data[1],
                             'q3': two_months_ago_data[2],
@@ -4038,7 +4065,7 @@ class LeadTimeForOrdersView(APIView):
                         week_end = min(one_month_ago + timedelta(days=week_num * 7 - 1), current_month_start - timedelta(days=1))
                         if week_start > current_month_start - timedelta(days=1):
                             break
-                        self.process_weekly_data(week_start, week_end, closed_orders, graph_data, one_month_ago.strftime('%B %Y'))
+                        self.process_weekly_data(week_start, week_end, closed_orders, graph_data, one_month_ago.strftime('%b %Y'))
 
                     logger.info('Proess the data for the last 3 months if today is the first day of the month')
                 # Handle case when today is not the first day of the month
@@ -4053,7 +4080,7 @@ class LeadTimeForOrdersView(APIView):
                     two_months_ago_last_day = one_month_ago - timedelta(days=1)
                     two_months_ago_data = self.process_month_data(two_months_ago, two_months_ago_last_day, closed_orders)
                     if (two_months_ago_data):
-                        graph_data[two_months_ago.strftime("%B %Y")] = {
+                        graph_data[two_months_ago.strftime("%b %Y")] = {
                             'q1': two_months_ago_data[0],
                             'q2': two_months_ago_data[1],
                             'q3': two_months_ago_data[2],
@@ -4065,7 +4092,7 @@ class LeadTimeForOrdersView(APIView):
                     one_month_ago_last_day = current_month_start - timedelta(days=1)
                     one_month_ago_data = self.process_month_data(one_month_ago, one_month_ago_last_day, closed_orders)
                     if (one_month_ago_data):
-                        graph_data[one_month_ago.strftime("%B %Y")] = {
+                        graph_data[one_month_ago.strftime("%b %Y")] = {
                             'q1': one_month_ago_data[0],
                             'q2': one_month_ago_data[1],
                             'q3': one_month_ago_data[2],
@@ -4079,7 +4106,7 @@ class LeadTimeForOrdersView(APIView):
                         week_end = min(current_month_start + timedelta(days=week_num * 7 - 1), today)
                         if week_start > today:
                             break
-                        self.process_weekly_data(week_start, week_end, closed_orders, graph_data, current_month_start.strftime('%B %Y'))
+                        self.process_weekly_data(week_start, week_end, closed_orders, graph_data, current_month_start.strftime('%b %Y'))
                     logger.info('Proess the data for the last 3 months if today is not the first day of the month')
                 return api_response(data=graph_data, msg='Lead time data fetched successfully', status_code=status.HTTP_200_OK)
         except Exception as ex:
@@ -4089,7 +4116,6 @@ class LeadTimeForOrdersView(APIView):
 
 
 class BomLevelExplosionView(APIView):
-    # Swagger schema setup remains the same
     @swagger_auto_schema(
     operation_description='DDQ - Get level wise Data for production batchwise component allocation',
     manual_parameters=[
@@ -4102,6 +4128,15 @@ class BomLevelExplosionView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
+    def add_child_to_parent(self, parent_list, parent_code, child_data):
+        for item in parent_list:
+            if item['rmc'] == parent_code:
+                item['child'].append(child_data)
+                return True
+            if self.add_child_to_parent(item['child'], parent_code, child_data):
+                return True
+        return False
+
     def flatten_hierarchy(self, node, hierarchy, flattened_list):
         new_hierarchy = hierarchy + [node['rmc']]
         flattened_list.append({
@@ -4133,6 +4168,9 @@ class BomLevelExplosionView(APIView):
                 'identifier', 'simulated_qty', 'open_PO', 'item_srl_no'
             )
             logger.info('Component allocations for the orders have been fetched')
+
+            if not level_wise_component_allocation:
+                return api_response(msg='The explosion data for this order is not available',status_code=status.HTTP_200_OK)
 
             item_descriptions = {order['item_code']: order['item_description'] for order in ItemMaster.objects.filter(
                 item_code__in=[order['item_code'] for order in level_wise_component_allocation]).values()}
@@ -4194,13 +4232,13 @@ class BomLevelExplosionView(APIView):
                                 break
 
             # Flattening the hierarchy
-            flattened_data = []
+            heriarchical_data = []
             rm_key = (order_id, line_id)
             rm_data = rm_allocated.get(rm_key)
             for key, value in rm_data.items():
-                self.flatten_hierarchy(value, [], flattened_data)
+                self.flatten_hierarchy(value, [], heriarchical_data)
 
-            return api_response(data=flattened_data, msg='Data has been fetched successfully', status_code=status.HTTP_200_OK)
+            return api_response(data=heriarchical_data, msg='Data has been fetched successfully', status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f'There has been an exception in fetching the level wise data due to {str(ex)}')
