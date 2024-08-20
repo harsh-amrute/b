@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import BufferMaster, CCRMaster, DeptMaster, PlantHolidayList, PlantMaster, UIReportConfigurations,BufferTypeMaster
+from .models import BufferMaster, CCRMaster, DeptMaster, OrderTypeMaster, PlantHolidayList, PlantMaster, UIReportConfigurations,BufferTypeMaster
 
 class UIReportConfigurationsSerializer(serializers.ModelSerializer):
     class Meta:
@@ -58,6 +58,11 @@ class PlantHolidayListSerializer(serializers.ModelSerializer):
 class DeptMasterSerializer(serializers.ModelSerializer):
     class Meta:
         model = DeptMaster
+        fields = '__all__'
+
+class OrderTypeMasterSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderTypeMaster
         fields = '__all__'
 
 class UserwiseUIReportConfigurationsSerializer(serializers.Serializer):
