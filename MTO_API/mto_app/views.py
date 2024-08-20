@@ -1,7 +1,7 @@
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
+from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
 from .common.commonfunctions import api_response
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -239,6 +239,32 @@ class DeptMasterView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred at DeptMasterView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+        
+
+class OrderTypeMasterView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Get records from Order Type Master table",
+        responses={
+            200: OrderTypeMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            ord_type_data = OrderTypeMaster.objects.all()
+            serializer = OrderTypeMasterSerializer(ord_type_data, many=True)
+            if serializer.data:
+                logger.info("Fetched Order type data from Order Type Master")
+                return api_response(data=serializer.data, msg="Order Type Master data fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No records found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred at OrderTypeMasterView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class RunDateTimeView(APIView):
 
