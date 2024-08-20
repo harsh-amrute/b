@@ -2597,7 +2597,7 @@ class UpdateBMReportRemarksView(APIView):
             depts = DeptMaster.objects.filter(dept_id__in = dept_ids)
             logger.info('Fetched the dept data instances')
 
-            bm_report_remarks_instances = BMReportRemarks.objects.filter(order_key__in = order_keys)
+            bm_report_remarks_instances = BMReportRemarks.objects.filter(order__in = order_keys)
          
 
             depts_map = {dept.dept_id : dept for dept in depts}
@@ -2610,7 +2610,7 @@ class UpdateBMReportRemarksView(APIView):
                 dept = remark['dept']
                 remark_str = remark['rm']
                 user = remark['user']
-                bm_report_instance = bm_report_remarks_instances.filter(order_key = order_key,added_on = date.today())
+                bm_report_instance = bm_report_remarks_instances.filter(order = order_key,added_on = date.today())
                 bm_report_instance = bm_report_instance[0]
                 if bm_report_instance:
                     bm_report_instance.remark = remark_str
@@ -2840,7 +2840,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 if is_fullkit:
                     kit_status_list = [kit for kit in kit_status_list if kit['ks'] == 'FK']
 
-            graph_data = []
+            
             #Fetch graph related details
             if load_graph_data is not None:
                 if load_graph_data:
@@ -2954,13 +2954,11 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         else:
                             balanced.append(data)
                             
-                    graph_data.append({
+                    kit_status.append({
                         'underloaded': underloaded,
                         'overloaded': overloaded,
                         'balanced': balanced
                     })
-                logger.info('graph data fetched and only sending that')
-                return api_response(data=graph_data,msg='graph data fetched successfully',status_code=status.HTTP_200_OK)
 
             logger.info('Classified kit status into Underloaded, Overloaded, and Balanced categories')
             
@@ -3632,7 +3630,8 @@ class GetElapsedTimeDataView(APIView):
                 if order_key not in order_dept_elapsed_time:
                     order_dept_elapsed_time[order_key] = {}
                 if data['dept__dept_name'] not in order_dept_elapsed_time[order_key]:
-                    order_dept_elapsed_time[order_key][data['dept__dept_name']] = (data['exited_on'] - data['entered_on']).days if data['exited_on'] is not None else (date.today() - data['entered_on']).days
+                    if data['entered_on'] is not None:
+                        order_dept_elapsed_time[order_key][data['dept__dept_name']] = (data['exited_on'] - data['entered_on']).days if data['exited_on'] is not None else (date.today() - data['entered_on']).days
             
             lead_time = {}
             for order,value in order_dept_elapsed_time.items():
@@ -3648,8 +3647,8 @@ class GetElapsedTimeDataView(APIView):
                 lead_time_in_days = lead_time.get(order_key,0)
                 dept_details = order_dept_elapsed_time.get(order_key,{})
                 tags = 0
-                pending_qty = order['pending_qty']
-                on_time_failed = order['due_date'] < order['closure_date']
+                pending_qty = order['pending_qty'] if order['pending_qty'] is not None else 0
+                on_time_failed = order['due_date'] < order['closure_date'] if order['closure_date'] is not None and order['due_date'] is not None else 0
                 if on_time_failed is True and pending_qty >0:
                     tags = OTIFTags.OT_False_IF_False
                 elif on_time_failed is False and pending_qty==0:
@@ -3936,7 +3935,7 @@ class LeadTimeForOrdersView(APIView):
                 'bpp', 'order_type__desc', 'plant', 'plant__plant_name', 'line_id', 'item__item_code',
                 'total_qty', 'due_date', 'customer__cust_name', 'customer__cust_code', 'order_id',
                 'order_key', 'color', 'closure_date', 'actual_released_date', 'order_attributes',
-                'line_order_attributes', 'item_attributes', 'customer_attributes','pending_qty'
+                'line_order_attributes', 'item_attributes', 'customer_attributes','pending_qty','expected_due_date'
             ).annotate(lead_time=ExpressionWrapper(F('closure_date') - F('actual_released_date'), output_field=DurationField()))
             logger.info('Fetch the closed order data')
 
@@ -3944,7 +3943,7 @@ class LeadTimeForOrdersView(APIView):
             for order in closed_orders:
                 tags = 0
                 pending_qty = order['pending_qty']
-                on_time_failed = order['due_date'] < order['closure_date']
+                on_time_failed = order['due_date'] < order['closure_date'] if order['closure_date'] is not None and order['due_date'] is not None else 0
                 if on_time_failed is True and pending_qty >0:
                     tags = OTIFTags.OT_False_IF_False
                 elif on_time_failed is False and pending_qty==0:
@@ -3969,6 +3968,7 @@ class LeadTimeForOrdersView(APIView):
                     'cl': order['color'],
                     'cd': order['closure_date'],
                     'ar': order['actual_released_date'],
+                    'crdd' : order['expected_due_date'],
                     'lt': order['lead_time'].days, 
                     'tg' : tags 
                 }
@@ -4085,3 +4085,123 @@ class LeadTimeForOrdersView(APIView):
         except Exception as ex:
             logger.info(f'An exception occurred while fetching the data for the lead time API due to {str(ex)}')
             return api_response(msg=f'An exception occurred while fetching the data for the lead time API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+
+
+class BomLevelExplosionView(APIView):
+    # Swagger schema setup remains the same
+    @swagger_auto_schema(
+    operation_description='DDQ - Get level wise Data for production batchwise component allocation',
+    manual_parameters=[
+            openapi.Parameter('oid',openapi.IN_QUERY,type=openapi.TYPE_STRING,description='order id',required=True),
+            openapi.Parameter('lid',openapi.IN_QUERY,type=openapi.TYPE_STRING,description='line id',required=True),
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def flatten_hierarchy(self, node, hierarchy, flattened_list):
+        new_hierarchy = hierarchy + [node['rmc']]
+        flattened_list.append({
+            'path': new_hierarchy,
+            
+                'rmc': node['rmc'],
+                'id': node['id'],
+                
+                'qty': node['qty'],
+                'soh': node['soh'],
+                'wip': node['wip'],
+                'gap': node['gap'],
+            
+        })
+        for child in node['child']:
+            self.flatten_hierarchy(child, new_hierarchy, flattened_list)
+
+    def get(self, request):
+        try:
+            order_id = request.GET.get('oid')
+            line_id = request.GET.get('lid')
+            if not order_id or not line_id:
+                return api_response(msg='The order id and line id cannot be null')
+
+            level_wise_component_allocation = BatchwiseProductionComponentAllocation.objects.filter(
+                order_id=order_id, line_item=line_id).values(
+                'srl_no', 'order_id', 'line_item', 'item_code', 'plant_code', 'parent_code', 'bom_level',
+                'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining',
+                'identifier', 'simulated_qty', 'open_PO', 'item_srl_no'
+            )
+            logger.info('Component allocations for the orders have been fetched')
+
+            item_descriptions = {order['item_code']: order['item_description'] for order in ItemMaster.objects.filter(
+                item_code__in=[order['item_code'] for order in level_wise_component_allocation]).values()}
+            logger.info('Fetched item description for the allocated components')
+
+            rm_allocated = {}
+            for order in level_wise_component_allocation:
+                rm_key = (order['order_id'], order['line_item'])
+                if rm_key not in rm_allocated:
+                    rm_allocated[rm_key] = {}
+                key = (order['order_id'], order['line_item'], order['item_code'])
+                if key not in rm_allocated[rm_key] and order['bom_level'] == 1:
+                    rm_allocated[rm_key][key] = {}
+                if order['bom_level'] == 1:
+                    rm_allocated[rm_key][key] = {
+                        'rmc': order['item_code'],
+                        'id': item_descriptions.get(order['item_code']),
+                        'bl': order['bom_level'] - 1,
+                        'qty': order['order_qty'],
+                        'soh': order['stock_on_hand'],
+                        'wip': order['stock_in_qc'] + order['stock_in_transit'],
+                        'gap': order['order_qty'] - (order['stock_on_hand'] + order['stock_in_qc'] + order['stock_in_transit']),
+                        'child': []
+                    }
+                else:
+                    parent_found = False
+                    # Check top level
+                    for parent_item_key, parent_item_data in rm_allocated[rm_key].items():
+                        if parent_item_key[2] == order['parent_code']:
+                            if 'child' not in parent_item_data:
+                                parent_item_data['child'] = []
+                            parent_item_data['child'].append({
+                                'rmc': order['item_code'],
+                                'id': item_descriptions.get(order['item_code']),
+                                'bl': order['bom_level'] - 1,
+                                'qty': order['order_qty'],
+                                'soh': order['stock_on_hand'],
+                                'wip': order['stock_in_qc'] + order['stock_in_transit'],
+                                'gap': order['order_qty'] - (order['stock_on_hand'] + order['stock_in_qc'] + order['stock_in_transit']),
+                                'child': []
+                            })
+                            parent_found = True
+                            break
+
+                    # Handle nested children if parent not found at the top level
+                    if not parent_found:
+                        for parent_item_key, parent_item_data in rm_allocated[rm_key].items():
+                            if self.add_child_to_parent(parent_item_data['child'], order['parent_code'], {
+                                'rmc': order['item_code'],
+                                'id': item_descriptions.get(order['item_code']),
+                                'bl': order['bom_level'] - 1,
+                                'qty': order['order_qty'],
+                                'soh': order['stock_on_hand'],
+                                'wip': order['stock_in_qc'] + order['stock_in_transit'],
+                                'gap': order['order_qty'] - (order['stock_on_hand'] + order['stock_in_qc'] + order['stock_in_transit']),
+                                'child': []
+                            }):
+                                parent_found = True
+                                break
+
+            # Flattening the hierarchy
+            flattened_data = []
+            rm_key = (order_id, line_id)
+            rm_data = rm_allocated.get(rm_key)
+            for key, value in rm_data.items():
+                self.flatten_hierarchy(value, [], flattened_data)
+
+            return api_response(data=flattened_data, msg='Data has been fetched successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f'There has been an exception in fetching the level wise data due to {str(ex)}')
+            return api_response(msg=f'There has been an exception in fetching the level wise data due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
