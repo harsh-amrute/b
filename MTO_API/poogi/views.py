@@ -1027,7 +1027,7 @@ class GetOTandIFAnalysisView(APIView):
 
 class GetResourceUtilizationAndWIPProfileView(APIView):
     @swagger_auto_schema(
-        operation_description="Get Resource Utilization and WIP Profile Data",
+        operation_description="Get Utilization and WIP Data",
         manual_parameters=[
             openapi.Parameter('plantid', openapi.IN_QUERY, description="Plant ID", type=openapi.TYPE_INTEGER),
             openapi.Parameter('deptid', openapi.IN_QUERY, description="Department ID", type=openapi.TYPE_INTEGER),
@@ -1111,20 +1111,23 @@ class GetResourceUtilizationAndWIPProfileView(APIView):
                     wip_result['ulimit'].append({
                         'ccr': ccr_name,
                         'awip': round(average_utilization, 2),
-                        'lm': round(cumulative_limit, 2)
+                        'lm': round(cumulative_limit, 2),
+                        'us': round((average_utilization / cumulative_limit) * 100, 2) if cumulative_limit != 0 else 0
                     })
                 else:
                     wip_result['olimit'].append({
                         'ccr': ccr_name,
                         'awip': round(average_utilization, 2),
-                        'lm': round(cumulative_limit, 2)
+                        'lm': round(cumulative_limit, 2),
+                        'us': round((average_utilization / cumulative_limit) * 100, 2) if cumulative_limit != 0 else 0
                     })
             logger.info('Fetched WIP Limit values')
 
             # Analytics part
             analytics = {}
+            ccr = {}
             if wip_result['olimit']:
-                max_awip_record = max(wip_result['olimit'], key=lambda x: x['awip'])
+                max_awip_record = max(wip_result['olimit'], key=lambda x: x['us'])
 
                 ccr_name = max_awip_record['ccr']
 
@@ -1133,6 +1136,8 @@ class GetResourceUtilizationAndWIPProfileView(APIView):
                     filtered_data = [record for record in ccr_data if str(record['ccr_id']) == str(ccrid)]
                 else:
                     filtered_data = [record for record in ccr_data if record['ccr_id__ccr_name'] == ccr_name]
+
+                unique_ccr_ids = set()
 
                 # Populate the analytics dictionary
                 for record in filtered_data:
@@ -1148,12 +1153,25 @@ class GetResourceUtilizationAndWIPProfileView(APIView):
                         'up': percent_utilization,
                         'wc': wc_status
                     }
+
+                    # Track unique ccr_id
+                    unique_ccr_ids.add(record['ccr_id'])
+
+                # Fetch ccr_id and ccr_name based on records
+                for record in ccr_data:
+                    if record['ccr_id'] in unique_ccr_ids:
+                        ccr_id = record['ccr_id']
+                        ccr_name = record['ccr_id__ccr_name']
+                        ccr["ccr_id"] = ccr_id
+                        ccr["ccr_name"] = ccr_name
+
             logger.info('Fetched Analytics data')
 
             response_data = {
                 'utilization': result,
                 'wiplimit': wip_result,
-                'analytics': analytics
+                'analytics': analytics,
+                'ccr': ccr
             }
 
             return api_response(data = response_data, msg='Data fetched successfully', status_code=status.HTTP_200_OK)
