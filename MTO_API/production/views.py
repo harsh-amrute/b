@@ -2494,7 +2494,7 @@ class DeptWiseBMReportView(APIView):
                     'cn': order['cust_name'] if order['cust_name'] else None,
                     'dd': order['due_date'],
                     'crdd': order['expected_due_date'],
-                    'rd': order['actual_released_date'],
+                    'rd': order['release_date'],
                     'rot': order['route_name'] if order['route_name'] else None,
                     'ed': wip.get('ed',0),
                     'da': elapsed_days,
