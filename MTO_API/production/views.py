@@ -3184,7 +3184,7 @@ class STPLandFullkitInDaysView(APIView):
             ccr_fol_data = FOL_Data.objects.filter(ccr_id__in=ccr_ids).prefetch_related('ccr').values('ccr__ccr_id', 'ccr__ccr_name',
                  'ccr__cumulative_wip_limit', 'stpl_in_days', 'fol_in_days').annotate(un_fk = (F('fol_in_days') + F('stpl_in_days')) - F('stpl_in_days'))
             logger.info("stpl with limits fetched successfully")  
-            
+
             stpl = []
             for fol_data in ccr_fol_data:
                 stpl.append({
@@ -3206,13 +3206,15 @@ class STPLandFullkitInDaysView(APIView):
                 'order_id','line_item','item_code', 'order_remaining', 'bom_level').annotate(available_rm=F('stock_on_hand') + F('stock_in_qc') + F('stock_in_transit'), 
                 required_rm = F('order_qty'), wip = F('stock_in_qc') + F('stock_in_transit'))
             logger.info("batchwise component fetched successfully")
-                
+
             grid_orders = {}
             for order in orders:
                 okey = (order['order_id'], order['line_id'], order['item_id'])
                 if okey not in grid_orders:
                     grid_orders[okey] = []
                 grid_orders[okey].append({
+                    'oid': order['order_id'],
+                    'lid': order['line_id'],
                     'ic': order['item_id'],
                     'req': order['total_qty'],
                     'plnt': order['plant__plant_name'],
@@ -3220,11 +3222,9 @@ class STPLandFullkitInDaysView(APIView):
                     'dept': order['dept__dept_name'],
                     'ccr': order['ccr__ccr_name'],
                     'stk': '',
-                    'wip': '',
+                    'rwip': '',
                     'gap': '',
                     'un_fk': '',
-                    'fk': False,
-                    'lvl': 'level 0',
                     'is_rm': order['is_rm_released'],
                     'whrs': order['ccr__working_hours_per_day'],
                     'pqty': order['pending_qty'],
@@ -3278,8 +3278,11 @@ class STPLandFullkitInDaysView(APIView):
                                 if ccr_capacity and ccr_capacity > 0:
                                     fullkit_in_days = order_values[0]['pqty']/ccr_capacity
                             if ccr['ccr__ccr_name'] not in orderwise_fullkit_in_days:
-                                orderwise_fullkit_in_days[ccr['ccr__ccr_name']] = 0
-                            orderwise_fullkit_in_days[ccr['ccr__ccr_name']] = fullkit_in_days
+                                orderwise_fullkit_in_days[ccr['ccr__ccr_name']] = []
+                                orderwise_fullkit_in_days[ccr['ccr__ccr_name']].append({
+                                    'ccr_n': ccr['ccr__ccr_name'],
+                                    'days': fullkit_in_days
+                                })
                         elif ord_rem_sum == 0 and not grid_orders[key][0]['is_rm']:
                             if order_values[0]['whrs'] != 0 and order_values[0]['whrs']:
                                 ccr_capacity = (ccr['touch_time_in_mins'] * 60) / order_values[0]['whrs']
@@ -3296,24 +3299,33 @@ class STPLandFullkitInDaysView(APIView):
                 if value[0]['is_rm']:
                     del value[0]['is_rm']
 
+            orderwise_fullkit_in_days_list = []
+            for key, values in orderwise_fullkit_in_days.items():
+                for value in values:
+                    orderwise_fullkit_in_days_list.append(value)
+
             if graph_data_param:
                 result = {
                     'stpl': stpl,
-                    'fk':orderwise_fullkit_in_days
+                    'fk':orderwise_fullkit_in_days_list
                 }
                 return api_response(data = result,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
 
+            grid_orders_list = []
+            for key, values in grid_orders.items():
+                for value in values:
+                    grid_orders_list.append(value)
+
             paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(list(grid_orders.values()), request)
+            paginated_response_data = paginator.paginate_queryset(grid_orders_list, request)
 
             logger.info("Returning the paginated response")
             return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
-            
+
         except Exception as e:
             logger.info(f'An Exception has occurred in the stpl and fullkit in days of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the stpl and fullkit in days because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
-
-
+            
 class UpdateFOLandSTPL(APIView):
     @swagger_auto_schema(
         operation_description='update the STPL and FOL',
