@@ -2538,13 +2538,15 @@ class DepartmentWiseWIPForOrdersView(APIView):
         return self.getdeptwisewipdata(request)
 
     def post(self, request):
-        return self.getdeptwisewipdata(request, method='POST')
+        return self.getdeptwisewipdata(request, method='PUT')
 
     def getdeptwisewipdata(self,request,method='GET'):
         try:
             if method == 'GET':
                 order_keys = request.GET.getlist('ok')
-            else:  # POST
+            elif request.POST:
+                order_keys = request.POST.get('ok')
+            else:
                 order_keys = request.data
                 
             if not order_keys:
@@ -3325,7 +3327,7 @@ class STPLandFullkitInDaysView(APIView):
         except Exception as e:
             logger.info(f'An Exception has occurred in the stpl and fullkit in days of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the stpl and fullkit in days because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
-            
+
 class UpdateFOLandSTPL(APIView):
     @swagger_auto_schema(
         operation_description='update the STPL and FOL',
@@ -4251,3 +4253,71 @@ class BomLevelExplosionView(APIView):
         except Exception as ex:
             logger.error(f'There has been an exception in fetching the level wise data due to {str(ex)}')
             return api_response(msg=f'There has been an exception in fetching the level wise data due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+
+
+class OverAllBMReportView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get combined department-wise BM report and WIP data',
+        manual_parameters=[
+            openapi.Parameter('avawip', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Order with full WIP', required=True),
+            openapi.Parameter('page', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page number'),
+            openapi.Parameter('page_size', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page size'),
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            400: openapi.Response(description="Bad Request"),
+            500: openapi.Response(description="Internal Server Error"),
+        }
+    )
+    def get(self, request):
+        try:
+            avawip = request.GET.get('avawip')
+            if avawip is None:
+                return api_response(msg='avawip parameter is required', status_code=status.HTTP_400_BAD_REQUEST)
+
+            with transaction.atomic():
+                bm_report_view = DeptWiseBMReportView()
+                bm_report_request = request
+                bm_report_request.GET = request.GET.copy()  
+                bm_report_request.GET['page'] = request.GET.get('page')
+                bm_report_request.GET['page_size'] = request.GET.get('page_size')
+                bm_report_response = bm_report_view.get(request=bm_report_request)
+                
+                if bm_report_response.status_code != status.HTTP_200_OK:
+                    raise Exception("BM report data fetching failed")
+                logger.info('Data has been fetched from the dept wise bm report')
+                
+                bm_report_data = bm_report_response.data.get('data',{}).get('results',{})  
+                
+                order_keys = [order['ok'] for order in bm_report_data]
+
+                dept_wip_data =  {'ok':order_keys}
+                dept_wip_view = DepartmentWiseWIPForOrdersView()
+                dept_wip_request = request._request
+                dept_wip_request.POST = dept_wip_request.POST.copy()
+                dept_wip_request.POST.update(dept_wip_data)
+                dept_wip_response = dept_wip_view.post(request=dept_wip_request)
+
+                if dept_wip_response.status_code != status.HTTP_200_OK:
+                    raise Exception("WIP data fetching failed")
+                logger.info('dept wip details has been fetched from department wise wip for orders')
+                dept_wip_data = dept_wip_response.data.get('data',{})
+
+            combined_data = []
+            for order in bm_report_data:
+                order_key = order['ok']
+                wip_info = dept_wip_data.get(order_key, {})
+                if order:
+                    combined_order_data = {
+                        **order,
+                        'ddtl': wip_info,
+                    }
+                    combined_data.append(combined_order_data)
+            logger.info('The data from both the apis has been combined')
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(combined_data, request)
+            return paginator.get_paginated_response(paginated_response_data, msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An Exception has occurred in the overall bm report api due to {(str(ex))}')
+            return api_response(msg=f'An Exception has occurred in the overall bm report api due to {(str(ex))}',status_code=status.HTTP_400_BAD_REQUEST)
