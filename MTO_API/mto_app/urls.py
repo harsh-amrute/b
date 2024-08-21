@@ -5,7 +5,7 @@ GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDu
 DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView,
 DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,UpdateFOLandSTPL,GetFullKitAssignmentDataWithGraphView,ResetOrderView,
 ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView,GetElapsedTimeDataView,ElapsedTimeForPlantAndDeptView,LeadTimeForOrdersView,BomLevelExplosionView,
-)
+OverAllBMReportView)
 
 from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
 AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView, TopFailureReasonsView)
@@ -90,5 +90,6 @@ urlpatterns = [
     path('getLeadTimeData/',LeadTimeForOrdersView.as_view(),name='get lead time data for orders'),
     path('getTopFailureReasonsData/',TopFailureReasonsView.as_view(),name='Get top failure reasons'),
     path('getBomExplosionData/',BomLevelExplosionView.as_view(),name='bom level explosion'),
+    path('getOverAllBMReportData/',OverAllBMReportView.as_view(),name='get overall bm report data')
     
 ]
