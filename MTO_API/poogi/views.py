@@ -1062,7 +1062,7 @@ class GetResourceUtilizationAndWIPProfileView(APIView):
             if deptid:
                 filter_kwargs['ccr_id__dept'] = deptid
 
-            ccr_data = CCRUtilizationHistory.objects.filter(**filter_kwargs).values('ccr_id', 'entry_on', 'produced','capacity', 'ccr_id__ccr_name','wip_released_days','ccr_id__cumulative_wip_limit')
+            ccr_data = CCRUtilizationHistory.objects.filter(**filter_kwargs).values('ccr_id', 'entry_on', 'produced','capacity', 'ccr_id__ccr_name','wip_released_days','ccr_id__cumulative_wip_limit','cumulative_wip_limit')
             logger.info('Fetched records from CCR Utilization History table based on filters')
 
             # Calculate Utilization value
@@ -1090,9 +1090,8 @@ class GetResourceUtilizationAndWIPProfileView(APIView):
             for record in ccr_data:
                 cumulative_wip_limit = record['ccr_id__cumulative_wip_limit']
                 wip_released_days = record['wip_released_days']
-                avg_usage = round((wip_released_days / cumulative_wip_limit) * 100, 2) if wip_released_days else 0
-                record['avg_usage'] = avg_usage
-                wip_data[record['ccr_id__ccr_name']].append(avg_usage)
+                record['avg_wip_released_days'] = wip_released_days
+                wip_data[record['ccr_id__ccr_name']].append(wip_released_days)
                 wip_cumulative_limits[record['ccr_id__ccr_name']] = cumulative_wip_limit
 
             wip_result = {
@@ -1143,7 +1142,7 @@ class GetResourceUtilizationAndWIPProfileView(APIView):
                 for record in filtered_data:
                     date = record['entry_on'].strftime('%Y-%m-%d')  # Ensure date is formatted as string
                     percent_utilization = record['percent_utilization']
-                    cumulative_wip_limit = record['ccr_id__cumulative_wip_limit']
+                    cumulative_wip_limit = record['cumulative_wip_limit']
                     wip_released_days = record['wip_released_days']
                     
                     new_cumulative_limit = cumulative_wip_limit * (1 + threshold_value / 100)
