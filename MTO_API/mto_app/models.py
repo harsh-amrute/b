@@ -1450,6 +1450,13 @@ class OverallBMReport(models.Model):
 
     class Meta:
         db_table = 'Overall_BMReport'
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order_id", "line_id"], name="overall_bm_report_PK"
+            )
+        ]
+
  
     def __str__(self):
         return f'Order {self.order_id}'
