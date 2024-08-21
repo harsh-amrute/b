@@ -2399,20 +2399,21 @@ class DeptWiseBMReportView(APIView):
             wip_available_param = bool(int(wip_available)) if wip_available else None
             
             # Query the required fields from OrderData
-            order_data = OrderData.objects.all().values(
-                'order_id','line_id','order_key','item','plant',
-                'dept','due_date', 'planned_release_date','actual_released_date', 'order_entry_date', 'pre_order_buffer_size',
-                'post_order_buffer_size','bpp','color','delay_days','is_rm_released','major_reason','minor_reason',
-                'total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','ccr',
-                'is_line_finished','computed_dd', 'can_finish_from_ui', 'is_manual_buffer_assigned', 'expected_due_date',
-                'customer','order_stage','vf_order_type','market_based_order_type','scheduled_on','order_clearance_flag',
-                'order_value','wh_code','mta_po_date','order_attributes','line_order_attributes','order_type',
-                'is_closed','order_type__desc','dept__dept_name','plant__plant_name','customer__cust_name','route__route_name'
-            )
+            order_data = OverallBMReport.objects.all().values(
+                        'order_id','line_id','order_key',  'item_code', 'plant_id',  
+                        'dept_id',  'due_date','release_date',  'actual_released_date',
+                        'order_entry_date','buffer_days',  'bpp', 'color',
+                        'delay_days','need_confirmation',  'major_r_desc',  'minor_r_desc', 
+                        'pending_qty','allocated_qty', 'route_name',  'ccr_name',  'expected_due_date',  
+                        'cust_name','order_value','order_attributes',
+                        'line_order_attributes','order_type', 'dept_code',  'plant_name',  
+                        'route_name'  ,'item_desc'
+                    )
+
             
             logger.info('Fetched order data')
             order_keys = [order['order_key'] for order in order_data]
-            order_wip_details = Order_WIPDetails.objects.filter(order__in=order_keys).values('wip_on_hand','mfg_balance','elapsed_days','order')
+            order_wip_details = Order_WIPDetails.objects.filter(order__in=order_keys).values('wip_on_hand','mfg_balance','elapsed_days','order','dept')
             logger.info('Fetched order WIP data')
 
             wip_data = {}
@@ -2423,14 +2424,14 @@ class DeptWiseBMReportView(APIView):
             first_remarks = (
                 BMReportRemarks.objects
                 .values('order')
-                .annotate(min_added_on=Min('added_on'))
-                .order_by('order', 'min_added_on')
+                .annotate(max_added_on=Max('added_on'))
+                .order_by('order', 'max_added_on')
             )
 
             # Get the first remark for each order using the min_added_on
             order_remarks_data = (
                 BMReportRemarks.objects
-                .filter(order__in=[item['order'] for item in first_remarks], added_on__in=[item['min_added_on'] for item in first_remarks])
+                .filter(order__in=[item['order'] for item in first_remarks], added_on__in=[item['max_added_on'] for item in first_remarks],added_on__lt = date.today())
                 .values('order', 'dept', 'remark', 'added_on', 'added_by')
                 .order_by('order', 'added_on')
             )
@@ -2470,29 +2471,32 @@ class DeptWiseBMReportView(APIView):
             data_for_grid = []
             for order in order_data:
                 wip = wip_data.get(order['order_key'], {})
-                elapsed_days = order_elapsed_days_map.get((order['order_key'], order['dept']), None)
+                elapsed_days = order_elapsed_days_map.get((order['order_key'], order['dept_id']), None)
                 latest_remark = order_remarks_dict.get(order['order_key'],{})
                 latest_remark = latest_remark.get('remark',None)
                 combined_data = {
                     'bpp': order['bpp'],
-                    'ot': order['order_type__desc'],
+                    'ot': order['order_type'],
                     'cl' : order['color'],
+                    'ccr' : order['ccr_name'],
                     'oid': order['order_id'],
                     'lid': order['line_id'],
                     'ok': order['order_key'],
-                    'ic': order['item'],
-                    'id': item_desc_map.get(order['item'], None),
-                    'oq': order['total_qty'],
+                    'ic': order['item_code'],
+                    'id': order['item_desc'],
+                    'oq': order['allocated_qty'],
+                    'maj' : order['major_r_desc'],
+                    'min' : order['minor_r_desc'],
                     'woh': wip.get('woh', 0),
                     'mfg': wip.get('mfg', 0),
-                    'td': order['dept__dept_name']if order['dept'] else None,
-                    'pn': order['plant__plant_name'] if order['plant'] else None,
-                    'cn': order['customer__cust_name'] if order['customer'] else None,
+                    'td': order['dept_code']if order['dept_code'] else None,
+                    'pn': order['plant_name'] if order['plant_name'] else None,
+                    'cn': order['cust_name'] if order['cust_name'] else None,
                     'dd': order['due_date'],
                     'crdd': order['expected_due_date'],
-                    'rd': order['planned_release_date'],
-                    'rot': order['route__route_name'] if order['route'] else None,
-                    'ed': 0,
+                    'rd': order['actual_released_date'],
+                    'rot': order['route_name'] if order['route_name'] else None,
+                    'ed': wip.get('ed',0),
                     'da': elapsed_days,
                     'lr' : latest_remark,
                     'rm': []
@@ -2545,15 +2549,13 @@ class DepartmentWiseWIPForOrdersView(APIView):
                 
             if not order_keys:
                 return api_response('There order keys cannot be null',status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
-            order_data = OrderData.objects.filter(order_key__in = order_keys).values('order_key','total_qty','line_id')
+            order_data = OverallBMReport.objects.filter(order_key__in = order_keys).values('order_key','allocated_qty','line_id')
             logger.info('Fetched order data')
 
             order_qty_map = {data['order_key'] : data for data in order_data}
-            order_wip = Order_WIPDetails.objects.filter(order__in = order_keys).values('dept','item_code','order','wip_on_hand','mfg_balance','entered_on')
+            order_wip = Order_WIPDetails.objects.filter(order__in = order_keys).values('dept','item_code','order','wip_on_hand','mfg_balance','entered_on','exited_on')
             logger.info('Fetched order wip data')
 
-            item_codes = set([data['item_code'] for data in order_wip])
-            dept_to_dept_mapping = {data.current_dept_id : data.next_dept_id for data in ItemDeptMapping.objects.filter(item_code__in = item_codes)}
             logger.info('Fetched dept to next dept mapping data')
 
             dept_wise_wip = {}
@@ -2562,7 +2564,7 @@ class DepartmentWiseWIPForOrdersView(APIView):
                 if data['order'] not in dept_wise_wip:
                     dept_wise_wip[data['order']] = {}
                 if 'total_qty' not in dept_wise_wip[data['order']]:
-                    dept_wise_wip[data['order']]['tq'] = order_dt.get('total_qty',0)
+                    dept_wise_wip[data['order']]['tq'] = order_dt.get('allocated_qty',0)
                     dept_wise_wip[data['order']]['li'] = order_dt.get('line_id',None)
                 if data['dept'] not in dept_wise_wip[data['order']]:
                     dept_wise_wip[data['order']][data['dept']] = {
@@ -2572,15 +2574,9 @@ class DepartmentWiseWIPForOrdersView(APIView):
                         'out' : 0
                     }
                 dept_wise_wip[data['order']][data['dept']]['int'] = data['entered_on']
+                dept_wise_wip[data['order']][data['dept']]['out'] = data['exited_on']
                 dept_wise_wip[data['order']][data['dept']]['woh'] += data['wip_on_hand']
                 dept_wise_wip[data['order']][data['dept']]['mfg'] += data['mfg_balance']
-
-            for order_key, order_data in dept_wise_wip.items():
-                for curr_dept, dept_data in order_data.items():
-                    if isinstance(curr_dept, int) and curr_dept in dept_to_dept_mapping:
-                        next_dept = dept_to_dept_mapping[curr_dept]
-                        if next_dept in order_data:
-                            dept_data['out'] = order_data[next_dept]['int']
 
             logger.info('Assigned the out date to the parent dept of order')
 
