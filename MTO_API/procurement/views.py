@@ -428,7 +428,7 @@ class GetProdDataAfterSimulationView(APIView):
                     "fka": 0,
                     "cn": projection_order.get("cust_name"),
                     "cc": projection_order.get("cust_code"),
-                    "od": datetime.strptime(projection_order.get("order_date")).date(),
+                    "od": projection_order.get("order_date"),
                     "odd": order['due_date'],
                     "ord": order["actual_released_date"],
                     "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])

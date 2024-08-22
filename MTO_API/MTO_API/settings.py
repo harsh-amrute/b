@@ -235,5 +235,15 @@ LOGGING = {
             'level': 'DEBUG',
             'propagate': True,
         },
+        'poogi': {
+            'handlers': ['file', 'console'],
+            'level': 'DEBUG',
+            'propagate': True,
+        },
+        'production': {
+            'handlers': ['file', 'console'],
+            'level': 'DEBUG',
+            'propagate': True,
+        },
     },
 }
