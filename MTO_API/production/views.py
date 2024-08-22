@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
-from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min
+from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -23,7 +23,7 @@ from collections import defaultdict
 from dateutil.relativedelta import relativedelta
 import numpy as np
 from mto_app.utils import OTIFTags
-
+from django.db.models.functions import Coalesce
 
 #Create your views here.
 
@@ -2409,7 +2409,6 @@ class DeptWiseBMReportView(APIView):
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
                         'route_name'  ,'item_desc'
                     )
-
             
             logger.info('Fetched order data')
             order_keys = [order['order_key'] for order in order_data]
@@ -2419,26 +2418,7 @@ class DeptWiseBMReportView(APIView):
             wip_data = {}
             order_elapsed_days = order_wip_details.values('order', 'dept', 'elapsed_days')
             order_elapsed_days_map = {(data['order'], data['dept']): data['elapsed_days'] for data in order_elapsed_days}
-            logger.info('Fetched order and department-wise elapsed days')
-
-            first_remarks = (
-                BMReportRemarks.objects
-                .values('order')
-                .annotate(max_added_on=Max('added_on'))
-                .order_by('order', 'max_added_on')
-            )
-
-            # Get the first remark for each order using the min_added_on
-            order_remarks_data = (
-                BMReportRemarks.objects
-                .filter(order__in=[item['order'] for item in first_remarks], added_on__in=[item['max_added_on'] for item in first_remarks],added_on__lt = date.today())
-                .values('order', 'dept', 'remark', 'added_on', 'added_by')
-                .order_by('order', 'added_on')
-            )
-            order_remarks_dict = {
-                item['order']: item
-                for item in order_remarks_data
-            }
+            logger.info('Fetched order and department-wise elapsed days')            
 
             for data in order_wip_details:
                 if data['order'] not in wip_data:
@@ -2468,12 +2448,41 @@ class DeptWiseBMReportView(APIView):
             order_data = order_data.filter(**filter_condition)
             logger.info('Filtered those orders whose WIP was available')
 
+            #collect order remarks data
+            order_remarks_map = {}
+            today_remark_subquery = BMReportRemarks.objects.filter(
+                order=OuterRef('order'),
+                added_on=date.today()
+            ).order_by('-added_on').values('remark')[:1]
+
+            # Subquery for remarks with the maximum date less than today
+            latest_remark_subquery = BMReportRemarks.objects.filter(
+                order=OuterRef('order'),
+                added_on__lt=date.today()
+            ).order_by('-added_on').values('remark')[:1]
+
+            # Annotate the queryset to get today's remark and the max date remark
+            remarks = BMReportRemarks.objects.filter(order__in=order_keys).values('order' ).annotate(
+                today_remark=Coalesce(Subquery(today_remark_subquery, remark=CharField()), Value('')),
+                latest_remark=Coalesce(Subquery(latest_remark_subquery, output_field=CharField()), Value(''))
+            ).distinct()
+            logger.info('Fetched today''s remark and latest remark for each order on BM report')
+
+            # Convert to list if needed or iterate directly
+            remark_data = list(remarks)
+            for data in remark_data:
+                if data['order'] not in order_remarks_map:
+                    order_remarks_map[data['order']] = {
+                        'r':  data['today_remark'],
+                        'lr': data['latest_remark']
+                    }
+            logger.info('created order wise remarks dictionary')
+
             data_for_grid = []
             for order in order_data:
                 wip = wip_data.get(order['order_key'], {})
                 elapsed_days = order_elapsed_days_map.get((order['order_key'], order['dept_id']), None)
-                latest_remark = order_remarks_dict.get(order['order_key'],{})
-                latest_remark = latest_remark.get('remark',None)
+                order_remarks = order_remarks_map.get(order['order_key'],{})
                 combined_data = {
                     'bpp': order['bpp'],
                     'ot': order['order_type'],
@@ -2498,7 +2507,8 @@ class DeptWiseBMReportView(APIView):
                     'rot': order['route_name'] if order['route_name'] else None,
                     'ed': wip.get('ed',0),
                     'da': elapsed_days,
-                    'lr' : latest_remark,
+                    'r' : order_remarks['r'],
+                    'lr' : order_remarks['lr'],
                     'rm': []
                 }
                 line_attribute = order['line_order_attributes']
@@ -2512,6 +2522,7 @@ class DeptWiseBMReportView(APIView):
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
             logger.info("Dept-wise BM report data has been fetched successfully")
+            print('paginated_response_data', paginated_response_data)
             return paginator.get_paginated_response(paginated_response_data, msg="Dept Wise data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as ex:
             logger.info(f'An exception occurred while fetching details for dept-wise BM report due to {str(ex)}')
