@@ -2864,7 +2864,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     for kit in kit_status_list:
                         key = (kit['on'], kit['lid'], item_code)
                         if key in calculated_full_kit_data:
-                            kit['full_kit_available'] = calculated_full_kit_data[key]
+                            kit['fka'] = calculated_full_kit_data[key]
 
                 logger.info('Fetched full kits available data based on Production Simulation table')
 

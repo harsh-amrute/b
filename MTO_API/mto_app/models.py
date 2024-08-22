@@ -2300,7 +2300,22 @@ class ProjectionOrderDetailsRaw(models.Model):
     def __str__(self):
         return f"{self.order_id}"
 
+# =======================================================
+# UnscheduleOrderData Model
+# =======================================================
+class UnscheduleOrderData(models.Model):
+    order_id = models.CharField(max_length=200)
+    line_item = models.CharField(max_length=200)
+    bpp = models.DecimalField(max_digits=13, decimal_places=3, null=True)
+    due_date = models.DateField(null=True)
+    release_date = models.DateField(null=True, blank=True)
+    vf_order_type = models.CharField(max_length=200)
 
+    class Meta:
+        db_table = 'Unschedule_OrderData'
+
+    def __str__(self):
+        return f"{self.order_id}"
 
 
 

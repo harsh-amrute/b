@@ -8,7 +8,8 @@ ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView,GetElapsedTimeDat
 OverAllBMReportView)
 
 from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
-AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView, TopFailureReasonsView)
+AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView, TopFailureReasonsView,
+TrendOfFailureReasonsView)
 
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
@@ -90,6 +91,6 @@ urlpatterns = [
     path('getLeadTimeData/',LeadTimeForOrdersView.as_view(),name='get lead time data for orders'),
     path('getTopFailureReasonsData/',TopFailureReasonsView.as_view(),name='Get top failure reasons'),
     path('getBomExplosionData/',BomLevelExplosionView.as_view(),name='bom level explosion'),
-    path('getOverAllBMReportData/',OverAllBMReportView.as_view(),name='get overall bm report data')
-    
+    path('getOverAllBMReportData/',OverAllBMReportView.as_view(),name='get overall bm report data'),
+    path('getTrendOfFailureReasonsData/',TrendOfFailureReasonsView.as_view(),name='Get top failure reasons'),
 ]
