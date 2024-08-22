@@ -15,7 +15,6 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField
-from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
 from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_and_whiskers
@@ -2395,6 +2394,8 @@ class DeptWiseBMReportView(APIView):
     )
     def get(self, request):
         try:
+            all_data = request.GET.get('alldata')
+            all_data_param = bool(int(all_data)) if all_data is not None else None
             wip_available = request.GET.get('avawip')
             wip_available_param = bool(int(wip_available)) if wip_available else None
             
@@ -2507,8 +2508,8 @@ class DeptWiseBMReportView(APIView):
                     'rot': order['route_name'] if order['route_name'] else None,
                     'ed': wip.get('ed',0),
                     'da': elapsed_days,
-                    'r' : order_remarks['r'],
-                    'lr' : order_remarks['lr'],
+                    'r' : order_remarks.get('r',None),
+                    'lr' : order_remarks.get('lr',None),
                     'rm': []
                 }
                 line_attribute = order['line_order_attributes']
@@ -2519,6 +2520,8 @@ class DeptWiseBMReportView(APIView):
                     combined_data.update(order_attribute)
                 data_for_grid.append(combined_data)
             
+            if all_data_param:
+                return api_response(data = data_for_grid,msg='Data for overall BM report fetched',status_code=status.HTTP_200_OK)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
             logger.info("Dept-wise BM report data has been fetched successfully")
@@ -4286,20 +4289,21 @@ class OverAllBMReportView(APIView):
             avawip = request.GET.get('avawip')
             if avawip is None:
                 return api_response(msg='avawip parameter is required', status_code=status.HTTP_400_BAD_REQUEST)
-
+            all_data = 1
             with transaction.atomic():
                 bm_report_view = DeptWiseBMReportView()
                 bm_report_request = request
                 bm_report_request.GET = request.GET.copy()  
                 bm_report_request.GET['page'] = request.GET.get('page')
                 bm_report_request.GET['page_size'] = request.GET.get('page_size')
+                bm_report_request.GET['alldata'] = all_data
                 bm_report_response = bm_report_view.get(request=bm_report_request)
                 
                 if bm_report_response.status_code != status.HTTP_200_OK:
                     raise Exception("BM report data fetching failed")
                 logger.info('Data has been fetched from the dept wise bm report')
                 
-                bm_report_data = bm_report_response.data.get('data',{}).get('results',{})  
+                bm_report_data = bm_report_response.data.get('data',{})
                 
                 order_keys = [order['ok'] for order in bm_report_data]
 
