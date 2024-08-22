@@ -165,6 +165,15 @@ def get_past_month_dates(todays_date, months_back):
         return first_day_target_month, last_day_target_month
 
     
-
-    
-    
+def get_item_batchsize(item_codes):
+    batch_size_map = {}
+    if item_codes:
+        filter_condition = {'item_code__in' : item_codes}
+    else:
+        filter_condition= {}
+    batchsize_itemcode_map = MasterItemProductionBatchsize.objects.filter(**filter_condition).values('item_code','batch_size')
+    logger.info('batch size has been fetched successfully')
+    for data in batchsize_itemcode_map:
+        if data['item_code'] not in batch_size_map:
+            batch_size_map[data['item_code']] = data['batch_size']
+    return batch_size_map
