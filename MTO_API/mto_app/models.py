@@ -1573,7 +1573,7 @@ class BatchwiseProductionOrderAllocation(models.Model):
     stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3)
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50,null=True, blank=True)
-    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    open_po = models.DecimalField(max_digits=13, decimal_places=3)
  
     class Meta:
         db_table = "Batchwise_Production_OrderAllocation"
@@ -2011,7 +2011,7 @@ class BatchwiseOrderAllocation(models.Model):
     stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3)
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50)
-    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    open_po = models.DecimalField(max_digits=13, decimal_places=3)
  
     class Meta:
         db_table = 'Batchwise_OrderAllocation'
@@ -2064,7 +2064,7 @@ class BatchwiseComponentAllocation(models.Model):
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50, null=True, blank=True)
     simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
-    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    open_po = models.DecimalField(max_digits=13, decimal_places=3)
     item_srl_no = models.CharField(max_length=100)
 
     class Meta:

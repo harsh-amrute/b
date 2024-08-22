@@ -838,6 +838,8 @@ class GetOpenSODetailsView(APIView):
             for combined_data in filtered_data:
                 order_id = combined_data["on"]
                 line_id = combined_data["oli"]
+                fk_order_qty = combined_data["oq"]
+                order_status = combined_data["kit_value"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
 
                 # Calculate batch size
@@ -847,10 +849,15 @@ class GetOpenSODetailsView(APIView):
 
                 # Find parent_code based on min_rm_item_code
                 parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm and allocation['order_id'] == order_id), None)
-                
+
                 # Fetch component_qty from bom_detail_dict and calculate fka_value
                 component_qty = bom_detail_dict.get((min_rm, parent_code))
-                fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
+                
+                if order_status == "FK":
+                    fka_value = fk_order_qty
+                else:
+                    fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
+                
 
                 combined_data["bs"] = bs_value
                 combined_data["fka"] = fka_value
@@ -1932,7 +1939,7 @@ class ProcurementPlanningSimulationView(APIView):
             stocks = data.get('stock', [])
 
             # Fetch Allocation Configuration 
-            system_type = DBRSettings.objects.get(flag="ComponentAllocationType").value
+            system_type = DBRSettings.objects.get(flag="BOM Component Allocation Type").value
             logger.info('Fetched value from DBR Setting table')
 
             # Fetch the list of all orders from Allocation Sequence table
