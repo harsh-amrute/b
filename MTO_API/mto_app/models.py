@@ -1631,7 +1631,7 @@ class BatchwiseProductionComponentAllocation(models.Model):
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50, null=True, blank=True)
     simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
-    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    open_po = models.DecimalField(max_digits=13, decimal_places=3)
     item_srl_no = models.CharField(max_length=100)
 
     class Meta:
@@ -1729,7 +1729,7 @@ class BatchwiseProductionSimulationComponentAllocation(models.Model):
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50, null=True, blank=True)
     simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
-    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    open_po = models.DecimalField(max_digits=13, decimal_places=3)
     item_srl_no = models.CharField(max_length=100)
 
     class Meta:
@@ -1801,7 +1801,7 @@ class BatchwiseProcurementComponentAllocation(models.Model):
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50, null=True, blank=True)
     simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
-    open_PO = models.DecimalField(max_digits=13, decimal_places=3)
+    open_po = models.DecimalField(max_digits=13, decimal_places=3)
     item_srl_no = models.CharField(max_length=100)
 
     class Meta:
