@@ -13,7 +13,7 @@ from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Prefetch
 import logging
-from django.db.models import Sum, Q ,Count,CharField, Value, DecimalField, F, DateField, IntegerField
+from django.db.models import Sum, Q ,Count,CharField, Value, DecimalField, F, DateField, IntegerField, Case, When
 from django.utils import timezone
 from math import modf
 from decimal import Decimal
@@ -933,6 +933,28 @@ class GetMaterialRequirementDataView(APIView):
             order_id_list = [order['order_id'] for order in orders]
             line_id_list = [order['line_id'] for order in orders]
 
+            eco_stock = EcoStock.objects.filter(item_code__in=leaf_item_codes,).values('item_code').annotate(
+                in_stk=Case(
+                    When(type='StockInHand', then='quantity'),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                ),
+                in_transit=Case(
+                    When(type__in=['StockInQC', 'StockInTransit'], then=Sum('quantity')),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                )
+            )
+
+            pending_po = PendingOrder.objects.filter(item_code__in = leaf_item_codes, type__in = 'Pending_PO' ).values('item_code', 'type', 'order_qty')
+
+            for stock in eco_stock:
+                stock['ppo'] = 0
+                if pending_po:
+                    for ppo in pending_po:
+                        if stock['item_code'] == ppo['item_code']:
+                            stock['ppo'] = ppo['order_qty']
+
             # Fetch data from BatchwiseComponentAllocation records based on orders and leaf nodes
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
                 order_id__in=order_id_list,
@@ -982,8 +1004,27 @@ class GetMaterialRequirementDataView(APIView):
                     "nooi": summary["nooi"],
                     "rmr": summary["rmr"],
                     "msrm": summary["rmr"],
-                    "rd": release_date
+                    "rd": release_date,
+                    "net_r": 0,
+                    "rmh": 0,
+                    "rmt": 0,
+                    "ppo": 0
                 })
+
+            print('eco_stock--------------------------------------',eco_stock)
+
+            for rm in data:
+                for stock in eco_stock:
+                    # print('stock----------------------',stock)
+                    if rm['rmc'] == stock['item_code']:
+                        rm["rmh"] = stock['in_stk']
+                        rm["rmt"] = stock['in_transit']
+                        rm["ppo"] = stock['ppo']
+            logger.info("merged additional attributes in data")
+
+            for rm in data:
+                rm['net_r'] = rm['rmr'] - rm['rmh'] - rm['ppo']
+            logger.info("net requirement attribute is updated data")
 
             # Sort the data based on "rmc": item_code in alphabetical order
             data.sort(key=lambda x: sort_key(x["rmc"]))
@@ -1036,6 +1077,28 @@ class GetMaterialRequirementDayWiseDataView(APIView):
             order_id_list = [order['order_id'] for order in orders]
             line_id_list = [order['line_id'] for order in orders]
 
+            eco_stock = EcoStock.objects.filter(item_code__in=leaf_item_codes,).values('item_code').annotate(
+                in_stk=Case(
+                    When(type='StockInHand', then='quantity'),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                ),
+                in_transit=Case(
+                    When(type__in=['StockInQC', 'StockInTransit'], then=Sum('quantity')),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                )
+            )
+
+            pending_po = PendingOrder.objects.filter(item_code__in = leaf_item_codes).values('item_code', 'type', 'order_qty')
+
+            for stock in eco_stock:
+                stock['ppo'] = 0
+                if pending_po:
+                    for ppo in pending_po:
+                        if stock['item_code'] == ppo['item_code']:
+                            stock['ppo'] = ppo['order_qty']
+
             # Fetch data from BatchwiseComponentAllocation records based on orders and leaf nodes
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
                 order_id__in=order_id_list,
@@ -1085,8 +1148,22 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                     "nooi": summary["nooi"],
                     "rmr": summary["rmr"],
                     "msrm": summary["rmr"],
-                    "rd": release_date
+                    "rd": release_date,
+                    "net_r": 0,
+                    "rmh": 0,
+                    "rmt": 0,
+                    "ppo": 0
                 })
+
+            for rm in data:
+                for stock in eco_stock:
+                    if rm['rmc'] == stock['item_code']:
+                        rm["rmh"] = stock['in_stk']
+                        rm["rmt"] = stock['in_transit']
+                        rm["ppo"] = stock['ppo']
+
+            for rm in data:
+                rm['net_r'] = rm['rmr'] - rm['rmh'] - rm['ppo']
 
             # Sort the data based on "rmc": item_code in alphabetical order
             data.sort(key=lambda x: sort_key(x["rmc"]))
