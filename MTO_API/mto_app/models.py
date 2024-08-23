@@ -629,7 +629,7 @@ class OrderData(models.Model):
     is_rm_released = models.BooleanField(default=False)
     major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='order_data_poogi_major_reason', null=True, blank=True)
     minor_reason = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='order_data_poogi_minor_reason', null=True, blank=True)
-    total_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+    total_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True, default=0)
     pending_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     allocated_fg = models.DecimalField(max_digits=13,decimal_places=3,null=True,blank=True)
