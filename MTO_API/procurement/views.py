@@ -34,11 +34,19 @@ class ProcurementPlanningView(APIView):
                 type=openapi.TYPE_STRING,
                 
             ),
+            openapi.Parameter(
+                'ca',
+                openapi.IN_QUERY,
+                description='Pass the all order parameter',
+                type=openapi.TYPE_INTEGER
+            )
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
     def get(self, request, format=None):
         try:
+            completely_available = request.GET.get('ca')
+            completely_available_param = bool(int(completely_available)) if completely_available else None
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
 
@@ -121,11 +129,11 @@ class ProcurementPlanningView(APIView):
 
                 (rm_object, total_oq, total_soh, total_siqc, total_sit, color_count) = self.process_order_data(order_ids, component_item_code, rm_object, mto_orderdata_map, projection_order_map, component_allocation_map)
 
-                rm_object["req"] = total_oq
-                rm_object["soh"] = total_soh
-                rm_object["siqc"] = total_siqc
-                rm_object["sit"] = total_sit
-                rm_object["tsfs"] = total_soh
+                rm_object["req"] = total_oq if total_oq else 0
+                rm_object["soh"] = total_soh if total_soh else 0
+                rm_object["siqc"] = total_siqc if total_siqc else 0
+                rm_object["sit"] = total_sit if total_sit else 0
+                rm_object["tsfs"] = total_soh if total_soh else 0
 
                 total_orders = sum(color_count.values())
                 if total_orders > 0:
@@ -134,7 +142,12 @@ class ProcurementPlanningView(APIView):
                     color_percentages = {color: 0 for color in color_count}
 
                 rm_object["cp"] = [color_percentages]
-                response_data.append(rm_object)
+
+                if completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) == 0:
+                    response_data.append(rm_object)
+                else:
+                    if (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) != 0:
+                        response_data.append(rm_object)
             logger.info("Procurement report data prepared successfully")
 
             paginator = CustomPagination()
@@ -244,6 +257,7 @@ class ProcurementPlanningView(APIView):
 
         logger.info("Processed order data for component_item_code")
         return rm_object, total_oq, total_soh, total_siqc, total_sit, color_count
+
 
 # Patch API to update simulated quantity
 class BatchwiseComponentAllocationUpdateAtSimulationView(APIView):
