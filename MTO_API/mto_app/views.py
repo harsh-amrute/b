@@ -395,7 +395,8 @@ class CCRGroupMasterView(APIView):
                     ccr_info = {
                         'ccr_id': ccr.ccr_id,
                         'ccr_code': ccr.ccr_code,
-                        'ccr_name': ccr.ccr_name
+                        'ccr_name': ccr.ccr_name,
+                        'plant' : ccr.plant.plant_id if ccr.plant is not None else None
                     }
                     if isWorkingHourrequired:
                         ccr_info['whpd'] = ccr.working_hours_per_day
