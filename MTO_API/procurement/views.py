@@ -7,7 +7,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -1116,13 +1116,15 @@ class GetProdDataForRMPMCoverageView(APIView):
             graphflag =request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             ninety_days_from_today = date.today() + timedelta(days=90)
-            orders = OrderData.objects.filter(actual_released_date__gt = date.today(),is_rm_released = False,planned_release_date__lte = ninety_days_from_today).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
+            orders = OrderData.objects.filter(actual_released_date__gt = date.today(),is_rm_released = False,planned_release_date__lte = ninety_days_from_today,planned_release_date__gt = date.today()).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
             'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name',
             'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_description','line_id','total_qty')
             logger.info('Orders fetched from the orderData')
             order_ids = [order['order_id'] for order in orders]
             item_codes = [ord['item'] for ord in orders]
+            
 
+            item_batch_size_map = get_item_batchsize(item_codes)
             #fetching the leaf nodes using common fucntions
             component_item_codes = fetch_leaf_nodes()
             logger.info("Fetched projection orders")
@@ -1131,7 +1133,7 @@ class GetProdDataForRMPMCoverageView(APIView):
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
                     order_id__in=order_ids,
                     line_item__in=[po['line_id'] for po in orders]
-            ).values('order_id', 'line_item', 'item_code', 'order_qty','order_remaining','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','plant_code','open_PO')
+            ).values('order_id', 'line_item', 'item_code', 'order_qty','order_remaining','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','plant_code','open_po')
             batchwise_data_fk = {(fk['order_id'],fk['item_code']) : fk for fk in batchwise_component_allocations}
             
             
@@ -1166,7 +1168,7 @@ class GetProdDataForRMPMCoverageView(APIView):
                                 "oq" : items['order_qty'],
                                 "soh" : items['stock_on_hand'],
                                 "sit" : items['stock_in_qc'] + items['stock_in_transit'],
-                                "po" : items['open_PO'],
+                                "po" : items['open_po'],
                                 "or" : items['order_remaining'],
                                 'rmto' : items['stock_in_qc'] + items['stock_in_transit'] + items['stock_on_hand'] 
                             }
@@ -1175,7 +1177,7 @@ class GetProdDataForRMPMCoverageView(APIView):
                     allocated_dict[rm_keys]['total_soh'] += items['stock_on_hand']
                     allocated_dict[rm_keys]['total_sit'] += items['stock_in_transit'] + items['stock_in_qc']
                     allocated_dict[rm_keys]['total_or'] += items['order_remaining']
-                    allocated_dict[rm_keys]['total_po'] += items['open_PO']
+                    allocated_dict[rm_keys]['total_po'] += items['open_po']
             
             data = []
             for order in orders:
@@ -1225,17 +1227,17 @@ class GetProdDataForRMPMCoverageView(APIView):
                 component_qty = bom_details_dict.get((min_rm,parent_code))
                 #calculating the minimum batchsize in the rm
 
-                batch_size = round((rm_qty / combined_data['oq']) * bsize,2)
-                fullkit_val = batch_size
+                batch_size = round((rm_qty / combined_data['oq']) * bsize,2) if combined_data['oq'] is not None else 0
+                fullkit_val = item_batch_size_map.get(combined_data['ic'],0)
                 fka_val = round(fullkit_val,0)
-                combined_data['bs'] = batch_size
+                combined_data['bs'] = item_batch_size_map.get(combined_data['ic'],0)
                 combined_data['soh'] = allocation_data['total_soh']
                 combined_data['sit'] = allocation_data['total_sit']
-                combined_data['po'] = allocation_data['total_sit']
+                combined_data['po'] = allocation_data['total_po']
                 combined_data['or'] = allocation_data['total_or']
 
                 #calculating the full kit availability percentage
-                if combined_data['oq'] != 0:
+                if combined_data['oq'] != 0 and combined_data['oq'] is not None:
                     fka_percentage = (fka_val / combined_data['oq'])*100
                 else:
                     fka_percentage = 0
