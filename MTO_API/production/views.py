@@ -515,7 +515,13 @@ class GetOrdersForDDQView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
-    def get(self, request):
+    def get(self,request):
+        return self.getOrderForDDQ(request)
+    
+    def put(self,request):
+        return self.getOrderForDDQ(request,method = 'PUT')
+
+    def getOrderForDDQ(self, request,method = 'GET'):
         try:
             filter_data = request.data
             isFetchOnlyUnScheduledOrders = request.GET.get('unSch')
@@ -2407,12 +2413,19 @@ class DeptWiseBMReportView(APIView):
             400: openapi.Response(description="Bad request"),
         }
     )
-    def get(self, request):
+    def get(self,request):
+        return self.getDeptWiseBMreport(request)
+    
+    def put(self,request):
+        return self.getDeptWiseBMreport(request,method = 'PUT')
+
+    def getDeptWiseBMreport(self, request,method = 'GET'):
         try:
             all_data = request.GET.get('alldata')
             all_data_param = bool(int(all_data)) if all_data is not None else None
             wip_available = request.GET.get('avawip')
             wip_available_param = bool(int(wip_available)) if wip_available else None
+            filter_data = request.data
             
             # Query the required fields from OrderData
             order_data = OverallBMReport.objects.all().values(
@@ -2555,7 +2568,6 @@ class DeptWiseBMReportView(APIView):
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
             logger.info("Dept-wise BM report data has been fetched successfully")
-            print('paginated_response_data', paginated_response_data)
             return paginator.get_paginated_response(paginated_response_data, msg="Dept Wise data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as ex:
             logger.info(f'An exception occurred while fetching details for dept-wise BM report due to {str(ex)}')
