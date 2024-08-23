@@ -13,7 +13,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params
+from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -523,6 +523,7 @@ class GetOrdersForDDQView(APIView):
 
     def getOrderForDDQ(self, request,method = 'GET'):
         try:
+            filter_applied = False
             filter_data = request.data
             isFetchOnlyUnScheduledOrders = request.GET.get('unSch')
             isFetchOnlyUnScheduledOrders = bool(int(isFetchOnlyUnScheduledOrders)) if isFetchOnlyUnScheduledOrders is not None else False
@@ -538,19 +539,22 @@ class GetOrdersForDDQView(APIView):
                 'customer__attribute', 'customer__cust_name', 'market_based_order_type',
                 'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
                 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
-                'computed_dd','order_attributes','line_order_attributes'
+                'computed_dd','order_attributes','line_order_attributes','vf_order_type'
             ).order_by('expected_due_date', 'order_id')
             logger.info('Fetched the orders for scheduling')
-
             orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling, filter_data)
-
+            
             order_keys = [order['order_key'] for order in orders_for_scheduling]
             buffer_data = OrderBufferMapping.objects.filter(order__in=order_keys).values(
                 'order', 'buffer', 'buffer__buffer_size', 'buffer__buffer_type__buffer_type', 'buffer__buffer_code')
             logger.info('Fetched buffer data for the orders')
             
-            buffer_code_order_mapping = {(order['order'], (order['buffer__buffer_type__buffer_type']).lower()): order['buffer__buffer_code'] for order in buffer_data}
+            if filter_data:
+                buffer_data ,buffer_data_applied= filter_buffer_data_by_params(buffer_data,filter_data)
+                filter_applied = filter_applied or buffer_data_applied
 
+            buffer_code_order_mapping = {(order['order'], (order['buffer__buffer_type__buffer_type']).lower()): order['buffer__buffer_code'] for order in buffer_data}
+        
             order_buffer_map = {}
             order_buffer_size_map = {}
             for data in buffer_data:
@@ -572,7 +576,9 @@ class GetOrdersForDDQView(APIView):
                     item_attribute_map[order['customer__cust_code']] = order['customer__attribute']
 
             logger.info('Fetched the Item and Customer attributes for the order to be scheduled')
-
+            
+            if filter_applied:
+                orders_for_scheduling = orders_for_scheduling.filter(order_key__in = [data['order_key'] for data in buffer_data])
 
             data = []
             for order in orders_for_scheduling:
@@ -584,6 +590,7 @@ class GetOrdersForDDQView(APIView):
                     'oid': order['order_id'],
                     'ok': order['order_key'],
                     'lid': order['line_id'],
+                    'ides' : order['item__item_description'],
                     'itemt': order['item__item_type__item_type'],
                     'itid' : order['item__item_type__item_type_id'],
                     'mbot': order['market_based_order_type'],
@@ -605,6 +612,7 @@ class GetOrdersForDDQView(APIView):
                     'rid': order['route__route_id'],
                     'rn': order['route__route_name'],
                     'plid': order['plant__plant_id'],
+                    'ot' : order['vf_order_type'],
                     'childs': []
                 }
                 line_attributes = order['line_order_attributes']
@@ -1034,6 +1042,7 @@ class AssignDueDateView(APIView):
                             'ok': openapi.Schema(type=openapi.TYPE_STRING, description='order key to update due date'),
                             'dd': openapi.Schema(type=openapi.TYPE_STRING, format='date', description='due date to be assigned'),
                             'rd': openapi.Schema(type=openapi.TYPE_STRING, format='date', description='release date for order'),
+                            'ccr' : openapi.Schema(type=openapi.TYPE_INTEGER,description='max fol ccr'),
                             'pobsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='post order buffer size for order')
                         },
                         required=['ok', 'dd', 'rd']
@@ -1050,8 +1059,15 @@ class AssignDueDateView(APIView):
             if not order_data:
                 return api_response('The orders and due date cannot be empty',status_code=status.HTTP_400_BAD_REQUEST)
 
-            order_keys = [order['ok'] for order in order_data]
+            order_keys = []
+            ccrs = []
+            for order in order_data:
+                order_keys.append(order['ok'])
+                ccrs.append(order['ccr'])
+
             order_instances = OrderData.objects.filter(order_key__in = order_keys)
+            ccr_instances = CCRMaster.objects.filter(ccr_id__in = ccrs)
+            ccr_instance_map = {ccr.ccr_id : ccr for ccr in ccr_instances}
             logger.info('Orders has been fetched for which due date has to be assigned')
 
             # Todays date for updating the scheduled on column
@@ -1070,11 +1086,13 @@ class AssignDueDateView(APIView):
                 order_info = order_info_dict.get(order_key)
                 post_order_buffer_size = order_info['pobsz'] if order_info['pobsz'] else None
                 due_date = datetime.strptime(order_info['dd'], '%Y-%m-%d').date()
+                ccr = order_info['ccr']
                 release_date = order_info['rd']
                 order.planned_release_date = release_date
                 order.post_order_buffer_size = post_order_buffer_size
                 order.due_date = due_date
                 order.scheduled_on = todays_date
+                order.ccr = ccr_instance_map.get(ccr,None)
                 if auto_release:
                     order.actual_released_date = release_date
                     order.is_rm_released = True
@@ -1091,7 +1109,8 @@ class AssignDueDateView(APIView):
                 'due_date',
                 'is_rm_released',
                 'actual_released_date',
-                'planned_release_date'
+                'planned_release_date',
+                'ccr'
             }
 
             logger.info('Data processed for due date updation')
