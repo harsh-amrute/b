@@ -1002,7 +1002,7 @@ class GetMaterialRequirementDataView(APIView):
                     "rmc": item_code,
                     "rmd": description if description else '',
                     "nooi": summary["nooi"],
-                    "rmr": summary["rmr"],
+                    "rmr": summary["rmr"] if summary["rmr"] else 0, 
                     "msrm": summary["rmr"],
                     "rd": release_date,
                     "net_r": 0,
