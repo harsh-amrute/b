@@ -35,7 +35,7 @@ class ProcurementPlanningView(APIView):
                 
             ),
             openapi.Parameter(
-                'cava',
+                'ca',
                 openapi.IN_QUERY,
                 description='Pass the all order parameter',
                 type=openapi.TYPE_INTEGER
@@ -45,7 +45,7 @@ class ProcurementPlanningView(APIView):
     )
     def get(self, request, format=None):
         try:
-            completely_available = request.GET.get('ao')
+            completely_available = request.GET.get('ca')
             completely_available_param = bool(int(completely_available)) if completely_available else None
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
@@ -257,6 +257,7 @@ class ProcurementPlanningView(APIView):
 
         logger.info("Processed order data for component_item_code")
         return rm_object, total_oq, total_soh, total_siqc, total_sit, color_count
+
 
 # Patch API to update simulated quantity
 class BatchwiseComponentAllocationUpdateAtSimulationView(APIView):
