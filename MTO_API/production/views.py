@@ -3,6 +3,7 @@ from functools import reduce
 
 import math
 from operator import and_, or_,itemgetter
+from MTO_API.mto_app.models import AllocationSequence
 from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, 
 CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
@@ -656,7 +657,7 @@ class GetBOMLevelWiseAllocationDataView(APIView):
             level_wise_component_allocation = BatchwiseProductionComponentAllocation.objects.filter(order_id = order_id,line_item = line_id).values(
                     'srl_no', 'order_id', 'line_item', 'item_code', 'plant_code', 'parent_code', 'bom_level',
                     'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining',
-                    'identifier', 'simulated_qty', 'open_PO', 'item_srl_no'
+                    'identifier', 'simulated_qty', 'open_po', 'item_srl_no'
                 )
             logger.info('component allocations for the orders has been fetched')
 
@@ -1297,7 +1298,6 @@ class OrdersAtRiskView(APIView):
 
 # API to Update or process stock allocation on simulation
 class StockAllocationOnSimulationView(APIView):
-
     @swagger_auto_schema(
         manual_parameters=[
             openapi.Parameter(
@@ -1305,7 +1305,7 @@ class StockAllocationOnSimulationView(APIView):
                 openapi.IN_QUERY,
                 description="Pass the user name",
                 type=openapi.TYPE_STRING,
-
+                
             ),
             openapi.Parameter(
                 'is_simulated',
@@ -1318,14 +1318,15 @@ class StockAllocationOnSimulationView(APIView):
     )
     def post(self, request, *args, **kwargs):
         try:
-            orders = OrderData.objects.filter(is_rm_released=False).values('order_id', 'line_id', 'item', 'total_qty', 'bpp', 'vf_order_type', 'wh_code')
-            logger.info('Fetched Orders data records')
+            # Fetch the list of all orders from Allocation Sequence table
+            orders = AllocationSequence.objects.all().values('order_id','line_id','priority','sequence').order_by('priority', 'sequence')
+            logger.info('Fetched orders from Allocation Sequence table')
 
             username = request.GET.get('username')
             if not username:
                 logger.error("username parameter is required")
                 return api_response(error="username parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
-
+            
             is_simulated = request.GET.get('is_simulated')
             if is_simulated is None:
                 logger.error("is_simulated parameter is required")
@@ -1339,19 +1340,44 @@ class StockAllocationOnSimulationView(APIView):
                 excluded_orders = set(ExcludedOrders.objects.filter(username=username).values_list('order_id', 'line_item'))
 
                 # Filter out the excluded orders from the orders queryset
-                orders = [order for order in orders if (order['order_id'], order['line_id']) not in excluded_orders]
+                orders = orders.exclude(order_id__in=[eo[0] for eo in excluded_orders], line_id__in=[eo[1] for eo in excluded_orders])
                 logger.info('Excluded orders from the order data')
+
+            # Extract order_id and line_id from allocation_orders
+            allocation_order_ids = orders.values_list('order_id', 'line_id')
+
+            order_data_items = OrderData.objects.filter(
+                order_id__in=[oid for oid, lid in allocation_order_ids],
+                line_id__in=[lid for oid, lid in allocation_order_ids]
+            ).values('order_id', 'line_id', 'item','total_qty')
+
+            logger.info('Fetched records from Order data table')
+            
+            # Create a dictionary to map (order_id, line_id) to items
+            order_item_map = {(item['order_id'], item['line_id']): {'item': item['item'], 'total_qty': item['total_qty']} for item in order_data_items}
+
+            # Append the item and total qty to respective orders
+            filtered_orders = []
+            for order in orders:
+                key = (order['order_id'], order['line_id'])
+                if key in order_item_map:
+                    order['item'] = order_item_map[key]['item']
+                    order['total_qty'] = order_item_map[key]['total_qty']
+                    filtered_orders.append(order)
+
+            orders = filtered_orders
+            logger.info('Appended item and total qty to each order')
 
             # Extract item codes from orders
             item_codes = [order['item'] for order in orders]
-
+            
             # Fetch data from EcoStock
             eco_stock_data = EcoStock.objects.filter(
                 item_code__in=item_codes,
                 type__in=['StockInHand', 'StockInQC', 'StockInTransit']
             ).values('item_code', 'type','plant_code__plant_code','identifier').annotate(total_qty=Sum('quantity'))
             logger.info("Fetched EcoStock data")
-
+            
             # Create a dictionary to easily access eco stock data
             eco_stock_dict = {}
             for stock in eco_stock_data:
@@ -1360,17 +1386,17 @@ class StockAllocationOnSimulationView(APIView):
                 total_qty = stock['total_qty']
                 identifier = stock['identifier']
                 plant_code = stock['plant_code__plant_code']
-
+                
                 if item_code not in eco_stock_dict:
                     eco_stock_dict[item_code] = {'sih': 0, 'sqc': 0, 'sit': 0, 'plant_code': plant_code, 'identifier': identifier}
-
+                
                 if stock_type == 'StockInHand':
                     eco_stock_dict[item_code]['sih'] = total_qty
                 elif stock_type == 'StockInQC':
                     eco_stock_dict[item_code]['sqc'] = total_qty
                 elif stock_type == 'StockInTransit':
                     eco_stock_dict[item_code]['sit'] = total_qty
-
+            
             # Append eco stock data to orders
             for order in orders:
                 item_code = order['item']
@@ -1379,100 +1405,13 @@ class StockAllocationOnSimulationView(APIView):
                 else:
                     order.update({'sih': 0, 'sqc': 0, 'sit': 0, 'plant_code': None, 'identifier': None})
 
-            # Logic to calculate priority of orders
-            updated_records = []
-
-            # Fetch all SimulationConfiguration objects
-            all_configurations = list(SimulationConfiguration.objects.all())
-
-            # Create separate lists for MTA and MTO orders
-            mta_orders = [order for order in orders if order['vf_order_type'] == 'MTA']
-            mto_orders = [order for order in orders if order['vf_order_type'] == 'MTO']
-
-            # Fetch all relevant MTA stock data in a single query
-            mta_stock_data = MTAStockGITData.objects.filter(
-                sku_code__in=[order['item'] for order in mta_orders],
-                wh_code__in=[order['wh_code'] for order in mta_orders]
-            ).values('sku_code', 'wh_code', 'virtual_norm', 'norm', 'cbr_days', 'dispatch_color')
-            logger.info('Fetched MTA Stock data records')
-
-            mta_stock_dict = defaultdict(list)
-            for stock in mta_stock_data:
-                mta_stock_dict[(stock['sku_code'], stock['wh_code'])].append(stock)
-
-            # Iterate over MTA orders to apply configurations
-            for mta_order in mta_orders:
-                mta_stock_orders = mta_stock_dict[(mta_order['item'], mta_order['wh_code'])]
-
-                # Iterate over mta_stock_orders and apply configurations
-                for mta_stock in mta_stock_orders:
-                    cbr = mta_stock.get('cbr_days')
-                    virnorm = mta_stock.get('virtual_norm')
-                    norm = mta_stock.get('norm')
-                    dc = mta_stock.get('dispatch_color')
-
-                    # Filter configurations for MTA order type
-                    applicable_configurations = [config for config in all_configurations if config.vf_ordertype == "MTA"]
-
-                    # Apply Norm Calculation filter
-                    if virnorm is not None and norm is not None:
-                        if virnorm > norm:
-                            applicable_configurations = [config for config in applicable_configurations if config.norm_calc == 'VNgrN']
-                        elif virnorm == norm:
-                            applicable_configurations = [config for config in applicable_configurations if config.norm_calc == 'VNeqN']
-
-                    # Apply CBR filter
-                    if cbr is not None:
-                        applicable_configurations = [
-                            config for config in applicable_configurations
-                            if (config.cbr_min is None or config.cbr_min <= cbr) and
-                            (config.cbr_max is None or config.cbr_max > cbr)
-                        ]
-
-                    # Apply Dispatch Color filter
-                    if dc is not None:
-                        applicable_configurations = [config for config in applicable_configurations if dc.lower() in config.dispatch_color.lower()]
-
-                    # Check if any configurations match the criteria
-                    if applicable_configurations:
-                        priority_value = applicable_configurations[0].priority
-                        mta_order['priority'] = priority_value
-                        updated_records.append(mta_order)
-                        break
-
-            logger.info('Calculated priority of each order')
-            # Iterate over MTO orders to apply configurations
-            for mto_order in mto_orders:
-                bpp = mto_order.get('bpp')
-
-                # Filter configurations for MTO order type
-                applicable_configurations = [config for config in all_configurations if config.vf_ordertype == "MTO"]
-
-                # Apply BPP filter to configurations
-                if bpp is not None:
-                    applicable_configurations = [
-                        config for config in applicable_configurations
-                        if (config.bpp_min is None or config.bpp_min <= bpp) and
-                        (config.bpp_max is None or config.bpp_max > bpp)
-                    ]
-
-                # Check if any configurations match the criteria
-                if applicable_configurations:
-                    priority_value = applicable_configurations[0].priority
-                    mto_order['priority'] = priority_value
-                    updated_records.append(mto_order)
-
-            # Sort the updated_records by priority
-            updated_records.sort(key=lambda x: x['priority'])
-
             # Prepare BatchwiseProductionOrderAllocation instances
             batchwise_orders = []
 
             # Delete all existing records in BatchwiseProductionOrderAllocation table
             BatchwiseProductionOrderAllocation.objects.all().delete()
-
-            for order in updated_records:
-
+            
+            for order in orders:
                 plant_code = order['plant_code'] if order['plant_code'] is not None else "None"
 
                 batchwise_order = BatchwiseProductionOrderAllocation(
@@ -1489,7 +1428,7 @@ class StockAllocationOnSimulationView(APIView):
                     open_PO=0
                 )
                 batchwise_orders.append(batchwise_order)
-
+            
             logger.info('Records to the Batchwise Production Order Allocation Table added successfully')
 
             # Bulk create BatchwiseProductionOrderAllocation instances
@@ -1497,7 +1436,7 @@ class StockAllocationOnSimulationView(APIView):
                 BatchwiseProductionOrderAllocation.objects.bulk_create(batchwise_orders, batch_size=1000)
 
             #Add records to the Calulcate Production BOM Requirement Table
-            production_bom_requirements = self.add_bom_requirement(updated_records)
+            production_bom_requirements = self.add_bom_requirement(orders)
 
             #Add records to the Batchwise Production Component Allocation/Simulation Table
             final_component_item_codes = self.add_component_allocations(is_simulated,production_bom_requirements)
@@ -1507,43 +1446,43 @@ class StockAllocationOnSimulationView(APIView):
         except Exception as e:
             logger.error(f'Error occurred: {e}')
             return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
-
+        
     #Add records to the Calculate Production BOM Requirement Table
-    def add_bom_requirement(self, updated_records):
+    def add_bom_requirement(self, orders):
         # Extract order_ids and line_items from batchwise_orders
-        batchwise_order_ids = [order['order_id'] for order in updated_records]
-        batchwise_line_items = [order['line_id'] for order in updated_records]
+        batchwise_order_ids = [order['order_id'] for order in orders]
+        batchwise_line_items = [order['line_id'] for order in orders]
 
         batchwise_order_allocations = BatchwiseOrderAllocation.objects.filter(
             order_id__in=batchwise_order_ids,
             line_item__in=batchwise_line_items
         ).values('order_id', 'line_item', 'item_code', 'order_remaining')
 
-
         # Initialize lists to store order_id, line_item, and priority
         allocations_dict = {
             (alloc['order_id'], alloc['line_item']): alloc
             for alloc in batchwise_order_allocations
         }
- 
+
         matching_orders = []
         non_matching_orders = []
- 
-        for order in updated_records:
+
+        for order in orders:
             order_id = order['order_id']
             line_item = order['line_id']
             expected_order_remaining = order['total_qty'] - order['sih'] - order['sqc'] - order['sit']
-           
+            
             # Use the dictionary for fast lookup
             matching_allocation = allocations_dict.get((order_id, line_item))
-           
+            
             if matching_allocation:
                 if matching_allocation['order_remaining'] == expected_order_remaining:
                     matching_orders.append({
                         'order_id': order_id,
                         'line_item': line_item,
                         'priority': order['priority'],
-                        'order_remaining': expected_order_remaining
+                        'order_remaining': expected_order_remaining,
+                        'sequence': order['sequence']
                     })
                 else:
                     multiplier = expected_order_remaining / matching_allocation['order_remaining']
@@ -1551,7 +1490,8 @@ class StockAllocationOnSimulationView(APIView):
                         'order_id': order_id,
                         'line_item': line_item,
                         'priority': order['priority'],
-                        'order_remaining': multiplier
+                        'order_remaining': multiplier,
+                        'sequence': order['sequence']
                     })
 
         # Fetch CalculateBOMRequirement objects for matching_orders and non_matching_orders
@@ -1559,6 +1499,12 @@ class StockAllocationOnSimulationView(APIView):
             Q(order_id__in=[order['order_id'] for order in matching_orders + non_matching_orders]) &
             Q(line_item__in=[order['line_item'] for order in matching_orders + non_matching_orders])
         )
+
+        # Check if calculate_bom_requirements is empty
+        if not calculate_bom_requirements.exists():
+            logger.info('No BOM requirements found for the given orders.')
+            return []
+            # return api_response(msg='No BOM requirements found for the given orders in Calculate BOM Requirement table.', status_code=status.HTTP_400_BAD_REQUEST)
 
         # Delete all existing records in CalculateProductionBOMRequirement table
         CalculateProductionBOMRequirement.objects.all().delete()
@@ -1582,6 +1528,7 @@ class StockAllocationOnSimulationView(APIView):
                         item_srl_no=bom_requirement.item_srl_no
                     )
                     production_bom_requirement.priority = order['priority']
+                    production_bom_requirement.sequence = order['sequence']
                     production_bom_requirements.append(production_bom_requirement)
 
             for order in non_matching_orders:
@@ -1599,10 +1546,11 @@ class StockAllocationOnSimulationView(APIView):
                         item_srl_no=bom_requirement.item_srl_no
                     )
                     production_bom_requirement.priority = order['priority']
+                    production_bom_requirement.sequence = order['sequence']
                     production_bom_requirements.append(production_bom_requirement)
 
-        # Sort production_bom_requirements by priority
-        production_bom_requirements.sort(key=lambda x: x.priority)
+        # Sort production_bom_requirements by priority and sequence
+        production_bom_requirements.sort(key=lambda x: (x.priority, x.sequence))
 
         # Bulk create CalculateProductionBOMRequirement instances
         with transaction.atomic():
@@ -1621,7 +1569,8 @@ class StockAllocationOnSimulationView(APIView):
                 'plant_code': req.plant_code,
                 'priority': req.priority,
                 'component_item_code': req.component_item_code,
-                'component_requirement': req.component_requirement
+                'component_requirement': req.component_requirement,
+                'sequence': req.sequence
             }
             for req in production_bom_requirements
         ]
@@ -1656,7 +1605,7 @@ class StockAllocationOnSimulationView(APIView):
         # Combine all Q objects into a single query using OR
         batchwise_combined_q = reduce(or_, batchwise_q_list)
 
-        # Fetch data from BatchwiseComponentAllocation records based on order id, line item, and srl no
+        # Fetch data from BatchwiseComponentAllocation records based on order id, line item, and srl_no
         batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
             batchwise_combined_q
         )
@@ -1672,15 +1621,15 @@ class StockAllocationOnSimulationView(APIView):
 
         # Create a dictionary to map (order_id, line_item) to component_requirement
         component_requirement_map = {
-            (detail['order_id'], detail['line_item'], detail['srl_no']): (detail['component_requirement'], detail['priority'])
+            (detail['order_id'], detail['line_item'], detail['srl_no']): (detail['component_requirement'], detail['priority'], detail['sequence'])
             for detail in component_details
         }
 
         for comp_alloc in batchwise_component_allocations:
 
-            # Fetch component_requirement and priority using order_id, line_item, and srl_no
+            # Fetch component_requirement priority and sequence using order_id, line_item, and srl_no
             component_key = (comp_alloc.order_id, comp_alloc.line_item, comp_alloc.srl_no)
-            component_requirement, priority = component_requirement_map.get(component_key, (0, None))
+            component_requirement, priority, sequence= component_requirement_map.get(component_key, (0, None))
 
             # Initialize allocated quantities
             stock_on_hand_alloc = 0
@@ -1723,10 +1672,11 @@ class StockAllocationOnSimulationView(APIView):
                 item_srl_no=comp_alloc.item_srl_no
             )
             batchwise_comp_alloc_order.priority = priority
+            batchwise_comp_alloc_order.sequence = sequence
             batchwise_comp_alloc_orders.append(batchwise_comp_alloc_order)
-
-        # Sort production_bom_requirements by priority
-        batchwise_comp_alloc_orders.sort(key=lambda x: x.priority)
+        
+        # Sort production_bom_requirements by priority and sequence
+        batchwise_comp_alloc_orders.sort(key=lambda x: (x.priority, x.sequence))
 
         # Bulk create BatchwiseProductionComponentAllocation instances
         with transaction.atomic():
@@ -1791,7 +1741,7 @@ class FullKitOnSimulationView(APIView):
                         order_remaining=component.order_remaining,
                         identifier=component.identifier,
                         simulated_qty=component.simulated_qty,
-                        open_PO=0,
+                        open_po=0,
                         item_srl_no=component.item_srl_no
                     )
                     for component in simulation_components
@@ -2869,6 +2819,23 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 })
                 added_combinations.add((order_id, line_item))
 
+            # Create a route dictionary based on order_id and line_id to fetch ccr ids
+            route_dict = {(data['order_id'], data['line_item']): data['route'] for data in griddata}
+
+            # Fetch all ccr_ids grouped by route in one query
+            distinct_routes = set(route_dict.values())
+            route_ccr_pairs = RouteDetails.objects.filter(route__in=distinct_routes).values('route', 'ccr_id').distinct()
+
+            # Map ccr_ids to their corresponding routes
+            ccr_ids_by_route = defaultdict(list)
+            for pair in route_ccr_pairs:
+                ccr_ids_by_route[pair['route']].append(pair['ccr_id'])
+
+            # Append the corresponding ccr_ids to each object in griddata
+            for data in griddata:
+                route = route_dict.get((data['order_id'], data['line_item']))
+                data['ccr_ids'] = ccr_ids_by_route.get(route, []) if route else []
+
             if load_data_after_simulation is not None:
                 if load_data_after_simulation:
                     batch_size = 1000
@@ -2929,7 +2896,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
 
                     # Fetch records from CCRMaster based on unique ccr_id
                     ccr_master_data = CCRMaster.objects.filter(ccr_id__in=unique_ccr_ids).values('ccr_id', 'cumulative_wip_limit', 'ccr_name', 'working_hours_per_day')
-                    ccr_data_dict = {ccr['ccr_id']: {'cumulative_wip_limit': ccr['cumulative_wip_limit'], 'ccr_name': ccr['ccr_name'], 'working_hours_per_day': ccr['working_hours_per_day']} for ccr in ccr_master_data}
+                    ccr_data_dict = {ccr['ccr_id']: {'ccr_id': ccr['ccr_id'],'cumulative_wip_limit': ccr['cumulative_wip_limit'], 'ccr_name': ccr['ccr_name'], 'working_hours_per_day': ccr['working_hours_per_day']} for ccr in ccr_master_data}
 
                     # Fetch stpl_in_days from FOL_Data based on unique ccr_id
                     fol_data = FOL_Data.objects.filter(ccr_id__in=unique_ccr_ids).values('ccr_id', 'stpl_in_days')
@@ -4248,7 +4215,7 @@ class BomLevelExplosionView(APIView):
                 order_id=order_id, line_item=line_id).values(
                 'srl_no', 'order_id', 'line_item', 'item_code', 'plant_code', 'parent_code', 'bom_level',
                 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining',
-                'identifier', 'simulated_qty', 'open_PO', 'item_srl_no'
+                'identifier', 'simulated_qty', 'open_po', 'item_srl_no'
             )
             logger.info('Component allocations for the orders have been fetched')
 
