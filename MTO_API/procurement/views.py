@@ -1011,11 +1011,8 @@ class GetMaterialRequirementDataView(APIView):
                     "ppo": 0
                 })
 
-            print('eco_stock--------------------------------------',eco_stock)
-
             for rm in data:
                 for stock in eco_stock:
-                    # print('stock----------------------',stock)
                     if rm['rmc'] == stock['item_code']:
                         rm["rmh"] = stock['in_stk']
                         rm["rmt"] = stock['in_transit']
