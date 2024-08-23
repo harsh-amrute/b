@@ -721,14 +721,17 @@ class GetOpenSODetailsView(APIView):
                 today = timezone.now().date()
                 start_date = today + timedelta(days=s)
                 end_date = today + timedelta(days=e)
-                orders = OrderData.objects.filter(color__in=colors, due_date__range=[start_date, end_date]).values('order_id', 'line_id','color', 'actual_released_date','due_date')
+                orders = OrderData.objects.filter(color__in=colors, due_date__range=[start_date, end_date]).values('order_id', 'item','line_id','color', 'actual_released_date','due_date')
             else:
                 # Query MTOOrderData for other colors without date range
-                orders = OrderData.objects.filter(color__in=colors).values('order_id', 'line_id','color', 'actual_released_date','due_date')
+                orders = OrderData.objects.filter(color__in=colors).values('order_id','item', 'line_id','color', 'actual_released_date','due_date')
             order_ids = [order['order_id'] for order in orders]
+            item_codes = [data['item'] for data in orders]
             distinct_order_ids = set(order_ids)
             logger.info("Fetched no of orders")
 
+            item_batch_size_map = get_item_batchsize(item_codes)
+            
             projection_orders = ProjectionOrder.objects.filter(order_id__in=distinct_order_ids).prefetch_related('projection_orders').values(
                 'order_id', 'cust_code', 'cust_name', 'order_date', 
                 'projection_orders__line_item', 'projection_orders__item_code', 'projection_orders__balance_order_qty'
@@ -815,6 +818,7 @@ class GetOpenSODetailsView(APIView):
                     "cp": order["color"],
                     "oli": projection_order.get("projection_orders__line_item"),
                     "on": order_id,
+                    "ic" : order['item'],
                     "fgc": projection_order.get("projection_orders__item_code"),
                     "fgd": item_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
                     "oq": projection_order.get("projection_orders__balance_order_qty"),
@@ -858,8 +862,7 @@ class GetOpenSODetailsView(APIView):
                 else:
                     fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
                 
-
-                combined_data["bs"] = bs_value
+                combined_data["bs"] = item_batch_size_map.get(combined_data['ic'],0)
                 combined_data["fka"] = fka_value
 
                 for child in combined_data["children"]:
@@ -889,6 +892,7 @@ class GetOpenSODetailsView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+
 
 # Get material requirement data            
 class GetMaterialRequirementDataView(APIView):
