@@ -8,6 +8,7 @@ from mto_app.models import *
 import logging
 import re
 import numpy as np
+from django.db.models import Q
 
 from mto_app.utils import OTIFTags
 
@@ -68,38 +69,63 @@ def color_mapping():
     return color_map
 
 
-def filter_order_data_by_params(queryset,filters):
-    conitional_operators = {
-        'lt' : 'lt',
-        'lte' : 'lte',
-        'gt' : 'gt',
-        'gte' : 'gte',
-        'sw' : 'istartswith',
-        'ew' : 'iendswith',
-        }
-    order_data = filters.get('Orders',{})
-    if order_data:
-        order_ids = order_data.get('oids',[])
-        line_ids = order_data.get('lids',[])
-        ccr_ids = order_data.get('ccrs',[])
-        cust_codes = order_data.get('custC',[])
-        cust_names = order_data.get('custN',[])
-        plant_names = order_data.get('pls',[])
-        ccr_groups = order_data.get('ccrg',[])
-        order_types = order_data.get("ot",[])
-        if order_ids:
-            queryset = queryset.filter(order_id__in = order_ids)
-        if line_ids:
-            queryset = queryset.filter(line_id__in = line_ids)
-        if ccr_ids:
-            queryset = queryset.filter(ccr__ccr_id = ccr_ids)
-        if cust_codes:
-            queryset = queryset.filter(customer__cust_code__in = cust_codes)
-        if cust_names:
-            queryset = queryset.filter(customer__cust_name__in = cust_names)
-        if plant_names:
-            queryset = queryset.filter(plant__plant_name__in = plant_names)
+def apply_filter_condition(queryset, field_name, filter_data, conditional_operators):
+    op = filter_data.get('op')
+    val = filter_data.get('val')
+    lookup = conditional_operators.get(op)  
+    
+    if lookup and val:
+        if op == 'net':  
+            queryset = queryset.exclude(**{f'{field_name}__exact': val})
+        elif op == 'dnc':  
+            queryset = queryset.exclude(**{f'{field_name}__icontains': val})
+        elif op == 'dsw': 
+            queryset = queryset.exclude(**{f'{field_name}__istartswith': val})
+        elif op == 'dnew':  
+            queryset = queryset.exclude(**{f'{field_name}__iendswith': val})
+        elif op == 'hv':  
+            queryset = queryset.filter(**{f'{field_name}__isnull': False})
+        else:
+            queryset = queryset.filter(**{f'{field_name}__{lookup}': val})
+    
     return queryset
+
+
+def filter_data_by_params(queryset, filters, conditional_operators):
+    for field_name, filter_data in filters.items():
+        if isinstance(filter_data, list) and filter_data:  # Keep list-based filters as they are
+            queryset = queryset.filter(**{f'{field_name}__in': filter_data})
+        elif isinstance(filter_data, dict) and filter_data:  # Apply conditional operators
+            queryset = apply_filter_condition(queryset, field_name, filter_data, conditional_operators)
+    return queryset
+
+def filter_order_data_by_params(queryset, filters):
+    conditional_operators = {
+        'lt': 'lt',
+        'lte': 'lte',
+        'gt': 'gt',
+        'gte': 'gte',
+        'sw': 'istartswith',
+        'ew': 'iendswith',
+        'et': 'exact',
+        'icontains': 'icontains',
+    }
+    if filters:
+        order_filters = {
+            'order_id': filters.get('id', []),  # List-based filter
+            'line_id': filters.get('lid', []),  # List-based filter
+            'ccr__ccr_id': filters.get('ccrid', []),  # List-based filter
+            'customer__cust_code': filters.get('cc', []),  # List-based filter
+            'customer__cust_name': filters.get('cn', []),  # List-based filter
+            'plant__plant_name': filters.get('pn', []),  # List-based filter
+            'item__item_description': filters.get('ide', {}),  # Text comparator filter
+            'dept__dept_id' : filters.get('deptid',[]),
+            'order_value' : filters.get('ov',{}),
+            'vf_order_type' : filters.get('ms',[]),
+            'item__item_code' : filters.get('ic',[])
+        }
+
+    return filter_data_by_params(queryset, order_filters, conditional_operators)
 
 def distribute_month_in_weeks(year, month):
     # Get the first and last day of the month
@@ -177,3 +203,47 @@ def get_item_batchsize(item_codes):
         if data['item_code'] not in batch_size_map:
             batch_size_map[data['item_code']] = data['batch_size']
     return batch_size_map
+
+def filter_buffer_data_by_params(queryset, filters):
+    conditional_operators = {
+        'lt': 'lt',
+        'lte': 'lte',
+        'gt': 'gt',
+        'gte': 'gte',
+        'et': 'exact',
+        'sw': 'istartswith',
+        'ew': 'iendswith',
+        'icontains': 'icontains',
+    }
+    filter_applied = False
+    if filters:
+        pbsz_data = filters.get('pbsz', None)
+        pcbsz_data = filters.get('pcbsz', None)
+
+        def build_filter_condition(buffer_type, data):
+            op = data['op']
+            val = data['val']
+            lookup = conditional_operators.get(op)
+            if lookup:
+                return Q(
+                    **{
+                        f'buffer__buffer_type__buffer_type': buffer_type,
+                        f'buffer__buffer_size__{lookup}': val,
+                    }
+                )
+            return Q()
+
+        if pbsz_data and not pcbsz_data:
+            queryset = queryset.filter(build_filter_condition('prod', pbsz_data))
+            filter_applied = True
+        elif pcbsz_data and not pbsz_data:
+            queryset = queryset.filter(build_filter_condition('proc', pcbsz_data))
+            filter_applied = True
+        elif pbsz_data and pcbsz_data:
+            queryset = queryset.filter(
+                build_filter_condition('prod', pbsz_data) |
+                build_filter_condition('proc', pcbsz_data)
+            )
+            filter_applied = True
+    return queryset,filter_applied
+
