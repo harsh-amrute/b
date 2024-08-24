@@ -1062,14 +1062,12 @@ class AssignDueDateView(APIView):
                 return api_response('The orders and due date cannot be empty',status_code=status.HTTP_400_BAD_REQUEST)
 
             order_keys = []
-            ccrs = []
+
             for order in order_data:
                 order_keys.append(order['ok'])
-                ccrs.append(order['ccr'])
+                
 
             order_instances = OrderData.objects.filter(order_key__in = order_keys)
-            ccr_instances = CCRMaster.objects.filter(ccr_id__in = ccrs)
-            ccr_instance_map = {ccr.ccr_id : ccr for ccr in ccr_instances}
             logger.info('Orders has been fetched for which due date has to be assigned')
 
             # Todays date for updating the scheduled on column
@@ -1088,13 +1086,11 @@ class AssignDueDateView(APIView):
                 order_info = order_info_dict.get(order_key)
                 post_order_buffer_size = order_info['pobsz'] if order_info['pobsz'] else None
                 due_date = datetime.strptime(order_info['dd'], '%Y-%m-%d').date()
-                ccr = order_info['ccr']
                 release_date = order_info['rd']
                 order.planned_release_date = release_date
                 order.post_order_buffer_size = post_order_buffer_size
                 order.due_date = due_date
                 order.scheduled_on = todays_date
-                order.ccr = ccr_instance_map.get(ccr,None)
                 if auto_release:
                     order.actual_released_date = release_date
                     order.is_rm_released = True
@@ -1112,7 +1108,6 @@ class AssignDueDateView(APIView):
                 'is_rm_released',
                 'actual_released_date',
                 'planned_release_date',
-                'ccr'
             }
 
             logger.info('Data processed for due date updation')
