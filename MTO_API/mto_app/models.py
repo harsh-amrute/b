@@ -2318,5 +2318,24 @@ class UnscheduleOrderData(models.Model):
         return f"{self.order_id}"
 
 
+# ========================================================
+# Closed_Order_WIPDetails
+# ========================================================
+class Closed_Order_WIPDetails(models.Model):
+    order = models.ForeignKey(ClosedOrders, on_delete=models.CASCADE, related_name='closed_order_wip_details_order_data')
+    item_code = models.CharField(max_length=50)
+    wip_on_hand = models.DecimalField(max_digits=13, decimal_places=3,null=True)
+    dept = models.ForeignKey(DeptMaster,on_delete=models.RESTRICT,related_name='closed_order_wip_master_dept')
+    mfg_balance = models.DecimalField(max_digits=13,decimal_places=3,null=True)
+    entered_on = models.DateField()
+    exited_on = models.DateField()
+    elapsed_days = models.IntegerField(default=0)
+    dispatch_balance = models.DecimalField(max_digits=13,decimal_places=3,null=True)
+
+    class Meta:
+        db_table = 'Closed_Order_WIPDetails'
+
+    def __str__(self):
+        return f'{self.order}'
 
 
