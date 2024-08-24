@@ -124,8 +124,10 @@ def filter_order_data_by_params(queryset, filters):
             'vf_order_type' : filters.get('ms',[]),
             'item__item_code' : filters.get('ic',[])
         }
-
-    return filter_data_by_params(queryset, order_filters, conditional_operators)
+    if filters:
+        return filter_data_by_params(queryset, order_filters, conditional_operators)
+    else:
+        queryset
 
 def distribute_month_in_weeks(year, month):
     # Get the first and last day of the month
