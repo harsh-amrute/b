@@ -462,12 +462,9 @@ class EnquiryResponseView(APIView):
             if len(response_data) > 1:
                 response_data = sorted(response_data, key=lambda x: (x['fol'] is not None, x['fol']), reverse=True)
                 logger.info("Response data arranged in descending order based on FOL")
-
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(response_data, request)
-
+                
             logger.info("Returning the paginated response for Enquiry response view")
-            return paginator.get_paginated_response(paginated_response_data, msg="Enquiry response data fetched successfully", status_code=status.HTTP_200_OK)
+            return api_response(response_data, msg="Enquiry response data fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in Enquiry Response View: {str(ex)}")
