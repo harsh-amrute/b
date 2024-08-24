@@ -142,11 +142,11 @@ class ProcurementPlanningView(APIView):
                     color_percentages = {color: 0 for color in color_count}
 
                 rm_object["cp"] = [color_percentages]
-
+                
                 if completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) == 0:
                     response_data.append(rm_object)
                 else:
-                    if (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) != 0:
+                    if not completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) != 0:
                         response_data.append(rm_object)
             logger.info("Procurement report data prepared successfully")
 
@@ -254,8 +254,6 @@ class ProcurementPlanningView(APIView):
                 })
 
         rm_object["nooi"] = len(unique_order_ids)
-
-        logger.info("Processed order data for component_item_code")
         return rm_object, total_oq, total_soh, total_siqc, total_sit, color_count
 
 
@@ -1208,13 +1206,13 @@ class GetProdDataForRMPMCoverageView(APIView):
             graphflag =request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             ninety_days_from_today = date.today() + timedelta(days=90)
-            orders = OrderData.objects.filter(actual_released_date__gt = date.today(),is_rm_released = False,planned_release_date__lte = ninety_days_from_today,planned_release_date__gt = date.today()).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
+            orders = OrderData.objects.filter(is_rm_released = False,planned_release_date__lte = ninety_days_from_today,planned_release_date__gte = date.today()).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
             'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name',
             'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_description','line_id','total_qty')
             logger.info('Orders fetched from the orderData')
             order_ids = [order['order_id'] for order in orders]
             item_codes = [ord['item'] for ord in orders]
-            
+
 
             item_batch_size_map = get_item_batchsize(item_codes)
             #fetching the leaf nodes using common fucntions
@@ -1227,7 +1225,7 @@ class GetProdDataForRMPMCoverageView(APIView):
                     line_item__in=[po['line_id'] for po in orders]
             ).values('order_id', 'line_item', 'item_code', 'order_qty','order_remaining','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','plant_code','open_po')
             batchwise_data_fk = {(fk['order_id'],fk['item_code']) : fk for fk in batchwise_component_allocations}
-            
+
             
             bom_details = BOMDetail.objects.filter(component_item_code__in=item_codes).values(
                 'component_item_code', 'bom_srl_no__parent_item_code', 'component_qty'
@@ -1270,7 +1268,7 @@ class GetProdDataForRMPMCoverageView(APIView):
                     allocated_dict[rm_keys]['total_sit'] += items['stock_in_transit'] + items['stock_in_qc']
                     allocated_dict[rm_keys]['total_or'] += items['order_remaining']
                     allocated_dict[rm_keys]['total_po'] += items['open_po']
-            
+                    
             data = []
             for order in orders:
                 order_id = order['order_id']
@@ -1302,6 +1300,7 @@ class GetProdDataForRMPMCoverageView(APIView):
                     "sit" : 0,
                     "po" : 0,
                     "or" : 0,
+                    "rm_qty": 0
 
                 }
                 data.append(combined_data)
@@ -1327,6 +1326,7 @@ class GetProdDataForRMPMCoverageView(APIView):
                 combined_data['sit'] = allocation_data['total_sit']
                 combined_data['po'] = allocation_data['total_po']
                 combined_data['or'] = allocation_data['total_or']
+                combined_data['rm_qty'] = allocation_data['total_qt']
 
                 #calculating the full kit availability percentage
                 if combined_data['oq'] != 0 and combined_data['oq'] is not None:
@@ -1354,14 +1354,14 @@ class GetProdDataForRMPMCoverageView(APIView):
                 for combined_data in data:
                     if start_date <= combined_data['rd'] <= end_date:
                         week_number = (combined_data['rd'] - start_date).days // 7
-                        if combined_data['soh'] == combined_data['oq']:
+                        if combined_data['soh'] == combined_data['rm_qty']:
                             week_data_dict[week_number]['total_soh'] +=1 
                         elif combined_data['sit']>0 and combined_data['po'] == 0 and combined_data['or'] == 0:
                             week_data_dict[week_number]['total_sit'] +=1
                         elif combined_data['po']>0 and combined_data['or'] == 0:
                             week_data_dict[week_number]['total_po'] +=1 
                         else:
-                            week_data_dict[week_number]['total_or'] +=1 
+                            week_data_dict[week_number]['total_or'] +=1
 
                 # Convert the aggregated week data into a list of dictionaries
                 for week_number in range((num_days // 7) + 1):
