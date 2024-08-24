@@ -1062,37 +1062,37 @@ class GetResourceUtilizationAndWIPProfileView(APIView):
             if deptid:
                 filter_kwargs['ccr_id__dept'] = deptid
 
-            ccr_data = CCRUtilizationHistory.objects.filter(**filter_kwargs).values('ccr_id', 'entry_on', 'produced','capacity', 'ccr_id__ccr_name','wip_released_days','ccr_id__cumulative_wip_limit','cumulative_wip_limit')
+            ccr_utilization_history = CCRUtilizationHistory.objects.filter(**filter_kwargs).values('ccr_id', 'entry_on', 'produced','capacity', 'ccr_id__ccr_name','wip_released_days','ccr_id__cumulative_wip_limit','cumulative_wip_limit')
             logger.info('Fetched records from CCR Utilization History table based on filters')
 
             # Calculate Utilization value
-            utilization_data = defaultdict(list)
-            for record in ccr_data:
+            ccrwise_percent_utilization = defaultdict(list)
+            for record in ccr_utilization_history:
                 produced = record['produced']
                 capacity = record['capacity']
                 percent_utilization = round((produced / capacity) * 100, 2) if capacity else 0
                 record['percent_utilization'] = percent_utilization
-                utilization_data[record['ccr_id__ccr_name']].append(percent_utilization)
+                ccrwise_percent_utilization[record['ccr_id__ccr_name']].append(percent_utilization)
 
             # Calculate average percent_utilization for each ccr_id
             result = []
-            for ccr_name, percent_list in utilization_data.items():
-                average_utilization = sum(percent_list) / len(percent_list) if percent_list else 0
+            for ccr_name, percent_list in ccrwise_percent_utilization.items():
+                avg_wip_released = sum(percent_list) / len(percent_list) if percent_list else 0
                 result.append({
                     'ccr': ccr_name,
-                    'aup': round(average_utilization, 2)
+                    'aup': round(avg_wip_released, 2)
                 })
             logger.info('Fetched Utilization values')
 
             # Calculate WIP Limit
-            wip_data = defaultdict(list)
-            wip_cumulative_limits = {}
-            for record in ccr_data:
-                cumulative_wip_limit = record['ccr_id__cumulative_wip_limit']
+            ccrwise_wip_data = defaultdict(list)
+            ccrwise_wip_limits = {}
+            for record in ccr_utilization_history:
+                ccr_wip_limit = record['ccr_id__cumulative_wip_limit']
                 wip_released_days = record['wip_released_days']
-                record['avg_wip_released_days'] = wip_released_days
-                wip_data[record['ccr_id__ccr_name']].append(wip_released_days)
-                wip_cumulative_limits[record['ccr_id__ccr_name']] = cumulative_wip_limit
+                record['wip_released_days'] = wip_released_days
+                ccrwise_wip_data[record['ccr_id__ccr_name']].append(wip_released_days)
+                ccrwise_wip_limits[record['ccr_id__ccr_name']] = ccr_wip_limit
 
             wip_result = {
                 'ulimit': [],
@@ -1101,68 +1101,64 @@ class GetResourceUtilizationAndWIPProfileView(APIView):
 
             threshold_value = float(DBRSettings.objects.get(flag="WIPThresholdLimit").value)
 
-            for ccr_name, avg_usage_percent in wip_data.items():
-                average_utilization = sum(avg_usage_percent) / len(avg_usage_percent) if avg_usage_percent else 0
-                cumulative_limit = wip_cumulative_limits[ccr_name]
-                new_limit = cumulative_limit * (1 + threshold_value / 100)
+            for ccr_name, wip_released_days_list in ccrwise_wip_data.items():
+                avg_wip_released = sum(wip_released_days_list) / len(wip_released_days_list) if wip_released_days_list else 0
+                ccr_wip_limit = ccrwise_wip_limits[ccr_name]
+                threshold_limit = ccr_wip_limit * (1 + threshold_value / 100)
                 
-                if new_limit > average_utilization:
+                if threshold_limit > avg_wip_released:
                     wip_result['ulimit'].append({
                         'ccr': ccr_name,
-                        'awip': round(average_utilization, 2),
-                        'lm': round(cumulative_limit, 2),
-                        'us': round((average_utilization / cumulative_limit) * 100, 2) if cumulative_limit != 0 else 0
+                        'awip': round(avg_wip_released, 2),
+                        'lm': round(ccr_wip_limit, 2),
+                        'us': round((avg_wip_released / ccr_wip_limit) * 100, 2) if ccr_wip_limit != 0 else 0
                     })
                 else:
                     wip_result['olimit'].append({
                         'ccr': ccr_name,
-                        'awip': round(average_utilization, 2),
-                        'lm': round(cumulative_limit, 2),
-                        'us': round((average_utilization / cumulative_limit) * 100, 2) if cumulative_limit != 0 else 0
+                        'awip': round(avg_wip_released, 2),
+                        'lm': round(ccr_wip_limit, 2),
+                        'us': round((avg_wip_released / ccr_wip_limit) * 100, 2) if ccr_wip_limit != 0 else 0
                     })
             logger.info('Fetched WIP Limit values')
 
             # Analytics part
             analytics = {}
             ccr = {}
+
+            max_awip_days = ''
             if wip_result['olimit']:
-                max_awip_record = max(wip_result['olimit'], key=lambda x: x['us'])
+                max_awip_days = max(wip_result['olimit'], key=lambda x: x['us'])
+            elif wip_result['ulimit']:
+                max_awip_days = max(wip_result['ulimit'], key=lambda x: x['us'])
 
-                ccr_name = max_awip_record['ccr']
+            if max_awip_days:
+                ccr_name = max_awip_days['ccr']
 
-                # Filter ccr_data for the specific ccr_name
-                if ccrid: 
-                    filtered_data = [record for record in ccr_data if str(record['ccr_id']) == str(ccrid)]
-                else:
-                    filtered_data = [record for record in ccr_data if record['ccr_id__ccr_name'] == ccr_name]
+            # Filter ccr_utilization_history for the specific ccr_name
+            if ccrid: 
+                filtered_data = [record for record in ccr_utilization_history if str(record['ccr_id']) == str(ccrid)]
+            else:
+                filtered_data = [record for record in ccr_utilization_history if record['ccr_id__ccr_name'] == ccr_name]
 
-                unique_ccr_ids = set()
+            if filtered_data:
+                ccr["ccr_id"] = filtered_data[0]['ccr_id']
+                ccr["ccr_name"] = filtered_data[0]['ccr_id__ccr_name']
 
-                # Populate the analytics dictionary
-                for record in filtered_data:
-                    date = record['entry_on'].strftime('%Y-%m-%d')  # Ensure date is formatted as string
-                    percent_utilization = record['percent_utilization']
-                    cumulative_wip_limit = record['cumulative_wip_limit']
-                    wip_released_days = record['wip_released_days']
-                    
-                    new_cumulative_limit = cumulative_wip_limit * (1 + threshold_value / 100)
-                    wc_status = 'ol' if wip_released_days > new_cumulative_limit else 'ul'
+            # Populate the analytics dictionary
+            for record in filtered_data:
+                date = record['entry_on'].strftime('%Y-%m-%d')  # Ensure date is formatted as string
+                percent_utilization = record['percent_utilization']
+                history_wip_limit = record['cumulative_wip_limit']
+                wip_released_days = record['wip_released_days']
+                
+                threshold_limit = history_wip_limit * (1 + threshold_value / 100)
+                wc_status = 'ol' if wip_released_days > threshold_limit else 'ul'
 
-                    analytics[date] = {
-                        'up': percent_utilization,
-                        'wc': wc_status
-                    }
-
-                    # Track unique ccr_id
-                    unique_ccr_ids.add(record['ccr_id'])
-
-                # Fetch ccr_id and ccr_name based on records
-                for record in ccr_data:
-                    if record['ccr_id'] in unique_ccr_ids:
-                        ccr_id = record['ccr_id']
-                        ccr_name = record['ccr_id__ccr_name']
-                        ccr["ccr_id"] = ccr_id
-                        ccr["ccr_name"] = ccr_name
+                analytics[date] = {
+                    'up': percent_utilization,
+                    'wc': wc_status
+                }
 
             logger.info('Fetched Analytics data')
 
