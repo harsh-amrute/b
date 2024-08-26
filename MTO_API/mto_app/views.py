@@ -587,7 +587,7 @@ class GetFilterDataView(APIView):
             logger.info("Fetched buffer related information from OrderBufferMapping and BufferMaster")
 
             #Get unique route_ids from order_data
-            route_ids = order_data.values_list('ccr_id', flat=True).distinct()
+            route_ids = order_data.values_list('route_id', flat=True).distinct()
 
             # Fetch route, ccr, and ccr_grp details from RouteDetails based on route_ids
             route_details = RouteDetails.objects.filter(route_id__in=route_ids).values('route_id', 'ccr_id', 'ccr_grp_id','ccr__dept_id')
@@ -666,6 +666,7 @@ class GetFilterDataView(APIView):
                 }
                 for detail in route_details
             ]
+
             logger.info("Added mappings detail")
 
             # Add ccr details to the response data
