@@ -428,6 +428,11 @@ class GetProdDataAfterSimulationView(APIView):
                 kbs_key = (order_id, line_id, projection_order.get("projection_orders__item_code"))
                 kbs_value = kbs_dict.get(kbs_key, 0)
 
+                batch_size = get_item_batchsize(projection_order.get("projection_orders__item_code"))
+                batch_size_value = 0
+                if batch_size:
+                    batch_size_value = batch_size[projection_order.get("projection_orders__item_code")]
+
                 combined_data = {
                     "cp": order["color"],
                     "oli": projection_order.get("projection_orders__line_item"),
@@ -435,7 +440,7 @@ class GetProdDataAfterSimulationView(APIView):
                     "item": projection_order.get("projection_orders__item_code"),
                     "id": item_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
                     "oq": projection_order.get("projection_orders__balance_order_qty"),
-                    "bs": 0,
+                    "bs": batch_size_value,
                     "kbs": kbs_dict.get(kbs_key, 0),
                     "fka": 0,
                     "cn": projection_order.get("cust_name"),
@@ -446,7 +451,7 @@ class GetProdDataAfterSimulationView(APIView):
                     "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
                 }
                 data.append(combined_data)
-
+            
             # Now perform the batch size calculations
             logger.info("Performing batch size calculations")
             for combined_data in data:
@@ -468,7 +473,6 @@ class GetProdDataAfterSimulationView(APIView):
                 component_qty = bom_detail_dict.get((min_rm, parent_code))
                 fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
 
-                combined_data["bs"] = bs_value
                 combined_data["fka"] = fka_value
 
                 for child in combined_data["children"]:
