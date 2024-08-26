@@ -1232,7 +1232,7 @@ class CalculateAndUpdateBufferPenetration(APIView):
                     next_working_data = working_date_map.get((ccr,plant),{})
                     ccr_working_date_qs = ccr_wise_working_dates.filter(working_date = due_date,ccr = ccr,plant = plant).values('working_date','lno')
                     lno = ccr_working_date_qs[0]['lno'] if ccr_working_date_qs else 0
-                    data['bpp'] = math.ceil(100 * (( buff_size + post_order_buffer_size) - (lno - next_working_data.get('lno',0))) / ( buff_size + post_order_buffer_size) )
+                    data['bpp'] = math.ceil((100.0 * ((buff_size +post_order_buffer_size) - (lno - next_working_data.get('lno',0)) - 1)) / (buff_size + post_order_buffer_size))
                     bpp = data['bpp']
                     pre_order_buffer_size = data['pre_order_buffer_size'] if  data['pre_order_buffer_size'] else 0
                     if bpp < threshold_green and pre_order_buffer_size > 0 and date.today() >= buffer_info.get('bdate',0):
