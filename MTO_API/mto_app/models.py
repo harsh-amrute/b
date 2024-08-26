@@ -1896,6 +1896,20 @@ class TopFailureReasons(models.Model):
         db_table = "Top_Failure_Reasons"
 
 # =======================================================
+# Failure_Reasons_Trend model
+# =======================================================
+class FailureReasonsTrend(models.Model):
+    date = models.DateField()
+    month = models.CharField(max_length=20)
+    category = models.CharField(max_length=15) # Increasing , Decreasing , Neutral
+    major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='failure_reasons_trend_poogi_major_reason', null=True, blank=True)
+    minor_reason = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='failure_reasons_trend_poogi_minor_reason', null=True, blank=True)
+    order_count = models.IntegerField()
+
+    class Meta:
+        db_table = "Failure_Reasons_Trend"
+
+# =======================================================
 # BOM Tables
 # ======================================================== 
 
