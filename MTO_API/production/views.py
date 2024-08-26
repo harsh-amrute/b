@@ -2812,7 +2812,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             load_graph_data = load_graph_data.lower() in ['true', '1', 'yes']
             
             # Fetch necessary fields using only
-            orders = OrderData.objects.filter(is_rm_released=False).only('order_id', 'line_id').values('order_id', 'line_id', 'item', 'total_qty', 'color', 'due_date','route', 'route__route_name', 'order_entry_date')
+            orders = OrderData.objects.filter(is_rm_released=False).only('order_id', 'line_id').values('order_id', 'line_id', 'item', 'total_qty', 'color', 'due_date','route', 'route__route_name', 'order_entry_date','plant','plant__plant_name')
             logger.info('Fetched Orders data records')
 
             # Create a dictionary for quick lookups
@@ -2914,6 +2914,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     'li': line_item,
                     'ks': kit_status,
                     'ic': order_info.get('item'),
+                    'plid' : order_info.get('plant'),
+                    'pn' : order_info.get('plant__plant_name'),
                     'oq': order_info.get('total_qty'),
                     'cp': order_info.get('color'),
                     'odd': order_info.get('due_date'),
