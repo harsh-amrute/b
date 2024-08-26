@@ -10,7 +10,8 @@ class OTIFTags(IntEnum):
 
 class DBR_Settings(StrEnum):
     delivery_tolerance = 'DeliveryTolerance',
-    mfg_tolerance = 'MfgTolerance'
+    mfg_tolerance = 'MfgTolerance',
+    unit_of_measurement = 'UnitOfMeasurement'
 
 class Report_Configurations(StrEnum):
     OT_failed_difference_range = 'OTFailedDifferenceRange',
