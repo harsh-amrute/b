@@ -2107,7 +2107,7 @@ class ProcurementPlanningSimulationView(APIView):
                                 simulated_qty=allocation['simulated_qty']
                             )
                         )
-                        logger.infro('Perform full orderwise allocation')
+                        logger.info('Perform full orderwise allocation')
 
                 # Perform a bulk update in a single transaction
                 with transaction.atomic():
