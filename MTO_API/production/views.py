@@ -540,7 +540,6 @@ class GetOrdersForDDQView(APIView):
             ).order_by('expected_due_date', 'order_id')
             logger.info('Fetched the orders for scheduling')
             orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling, filter_data)
-            
             order_keys = [order['order_key'] for order in orders_for_scheduling]
             buffer_data = OrderBufferMapping.objects.filter(order__in=order_keys).values(
                 'order', 'buffer', 'buffer__buffer_size', 'buffer__buffer_type__buffer_type', 'buffer__buffer_code')
@@ -1065,11 +1064,15 @@ class AssignDueDateView(APIView):
 
             for order in order_data:
                 order_keys.append(order['ok'])
-                
-
+            
             order_instances = OrderData.objects.filter(order_key__in = order_keys)
+            order_buffer_data_instances = OrderBufferMapping.objects.filter(order__in = order_keys)
+            order_buffer_map_data = {}
+            for data in order_buffer_data_instances:
+                if data.order not in order_buffer_map_data:
+                    order_buffer_map_data[data.order] = []
+                order_buffer_map_data[data.order].append(data)
             logger.info('Orders has been fetched for which due date has to be assigned')
-
             # Todays date for updating the scheduled on column
             todays_date = date.today()
 
@@ -1080,17 +1083,32 @@ class AssignDueDateView(APIView):
 
             if int(auto_release.value) == 1 or auto_release.value == 'True':
                 auto_release = True
-
+            order_buffer_map_to_be_updated = []
             for order in order_instances:
                 order_key = order.order_key
                 order_info = order_info_dict.get(order_key)
                 post_order_buffer_size = order_info['pobsz'] if order_info['pobsz'] else None
                 due_date = datetime.strptime(order_info['dd'], '%Y-%m-%d').date()
                 release_date = order_info['rd']
+                order_buffer_data_list = order_buffer_map_data.get(order,None)
+                if order_buffer_data_list:
+                    for order_buffer_data in order_buffer_data_list:
+                        if 'prod' in order_buffer_data.buffer.buffer_type.buffer_type.lower():
+                            order_buffer_data.buffer_date = release_date
+                            order_buffer_map_to_be_updated.append(order_buffer_data)
+                        if 'proc' in order_buffer_data.buffer.buffer_type.buffer_type.lower():
+                            proc_buff_size = order_buffer_data.buffer.buffer_size
+                            prod_buffer_size = order_buffer_data_instances.filter(order = order_key,buffer__buffer_type__buffer_type__icontains = 'prod',buffer__buffer_size__isnull = False).values('buffer__buffer_size')[0]
+                            if prod_buffer_size:
+                                proc_rope_date = due_date - timedelta(days = prod_buffer_size.get('buffer__buffer_size',0) - proc_buff_size)
+                                order_buffer_data.buffer_date = proc_rope_date
+                                order_buffer_map_to_be_updated.append(order_buffer_data)
+                
                 order.planned_release_date = release_date
                 order.post_order_buffer_size = post_order_buffer_size
                 order.due_date = due_date
                 order.scheduled_on = todays_date
+                
                 if auto_release:
                     order.actual_released_date = release_date
                     order.is_rm_released = True
@@ -1108,11 +1126,15 @@ class AssignDueDateView(APIView):
                 'is_rm_released',
                 'actual_released_date',
                 'planned_release_date',
+                
             }
 
             logger.info('Data processed for due date updation')
             with transaction.atomic():
-                OrderData.objects.bulk_update(orders_to_be_updated,data_to_be_updated)
+                if orders_to_be_updated:
+                    OrderData.objects.bulk_update(orders_to_be_updated,data_to_be_updated)
+                if order_buffer_map_to_be_updated:
+                    OrderBufferMapping.objects.bulk_update(order_buffer_map_to_be_updated,["buffer_date"])
             return api_response(msg=f'The due date has been updated successfully',status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.info(f'An Exception has occurred in the assign due date view due to {str(e)}')
@@ -1176,7 +1198,6 @@ class CalculateAndUpdateBufferPenetration(APIView):
             order_data = scheduled_Orders.filter(is_rm_released = True,vf_order_type = 'MTO').values('order_id','order_key','delay_days','line_id','is_rm_released','item','ccr','plant','vf_order_type','post_order_buffer_size',
             'pre_order_buffer_size','color','bpp','due_date')
             logger.info('Fetched the MTO order data only whose rm is released')
-
             order_keys =  [order['order_key'] for order in order_data]
             # order_ccr_plant_map = {(data['ccr'],data['plant']) : data for data in order_data}
 
@@ -1201,7 +1222,7 @@ class CalculateAndUpdateBufferPenetration(APIView):
             # Assigning the bpp for MTO orders
             for data in order_data:
                 ccr = data['ccr']
-                plant = data['ccr']
+                plant = data['plant']
                 buffer_info = order_buffer_map.get(data['order_key'],{})
                 isBlue = buffer_info.get('isBlue')
                 if isBlue == 0:
@@ -2751,9 +2772,7 @@ class UpdateBMReportRemarksView(APIView):
             logger.info(f'An Exception has occured while saving remarks due to {str(ex)}')
             return api_response(msg=f'An Exception has occured while saving remarks due to {str(ex)} in update bm report remarks',status_code=status.HTTP_400_BAD_REQUEST)
 
-# API for Full kit Assignment Data
 class GetFullKitAssignmentDataWithGraphView(APIView):
-    
     @swagger_auto_schema(
         manual_parameters=[
             openapi.Parameter(
@@ -2897,7 +2916,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     'ic': order_info.get('item'),
                     'oq': order_info.get('total_qty'),
                     'cp': order_info.get('color'),
-                    'dd': order_info.get('due_date'),
+                    'odd': order_info.get('due_date'),
                     'r': order_info.get('route'),
                     'rn': order_info.get('route__route_name'),
                     'id': item_description,
@@ -2982,10 +3001,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 if load_graph_data:
                     # Extract all unique routes from griddata 
                     unique_routes = list({kit['r'] for kit in griddata})
-
                     # Fetch unique ccr_id from RouteDetails
                     unique_ccr_ids = RouteDetails.objects.filter(route__in=unique_routes).values_list('ccr_id', flat=True).distinct()
-
                     # Fetch records from CCRMaster based on unique ccr_id
                     ccr_master_data = CCRMaster.objects.filter(ccr_id__in=unique_ccr_ids).values('ccr_id', 'cumulative_wip_limit', 'ccr_name', 'working_hours_per_day')
                     ccr_data_dict = {ccr['ccr_id']: {'ccr_id': ccr['ccr_id'],'cumulative_wip_limit': ccr['cumulative_wip_limit'], 'ccr_name': ccr['ccr_name'], 'working_hours_per_day': ccr['working_hours_per_day']} for ccr in ccr_master_data}
@@ -3507,11 +3524,10 @@ class UpdateFOLandSTPL(APIView):
                             'lno' : data['lno'],
                             'wd' : working_date
                         }
-                       
             # CCR master data
             ccr_details = CCRMaster.objects.annotate(capacity =F('working_hours_per_day')*60).values('ccr_id','plant','capacity','fol_horizon')
             logger.info('Fetched ccr master data and capacity based on working hours per day')
- 
+
             ccr_details_mapping = {data['ccr_id'] : data for data in ccr_details}
             ccr_fol_data = {}
             for data in ccr_details:
@@ -3529,7 +3545,7 @@ class UpdateFOLandSTPL(APIView):
                         'mtafol': 0 ,
                         'mtastpl' : 0
                     }
- 
+
             # Order data both MTO and MTA orders are fetched here
             scheduled_Orders = OrderData.objects.filter(is_line_finished = False).values('order_key','bpp','order_id','line_id','plant','ccr','due_date','is_rm_released','vf_order_type')
             logger.info('Fetched order data for both MTO and MTA')
@@ -3537,16 +3553,15 @@ class UpdateFOLandSTPL(APIView):
             #MTO order for FOL and STPL
             mto_scheduled_order_data = scheduled_Orders.filter(vf_order_type = 'MTO', due_date__isnull = False)
             logger.info('Fetched the MTO order data')
- 
             mto_scheduled_order_keys = [data['order_key'] for data in mto_scheduled_order_data]
  
             # Line CCR details for all orders
             line_ccr_details = LineCCRDetails.objects.values('order','ccr','pending_ccr_qty','order_load')
             logger.info('Fetched the Line ccr details for the orders')
- 
+            
             #liner ccr details for mto order
             mto_scheduled_orders_line_ccr_details = line_ccr_details.filter(order__in = mto_scheduled_order_keys)
- 
+
             # order buffer for mto orders
             order_buffer_mapping = OrderBufferMapping.objects.filter(order__in = mto_scheduled_order_keys).values('order','buffer__buffer_type__buffer_type','buffer_date')
             logger.info('Fetched the order buffer data for production buffer date')
@@ -3578,7 +3593,7 @@ class UpdateFOLandSTPL(APIView):
                     max_fol_horizon_date = mfhd
                 
                 orderwise_mfhd[order]['mfhd'] = max_fol_horizon_date
- 
+
             # MTO orders to be considered for FOL - orders whose release date is within Fol Horizon are to be considered for FOL calculations
             mto_orders_to_be_considered_for_FOL = []
             for key,value in orderwise_mfhd.items():
@@ -3606,7 +3621,7 @@ class UpdateFOLandSTPL(APIView):
             for keys in mto_stpl_order_keys:
                 if keys in mto_orders_to_be_considered_for_FOL:
                     stpl_orders_to_be_considered.append(key)
- 
+
             # line ccr details for MTO STPL
             mto_stpl_filter_line_ccr_data = mto_scheduled_orders_line_ccr_details.filter(order__in = stpl_orders_to_be_considered)
             mto_stpl_ccr_order_loads = mto_stpl_filter_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
@@ -3738,6 +3753,7 @@ class UpdateFOLandSTPL(APIView):
                 'fol_in_days',
                 'stpl_in_days',
             }
+           
             with transaction.atomic():
                 if fol_data_to_be_updated:
                     FOL_Data.objects.bulk_update(fol_data_to_be_updated,fol_data_fields)
