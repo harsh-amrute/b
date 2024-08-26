@@ -1885,7 +1885,16 @@ class CCRUtilizationHistory(models.Model):
     class Meta: 
         db_table = "CCR_Utilization_History"
 
-    
+class TopFailureReasons(models.Model):
+    month_code = models.CharField(max_length=5)
+    date = models.DateField()
+    major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='top_failure_reasons_poogi_major_reason')
+    minor_reason = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='top_failure_reasons_poogi_minor_reason')
+    order_count = models.IntegerField()
+   
+    class Meta:
+        db_table = "Top_Failure_Reasons"
+
 # =======================================================
 # BOM Tables
 # ======================================================== 

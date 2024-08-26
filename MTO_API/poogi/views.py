@@ -8,7 +8,7 @@ from mto_app.common.commonfunctions import CustomPagination, api_response, distr
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
-from mto_app.models import BMReportRemarks, CCRUtilizationHistory, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder, ReportConfiguration
+from mto_app.models import BMReportRemarks, CCRUtilizationHistory, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder, ReportConfiguration, TopFailureReasons
 from .models import *
 import logging
 from datetime import date, datetime, timedelta
@@ -1174,104 +1174,154 @@ class GetResourceUtilizationAndWIPProfileView(APIView):
             logger.error(f'Error occurred: {e}')
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
-class TopFailureReasonsView(APIView):
-    @swagger_auto_schema(
-        operation_description='Get top failure reasons for orders',
-        manual_parameters=[
-            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
-        ],
-        responses={
-            200: openapi.Response(description="Successful response"),
-            404: openapi.Response(description="No Record Found"),
-            400: openapi.Response(description="Bad Request"),
-        }
-    )
-    def get_major_minor_reasons_for_given_month(self, first_day, last_day, grid_orders):
-        default_no_of_reasons_to_display = 10
-        reasons = {}
-        for key, orders in grid_orders.items():
-            for order in orders:
-                if first_day <= order['cdt'] <= last_day:
-                    if order['mjr'] and order['mnr']:
-                        key = str(order['mjr'] + " | " + order['mnr'])
-                        if key in reasons:
-                            reasons[key] += 1
-                        else:
-                            reasons[key] = 1
+# class TopFailureReasonsView(APIView):
+#     @swagger_auto_schema(
+#         operation_description='Get top failure reasons for orders',
+#         manual_parameters=[
+#             openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
+#         ],
+#         responses={
+#             200: openapi.Response(description="Successful response"),
+#             404: openapi.Response(description="No Record Found"),
+#             400: openapi.Response(description="Bad Request"),
+#         }
+#     )
+#     def get_major_minor_reasons_for_given_month(self, first_day, last_day, grid_orders):
+#         default_no_of_reasons_to_display = 10
+#         reasons = {}
+#         for key, orders in grid_orders.items():
+#             for order in orders:
+#                 if first_day <= order['cdt'] <= last_day:
+#                     if order['mjr'] and order['mnr']:
+#                         key = str(order['mjr'] + " | " + order['mnr'])
+#                         if key in reasons:
+#                             reasons[key] += 1
+#                         else:
+#                             reasons[key] = 1
         
-        if len(reasons) <= default_no_of_reasons_to_display:
-            top_ten_reasons = reasons
-        else :
-            top_ten_reasons = reasons[:default_no_of_reasons_to_display]
-        logger.info('major and minor reasosns based on OT and IF fetched successfully')
-        return top_ten_reasons
+#         if len(reasons) <= default_no_of_reasons_to_display:
+#             top_ten_reasons = reasons
+#         else :
+#             top_ten_reasons = reasons[:default_no_of_reasons_to_display]
+#         logger.info('major and minor reasosns based on OT and IF fetched successfully')
+#         return top_ten_reasons
 
-    def get(self,request):
+#     def get(self,request):
+#         try:
+#             graphflag = request.GET.get('graphflag')
+#             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
+#             todays_date = datetime.now().date()
+                
+#             orders = ClosedOrders.objects.exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
+#                 ot = F('order_type__desc'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
+#                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
+#                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), 
+#                 min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'))
+#             logger.info('orders data fetched successfully')
+
+#             grid_orders = {}
+#             tag = 0
+#             if orders:
+#                 for order in orders:
+#                     okey = (order['oid'],order['lid'])
+#                     if okey not in grid_orders:
+#                         grid_orders[okey] = []
+#                     tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
+#                     if tag != 0:
+#                         grid_orders[okey].append({
+#                             'tag': tag,
+#                             'bpp': order['bpp'],
+#                             'plnt': order['plnt'],
+#                             'oid': order['oid'],
+#                             'ot': order['ot'],
+#                             'lid': order['lid'],
+#                             'ic': order['ic'],
+#                             'id': order['id'],
+#                             'oqty': order['oqty'],
+#                             'dd': order['dd'],
+#                             'cdt': order['cdt'],
+#                             'pqty': order['pqty'],
+#                             'cc': order['cc'],
+#                             'cn': order['cn'],
+#                             'mjr': order['mjr_r'],
+#                             'mnr': order['min_r']
+#                             })
+#             logger.info('grid orders fetched successfully')
+#             grid_orders_list = list(grid_orders.values())
+
+#             if graph_data_param:
+#                 # for first past month
+#                 first_day, last_day = get_past_month_dates(todays_date, months_back=1)
+#                 reasons_for_first_past_month = self.get_major_minor_reasons_for_given_month(first_day, last_day, grid_orders)
+
+#                 # for second past month
+#                 first_day, last_day = get_past_month_dates(todays_date, months_back=2)
+#                 reasons_for_second_past_month = self.get_major_minor_reasons_for_given_month(first_day, last_day, grid_orders)
+                
+#                 OTIF_reasons = {
+#                     'm1': reasons_for_first_past_month,
+#                     'm2': reasons_for_second_past_month
+#                 }
+#                 logger.info('Top 10 reasons fetched successfully')
+#                 return api_response(data = OTIF_reasons,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
+
+#             paginator = CustomPagination()
+#             paginated_grid_response_data = paginator.paginate_queryset(grid_orders_list, request)
+#             logger.info("Returning the paginated response")
+#             return paginator.get_paginated_response(paginated_grid_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+#         except Exception as e:
+#             logger.info(f'An Exception has occurred in the top failure reasons of {str(e)}')
+#             return api_response(msg=f'An Exception has occurred in the top failure reasons because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class TopFailureReasonsView(APIView):
+    
+    @swagger_auto_schema(
+        operation_description="Top Failure Reasons"
+    )
+    def get(self, request, format=None):
         try:
-            graphflag = request.GET.get('graphflag')
-            graph_data_param = bool(int(graphflag)) if graphflag is not None else False
-            todays_date = datetime.now().date()
+            # Fetch the top failure reasons data
+            total_records = int(DBRSettings.objects.get(flag="TopFailureReasons").value)
+            
+            # Get the top `total_records` for month_code 'm1'
+            m1_records = (
+                TopFailureReasons.objects.filter(month_code='m1')
+                .order_by('-order_count')[:total_records]
+                .values('major_reason', 'minor_reason', 'order_count','major_reason__major_reason_code','minor_reason__minor_reason_code')
+            )
+
+            # Fetch all relevant records for month_code 'm2'
+            m2_records = (
+                TopFailureReasons.objects.filter(month_code='m2', 
+                                                major_reason__in=[record['major_reason'] for record in m1_records],
+                                                minor_reason__in=[record['minor_reason'] for record in m1_records])
+                .values('major_reason', 'minor_reason', 'order_count', 'major_reason__major_reason_code','minor_reason__minor_reason_code')
+            )
+
+            # Create a lookup dictionary for m2 records
+            m2_lookup = {
+                (record['major_reason'], record['minor_reason']): record['order_count']
+                for record in m2_records
+            }
+
+            result = {"m1": {}, "m2": {}}
+
+            for record in m1_records:
+                # Combine major_reason and minor_reason with a pipe
+                key = f"{record['major_reason__major_reason_code']} | {record['minor_reason__minor_reason_code']}"
                 
-            orders = ClosedOrders.objects.exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
-                ot = F('order_type__desc'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
-                oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
-                rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), 
-                min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'))
-            logger.info('orders data fetched successfully')
+                # Add to m1 part of the result
+                result['m1'][key] = record['order_count']
 
-            grid_orders = {}
-            tag = 0
-            if orders:
-                for order in orders:
-                    okey = (order['oid'],order['lid'])
-                    if okey not in grid_orders:
-                        grid_orders[okey] = []
-                    tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
-                    if tag != 0:
-                        grid_orders[okey].append({
-                            'tag': tag,
-                            'bpp': order['bpp'],
-                            'plnt': order['plnt'],
-                            'oid': order['oid'],
-                            'ot': order['ot'],
-                            'lid': order['lid'],
-                            'ic': order['ic'],
-                            'id': order['id'],
-                            'oqty': order['oqty'],
-                            'dd': order['dd'],
-                            'cdt': order['cdt'],
-                            'pqty': order['pqty'],
-                            'cc': order['cc'],
-                            'cn': order['cn'],
-                            'mjr': order['mjr_r'],
-                            'mnr': order['min_r']
-                            })
-            logger.info('grid orders fetched successfully')
-            grid_orders_list = list(grid_orders.values())
+                # Add to m2 part of the result if exists in m2_lookup
+                if (record['major_reason'], record['minor_reason']) in m2_lookup:
+                    result['m2'][key] = m2_lookup[(record['major_reason'], record['minor_reason'])]
+            return api_response(data=result, msg='Data fetched successfully', status_code=status.HTTP_200_OK)
 
-            if graph_data_param:
-                # for first past month
-                first_day, last_day = get_past_month_dates(todays_date, months_back=1)
-                reasons_for_first_past_month = self.get_major_minor_reasons_for_given_month(first_day, last_day, grid_orders)
-
-                # for second past month
-                first_day, last_day = get_past_month_dates(todays_date, months_back=2)
-                reasons_for_second_past_month = self.get_major_minor_reasons_for_given_month(first_day, last_day, grid_orders)
-                
-                OTIF_reasons = {
-                    'm1': reasons_for_first_past_month,
-                    'm2': reasons_for_second_past_month
-                }
-                logger.info('Top 10 reasons fetched successfully')
-                return api_response(data = OTIF_reasons,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
-
-            paginator = CustomPagination()
-            paginated_grid_response_data = paginator.paginate_queryset(grid_orders_list, request)
-            logger.info("Returning the paginated response")
-            return paginator.get_paginated_response(paginated_grid_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as e:
-            logger.info(f'An Exception has occurred in the top failure reasons of {str(e)}')
-            return api_response(msg=f'An Exception has occurred in the top failure reasons because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+            logger.error(f'Error occurred: {e}')
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
 
 class TrendOfFailureReasonsView(APIView):
