@@ -564,6 +564,12 @@ class GetOpenSOSummaryDataView(APIView):
                 else:
                     kit_status = "PK"
 
+                childrens = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                if kit_status == "PK":
+                    if childrens:
+                        for data in childrens:
+                            if data.get('order_remaining') == 0 and data.get('order_qty')!=0:
+                                kit_status = "NK"
                 combined_data = {
                     "on": order_id,
                     "li": line_id,
@@ -582,7 +588,6 @@ class GetOpenSOSummaryDataView(APIView):
             #For orders having color Yellow, Red, Green, Black
             logger.info("Summarizing data for orders with colors Yellow, Red, Green, Black.")
             summary_data = self.process_summary_data(data_with_color_kit)
-
             #Orders having color Blue and White
             logger.info("Processing orders with colors Blue and White.")
             reports = ReportConfiguration.objects.filter(Q(colors__icontains='White') & Q(colors__icontains='Blue'))
@@ -624,7 +629,8 @@ class GetOpenSOSummaryDataView(APIView):
                     "E": 0,
                 }
             summary_data[color_kit_key]["ordcnt"] += 1
-            summary_data[color_kit_key]["custcnt"].add(item["cust_code"])
+            if item["cust_code"] is not None:
+                summary_data[color_kit_key]["custcnt"].add(item["cust_code"])
             summary_data[color_kit_key]["ordval"] += item["order_value"]
 
         #Add all color-kit combinations are present
@@ -686,7 +692,8 @@ class GetOpenSOSummaryDataView(APIView):
                     "E": order["E"],
                 }
             other_orders_grouped[group_key]["ordcnt"] += 1
-            other_orders_grouped[group_key]["custcnt"].add(order["cust_code"])
+            if order['cust_code'] is not None:
+                other_orders_grouped[group_key]["custcnt"].add(order["cust_code"] )
             other_orders_grouped[group_key]["ordval"] += order["order_value"]
 
         # All color-kit combinations are present for Blue and White
@@ -708,6 +715,7 @@ class GetOpenSOSummaryDataView(APIView):
 
         logger.info("Data for orders with colors Blue and White fetched successfully")
         return other_orders_grouped
+
 
 # Open SO Details Data for Material Coverage Page
 class GetOpenSODetailsView(APIView):
@@ -830,6 +838,13 @@ class GetOpenSODetailsView(APIView):
                 else:
                     order_kit_status = "PK"
 
+                childrens = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                if order_kit_status == "PK":
+                    if childrens:
+                        for data_rm in childrens:
+                            if data_rm.get('order_remaining') == 0 and data_rm.get('order_qty')!=0:
+                                order_kit_status = "NK"
+                                
                 combined_data = {
                     "cp": order["color"],
                     "oli": projection_order.get("projection_orders__line_item"),
@@ -896,7 +911,6 @@ class GetOpenSODetailsView(APIView):
             #custom sorting order based on colors
             color_order = {"Black": 0,"Red": 1,"Yellow": 2,"Green": 3,"White": 4,"Blue": 5}
             filtered_data.sort(key=lambda x: color_order.get(x["cp"], float('inf')))
-
             for item in filtered_data:
                 del item["kit_value"]
             
@@ -1930,6 +1944,12 @@ class GetDayWiseCoverageView(APIView):
                     else:
                         order_kit_status = "PK"
 
+                    childrens = rm
+                    if order_kit_status == "PK":
+                        if childrens:
+                            for data in childrens:
+                                if data.get('or') == 0 and data.get('mrq')!=0:
+                                    order_kit_status = "NK"
                     order['kit_status'] = order_kit_status if order['kit_status'] is None else order['kit_status']
                 logger.info('Kit status calculate for orders successfully')
                 
