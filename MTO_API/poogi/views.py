@@ -706,8 +706,11 @@ class GetOTandIFAnalysisView(APIView):
                         'crdd': crdd,
                         'rd': order['rdt'],
                         'mjr': order['mjr_r'],
-                        'mnr': order['min_r'],
-                        **order['oattr']
+                        'mnr': order['min_r']
+                        })
+                    if order['oattr']:
+                        grid_orders[okey].append({
+                            **order['oattr']
                         })
 
             logger.info('extend of shortage value for orders fetched successfully')
@@ -719,8 +722,8 @@ class GetOTandIFAnalysisView(APIView):
 
             report_names = [Report_Configurations.OT_failed_difference_range, Report_Configurations.IF_failed_difference_range_in_percent]
             report_config_values = ReportConfiguration.objects.filter(report_name__in = report_names).values('report_name', 'json_value')
-            OT_failed_difference_range = ''
-            IF_failed_difference_range_in_percent = ''
+            OT_failed_difference_range = {}
+            IF_failed_difference_range_in_percent = {}
 
             for report_config_value in report_config_values:
                 if report_config_value['report_name'] == Report_Configurations.OT_failed_difference_range:
