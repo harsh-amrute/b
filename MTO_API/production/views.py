@@ -2864,9 +2864,11 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 for bom in bom_requirement_data:
                     if bom['order_id'] == order_id and bom['line_item'] == line_item and bom['component_item_code'] == item_code:
                         component_requirement = bom['component_requirement']
-                        batch_size = (order_remaining / component_requirement) * total_stock
-                        batch_size_data[(order_id, line_item, item_code)] = batch_size
-
+                        if component_requirement > 0:
+                            batch_size = (order_remaining / component_requirement) * total_stock
+                            batch_size_data[(order_id, line_item, item_code)] = batch_size
+                        else:
+                            batch_size_data[(order_id, line_item, item_code)] = batch_size
             logger.info('Calculated batch size based on orderid and line item')
 
             # Calculate kit status
@@ -2889,25 +2891,25 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 item_description = sku_descriptions.get(order_info.get('item'), "Description not found")
                 batch_size = batch_size_data.get((order_id, line_item, item_code), 0)
                 griddata.append({
-                    'order_id': order_id,
-                    'line_item': line_item,
-                    'kit_status': kit_status,
-                    'item': order_info.get('item'),
-                    'total_qty': order_info.get('total_qty'),
-                    'color': order_info.get('color'),
-                    'due_date': order_info.get('due_date'),
-                    'route': order_info.get('route'),
-                    'route_name': order_info.get('route__route_name'),
-                    'item_description': item_description,
-                    'order_entry_date': order_info.get('order_entry_date'),
-                    'batch_size': batch_size,
-                    'kits_befor_simulation': batch_size,
-                    'full_kit_available': batch_size 
+                    'on': order_id,
+                    'li': line_item,
+                    'ks': kit_status,
+                    'ic': order_info.get('item'),
+                    'oq': order_info.get('total_qty'),
+                    'cp': order_info.get('color'),
+                    'dd': order_info.get('due_date'),
+                    'r': order_info.get('route'),
+                    'rn': order_info.get('route__route_name'),
+                    'id': item_description,
+                    'ord': order_info.get('order_entry_date'),
+                    'bs': batch_size,
+                    'kbs': batch_size,
+                    'fka': batch_size 
                 })
                 added_combinations.add((order_id, line_item))
 
             # Create a route dictionary based on order_id and line_id to fetch ccr ids
-            route_dict = {(data['order_id'], data['line_item']): data['route'] for data in griddata}
+            route_dict = {(data['on'], data['li']): data['r'] for data in griddata}
 
             # Fetch all ccr_ids grouped by route in one query
             distinct_routes = set(route_dict.values())
@@ -2920,7 +2922,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
 
             # Append the corresponding ccr_ids to each object in griddata
             for data in griddata:
-                route = route_dict.get((data['order_id'], data['line_item']))
+                route = route_dict.get((data['on'], data['li']))
                 data['ccr_ids'] = ccr_ids_by_route.get(route, []) if route else []
 
             if load_data_after_simulation is not None:
@@ -2957,26 +2959,29 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         for bom in bom_requirement_data:
                             if bom['order_id'] == order_id and bom['line_item'] == line_item and bom['component_item_code'] == item_code:
                                 component_requirement = bom['component_requirement']
-                                calculated_value = (order_remaining / component_requirement) * total_stock
-                                calculated_full_kit_data[(order_id, line_item, item_code)] = calculated_value
+                                if component_requirement > 0:
+                                    calculated_value = (order_remaining / component_requirement) * total_stock
+                                    calculated_full_kit_data[(order_id, line_item, item_code)] = calculated_value
+                                else:
+                                    calculated_full_kit_data[(order_id, line_item, item_code)] = 0
 
                     for kit in griddata:
-                        key = (kit['order_id'], kit['line_item'], item_code)
+                        key = (kit['on'], kit['li'], kit['ic'])
                         if key in calculated_full_kit_data:
-                            kit['full_kit_available'] = calculated_full_kit_data[key]
+                            kit['fka'] = calculated_full_kit_data[key]
 
                 logger.info('Fetched full kits available data based on Production Simulation table')
 
             if is_fullkit is not None:
                 if is_fullkit:
-                    griddata  = [kit for kit in griddata if kit['kit_status'] == 'FK']
+                    griddata  = [kit for kit in griddata if kit['ks'] == 'FK']
 
             #Fetch graph related details
             graphdata = {'underloaded': [], 'overloaded': [], 'balanced': []}
             if load_graph_data is not None:
                 if load_graph_data:
                     # Extract all unique routes from griddata 
-                    unique_routes = list({kit['route'] for kit in griddata})
+                    unique_routes = list({kit['r'] for kit in griddata})
 
                     # Fetch unique ccr_id from RouteDetails
                     unique_ccr_ids = RouteDetails.objects.filter(route__in=unique_routes).values_list('ccr_id', flat=True).distinct()
@@ -3018,8 +3023,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     processed_combinations = set()
 
                     for kit in griddata:
-                        route = kit['route']
-                        total_qty = kit['total_qty']
+                        route = kit['r']
+                        total_qty = kit['oq']
                         
                         # Fetch all ccr_ids associated with the current route from the pre-fetched dictionary
                         ccr_ids = route_ccr_dict.get(route, [])
@@ -3118,6 +3123,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
         except Exception as e:
             logger.error(f'Error occurred: {e}')
             return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class ResetOrderView(APIView):
 
