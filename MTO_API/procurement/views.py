@@ -1494,7 +1494,8 @@ class ExpiditingRMAndSupplierView(APIView):
             rm_order_count_dict = dict(list(sorted_item_code_dict.items())[:rmCount])
             response_data = {}
             response_data['rm'] = []
-            response_data['supplier'] = []
+            response_data['supplier'] = {}
+            supplier_data = {}
             for rm,value in rm_order_count_dict.items():
                 rmdesc = item_desc_map.get(rm)
                 data_rm = {
@@ -1502,13 +1503,18 @@ class ExpiditingRMAndSupplierView(APIView):
                     'rc' : value,
                     'rd' : rmdesc
                 }
-                data_supp = {
-                    'rn' : rm,
-                    'sn' : supplier_map.get(rm,None),
-                    'rc' : value
-                }
+                supplier = supplier_map.get(rm, None)
+                if supplier is not None:
+                    if supplier not in supplier_data:
+                        supplier_data[supplier] = []
+                    supplier_data[supplier].append({
+                        rm: value
+                    })
+                suppliers = {}
+                for supplier, items in supplier_data.items():
+                    suppliers[supplier] = {list(item.keys())[0]: list(item.values())[0] for item in items}
                 response_data.get('rm').append(data_rm)
-                response_data.get('supplier').append(data_supp)
+                response_data['supplier'] = suppliers
             if not rm_flag and supp_flag:
                 response_data.pop('rm',None)
             elif not supp_flag and rm_flag:
