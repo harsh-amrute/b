@@ -343,17 +343,21 @@ class GetOTIFAnalysisView(APIView):
             projection_orders = ProjectionOrder.objects.filter(order_id__in = order_ids).values('order_id', 'customer_expected_date')
             logger.info('projection orders data fetched successfully')
 
-            flags = [DBR_Settings.delivery_tolerance, DBR_Settings.mfg_tolerance]
+            flags = [DBR_Settings.delivery_tolerance, DBR_Settings.mfg_tolerance, DBR_Settings.unit_of_measurement]
             dbr_settings = DBRSettings.objects.filter(flag__in = flags).values('flag', 'value')
 
             delivery_tolerance = ''
             mfg_tolerance = ''
+            unit_of_measurement = ''
 
             for dbr_setting in dbr_settings:
                 if dbr_setting['flag'] == DBR_Settings.delivery_tolerance:
                     delivery_tolerance = int(dbr_setting['value'])
                 elif dbr_setting['flag'] == DBR_Settings.mfg_tolerance:
                     mfg_tolerance = int(dbr_setting['value'])
+                elif dbr_setting['flag'] == DBR_Settings.unit_of_measurement:
+                    unit_of_measurement = str(dbr_setting['value'])
+
 
             grid_orders = {}
             crdd = 0
@@ -400,8 +404,11 @@ class GetOTIFAnalysisView(APIView):
                         'crdd': crdd,
                         'rd': order['rdt'],
                         'mjr': order['mjr_r'],
-                        'mnr': order['min_r'],
-                        **order['oattr']
+                        'mnr': order['min_r']
+                        })
+                    if order['oattr']:
+                        grid_orders[okey].append({
+                            **order['oattr']
                         })
 
             logger.info('extend of shortage value for orders fetched successfully')
@@ -591,7 +598,8 @@ class GetOTIFAnalysisView(APIView):
 
                 graph = {
                     'otif': otif_graph,
-                    'ot_n_if': ot_n_if_graph
+                    'ot_n_if': ot_n_if_graph,
+                    'uom': unit_of_measurement
                 }
                 # calculate graph data and send
                 return api_response(data=graph, msg="Graph data fetched successfully", status_code=status.HTTP_200_OK)
