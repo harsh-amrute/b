@@ -911,7 +911,6 @@ class GetOpenSODetailsView(APIView):
             #custom sorting order based on colors
             color_order = {"Black": 0,"Red": 1,"Yellow": 2,"Green": 3,"White": 4,"Blue": 5}
             filtered_data.sort(key=lambda x: color_order.get(x["cp"], float('inf')))
-            print('filtered Data',filtered_data)
             for item in filtered_data:
                 del item["kit_value"]
             
