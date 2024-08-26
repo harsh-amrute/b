@@ -1943,12 +1943,12 @@ class GetDayWiseCoverageView(APIView):
                         order_kit_status = "FK"
                     else:
                         order_kit_status = "PK"
-                        
+
                     childrens = rm
                     if order_kit_status == "PK":
                         if childrens:
                             for data in childrens:
-                                if data.get('order_remaining') == 0 and data.get('order_qty')!=0:
+                                if data.get('or') == 0 and data.get('mrq')!=0:
                                     order_kit_status = "NK"
                     order['kit_status'] = order_kit_status if order['kit_status'] is None else order['kit_status']
                 logger.info('Kit status calculate for orders successfully')
