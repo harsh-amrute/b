@@ -1288,7 +1288,7 @@ class TopFailureReasonsView(APIView):
             m1_records = (
                 TopFailureReasons.objects.filter(month_code='m1')
                 .order_by('-order_count')[:total_records]
-                .values('major_reason', 'minor_reason', 'order_count','major_reason__major_reason_code','minor_reason__minor_reason_code')
+                .values('major_reason', 'minor_reason', 'order_count','major_reason__major_reason_code','minor_reason__minor_reason_code','major_reason__major_reason_desc','minor_reason__minor_reason_desc')
             )
 
             # Fetch all relevant records for month_code 'm2'
@@ -1296,7 +1296,7 @@ class TopFailureReasonsView(APIView):
                 TopFailureReasons.objects.filter(month_code='m2', 
                                                 major_reason__in=[record['major_reason'] for record in m1_records],
                                                 minor_reason__in=[record['minor_reason'] for record in m1_records])
-                .values('major_reason', 'minor_reason', 'order_count', 'major_reason__major_reason_code','minor_reason__minor_reason_code')
+                .values('major_reason', 'minor_reason', 'order_count', 'major_reason__major_reason_code','minor_reason__minor_reason_code','major_reason__major_reason_desc','minor_reason__minor_reason_desc')
             )
 
             # Create a lookup dictionary for m2 records
@@ -1309,7 +1309,7 @@ class TopFailureReasonsView(APIView):
 
             for record in m1_records:
                 # Combine major_reason and minor_reason with a pipe
-                key = f"{record['major_reason__major_reason_code']} | {record['minor_reason__minor_reason_code']}"
+                key = f"{record['major_reason__major_reason_desc']} | {record['minor_reason__minor_reason_desc']}"
                 
                 # Add to m1 part of the result
                 result['m1'][key] = record['order_count']
