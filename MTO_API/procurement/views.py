@@ -2039,7 +2039,7 @@ class ProcurementPlanningSimulationView(APIView):
             stocks = data.get('stock', [])
 
             # Fetch Allocation Configuration 
-            system_type = DBRSettings.objects.get(flag="BOM Component Allocation Type").value
+            system_type = DBRSettings.objects.get(flag="BOM_Component_Allocation_Type").value
             logger.info('Fetched value from DBR Setting table')
 
             # Fetch the list of all orders from Allocation Sequence table
@@ -2107,7 +2107,7 @@ class ProcurementPlanningSimulationView(APIView):
                                 simulated_qty=allocation['simulated_qty']
                             )
                         )
-                        logger.infro('Perform full orderwise allocation')
+                        logger.info('Perform full orderwise allocation')
 
                 # Perform a bulk update in a single transaction
                 with transaction.atomic():
