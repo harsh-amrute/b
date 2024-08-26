@@ -13,7 +13,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params
+from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -2483,7 +2483,10 @@ class DeptWiseBMReportView(APIView):
             all_data_param = bool(int(all_data)) if all_data is not None else None
             wip_available = request.GET.get('avawip')
             wip_available_param = bool(int(wip_available)) if wip_available else None
-            filter_data = request.data
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
             
             # Query the required fields from OrderData
             order_data = OverallBMReport.objects.all().values(
@@ -2494,12 +2497,12 @@ class DeptWiseBMReportView(APIView):
                         'pending_qty','allocated_qty', 'route_name',  'ccr_name',  'expected_due_date',  
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
-                        'route_name'  ,'item_desc'
-                    )
-            
+                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id'
+            ).order_by('-bpp')
+            if filter_data:
+                order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
             logger.info('Fetched order data')
             order_keys = [order['order_key'] for order in order_data]
-            order_wip_details = Order_WIPDetails.objects.filter(order__in=order_keys).values('wip_on_hand','mfg_balance','elapsed_days','order','dept')
             order_wip_details = Order_WIPDetails.objects.filter(order__in=order_keys).values('wip_on_hand','mfg_balance','elapsed_days','order','dept')
             logger.info('Fetched order WIP data')
 
@@ -2576,17 +2579,9 @@ class DeptWiseBMReportView(APIView):
                     'ot': order['order_type'],
                     'cl' : order['color'],
                     'ccr' : order['ccr_name'],
-                    'ot': order['order_type'],
-                    'cl' : order['color'],
-                    'ccr' : order['ccr_name'],
                     'oid': order['order_id'],
                     'lid': order['line_id'],
                     'ok': order['order_key'],
-                    'ic': order['item_code'],
-                    'id': order['item_desc'],
-                    'oq': order['allocated_qty'],
-                    'maj' : order['major_r_desc'],
-                    'min' : order['minor_r_desc'],
                     'ic': order['item_code'],
                     'id': order['item_desc'],
                     'oq': order['allocated_qty'],
@@ -2599,12 +2594,9 @@ class DeptWiseBMReportView(APIView):
                     'cn': order['cust_name'] if order['cust_name'] else None,
                     'td': order['dept_code']if order['dept_code'] else None,
                     'pn': order['plant_name'] if order['plant_name'] else None,
-                    'cn': order['cust_name'] if order['cust_name'] else None,
+                    'cc': order['cust_code'] if order['cust_code'] else None,
                     'dd': order['due_date'],
                     'crdd': order['expected_due_date'],
-                    'rd': order['release_date'],
-                    'rot': order['route_name'] if order['route_name'] else None,
-                    'ed': wip.get('ed',0),
                     'rd': order['release_date'],
                     'rot': order['route_name'] if order['route_name'] else None,
                     'ed': wip.get('ed',0),
@@ -2630,6 +2622,7 @@ class DeptWiseBMReportView(APIView):
         except Exception as ex:
             logger.info(f'An exception occurred while fetching details for dept-wise BM report due to {str(ex)}')
             return api_response(msg=f'An exception occurred while fetching details for dept-wise BM report due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class DepartmentWiseWIPForOrdersView(APIView):
     @swagger_auto_schema(
@@ -2669,7 +2662,7 @@ class DepartmentWiseWIPForOrdersView(APIView):
             logger.info('Fetched order data')
 
             order_qty_map = {data['order_key'] : data for data in order_data}
-            order_wip = Order_WIPDetails.objects.filter(order__in = order_keys).values('dept','item_code','order','wip_on_hand','mfg_balance','entered_on','exited_on')
+            order_wip = Order_WIPDetails.objects.filter(order__in = order_keys).values('dept','item_code','order','wip_on_hand','mfg_balance','entered_on','exited_on','dept__dept_name')
             logger.info('Fetched order wip data')
 
             logger.info('Fetched dept to next dept mapping data')
@@ -2682,17 +2675,17 @@ class DepartmentWiseWIPForOrdersView(APIView):
                 if 'total_qty' not in dept_wise_wip[data['order']]:
                     dept_wise_wip[data['order']]['tq'] = order_dt.get('allocated_qty',0)
                     dept_wise_wip[data['order']]['li'] = order_dt.get('line_id',None)
-                if data['dept'] not in dept_wise_wip[data['order']]:
-                    dept_wise_wip[data['order']][data['dept']] = {
+                if data['dept__dept_name'] not in dept_wise_wip[data['order']]:
+                    dept_wise_wip[data['order']][data['dept__dept_name']] = {
                         'woh' : 0,
                         'mfg' : 0,
                         'int' : 0,
                         'out' : 0
                     }
-                dept_wise_wip[data['order']][data['dept']]['int'] = data['entered_on']
-                dept_wise_wip[data['order']][data['dept']]['out'] = data['exited_on']
-                dept_wise_wip[data['order']][data['dept']]['woh'] += data['wip_on_hand']
-                dept_wise_wip[data['order']][data['dept']]['mfg'] += data['mfg_balance']
+                dept_wise_wip[data['order']][data['dept__dept_name']]['int'] = data['entered_on']
+                dept_wise_wip[data['order']][data['dept__dept_name']]['out'] = data['exited_on']
+                dept_wise_wip[data['order']][data['dept__dept_name']]['woh'] += data['wip_on_hand']
+                dept_wise_wip[data['order']][data['dept__dept_name']]['mfg'] += data['mfg_balance']
 
             logger.info('Assigned the out date to the parent dept of order')
 
@@ -2812,7 +2805,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             load_graph_data = load_graph_data.lower() in ['true', '1', 'yes']
             
             # Fetch necessary fields using only
-            orders = OrderData.objects.filter(is_rm_released=False).only('order_id', 'line_id').values('order_id', 'line_id', 'item', 'total_qty', 'color', 'due_date','route', 'route__route_name', 'order_entry_date','plant','plant__plant_name')
+            orders = OrderData.objects.filter(is_rm_released=False).only('order_id', 'line_id').values('order_id', 'line_id', 'item', 'total_qty', 'color', 'due_date','route', 'route__route_name', 'order_entry_date','plant','plant__plant_name','order_key')
             logger.info('Fetched Orders data records')
 
             # Create a dictionary for quick lookups
@@ -2914,6 +2907,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     'li': line_item,
                     'ks': kit_status,
                     'ic': order_info.get('item'),
+                    'ok' : order_info.get('order_key',None),
                     'plid' : order_info.get('plant'),
                     'pn' : order_info.get('plant__plant_name'),
                     'oq': order_info.get('total_qty'),
@@ -4406,14 +4400,13 @@ class BomLevelExplosionView(APIView):
             return api_response(msg=f'There has been an exception in fetching the level wise data due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
 
 
-
 class OverAllBMReportView(APIView):
     @swagger_auto_schema(
         operation_description='Get combined department-wise BM report and WIP data',
         manual_parameters=[
             openapi.Parameter('avawip', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Order with full WIP', required=True),
             openapi.Parameter('page', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page number'),
-            openapi.Parameter('page_size', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page size'),
+            openapi.Parameter('page_size', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page size'),  
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -4421,123 +4414,54 @@ class OverAllBMReportView(APIView):
             500: openapi.Response(description="Internal Server Error"),
         }
     )
-    def get(self, request):
+    def put(self, request):
         try:
             avawip = request.GET.get('avawip')
             if avawip is None:
                 return api_response(msg='avawip parameter is required', status_code=status.HTTP_400_BAD_REQUEST)
             all_data = 1
-            with transaction.atomic():
-                bm_report_view = DeptWiseBMReportView()
-                bm_report_request = request
-                bm_report_request.GET = request.GET.copy()  
-                bm_report_request.GET['page'] = request.GET.get('page')
-                bm_report_request.GET['page_size'] = request.GET.get('page_size')
-                bm_report_request.GET['alldata'] = all_data
-                bm_report_response = bm_report_view.get(request=bm_report_request)
-                
-                if bm_report_response.status_code != status.HTTP_200_OK:
-                    raise Exception("BM report data fetching failed")
-                logger.info('Data has been fetched from the dept wise bm report')
-                
-                bm_report_data = bm_report_response.data.get('data',{})
-                
-                order_keys = [order['ok'] for order in bm_report_data]
 
-                dept_wip_data =  {'ok':order_keys}
-                dept_wip_view = DepartmentWiseWIPForOrdersView()
-                dept_wip_request = request._request
-                dept_wip_request.POST = dept_wip_request.POST.copy()
-                dept_wip_request.POST.update(dept_wip_data)
-                dept_wip_response = dept_wip_view.post(request=dept_wip_request)
+            # Call DeptWiseBMReportView to get all data
+            bm_report_view = DeptWiseBMReportView()
+            bm_report_request = request
+            bm_report_request.GET = request.GET.copy()
+            bm_report_request.GET['alldata'] = all_data
+            bm_report_request.GET['avawip'] = request.GET.get('avawip')
+            bm_report_response = bm_report_view.put(request=bm_report_request)
+            if bm_report_response.status_code != status.HTTP_200_OK:
+                raise Exception("BM report data fetching failed")
 
-                if dept_wip_response.status_code != status.HTTP_200_OK:
-                    raise Exception("WIP data fetching failed")
-                logger.info('dept wip details has been fetched from department wise wip for orders')
-                dept_wip_data = dept_wip_response.data.get('data',{})
+            bm_report_data = bm_report_response.data.get('data', [])
+            order_keys = [order['ok'] for order in bm_report_data]
 
+            # Prepare WIP data based on orders
+            dept_wip_view = DepartmentWiseWIPForOrdersView()
+            dept_wip_request = request._request
+            dept_wip_request.POST = dept_wip_request.POST.copy()
+            dept_wip_request.POST.update({'ok': order_keys})
+            dept_wip_response = dept_wip_view.post(request=dept_wip_request)
+
+            if dept_wip_response.status_code != status.HTTP_200_OK:
+                raise Exception("WIP data fetching failed")
+
+            dept_wip_data = dept_wip_response.data.get('data', {})
             combined_data = []
+
+            # Combine BM report data with WIP data
             for order in bm_report_data:
                 order_key = order['ok']
                 wip_info = dept_wip_data.get(order_key, {})
-                if order:
-                    combined_order_data = {
-                        **order,
-                        'ddtl': wip_info,
-                    }
-                    combined_data.append(combined_order_data)
-            logger.info('The data from both the apis has been combined')
+                combined_order_data = {
+                    **order,
+                    'ddtl': wip_info,
+                }
+                combined_data.append(combined_order_data)
+
+            # Paginate the combined data
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(combined_data, request)
             return paginator.get_paginated_response(paginated_response_data, msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
+
         except Exception as ex:
-            logger.info(f'An Exception has occurred in the overall bm report api due to {(str(ex))}')
-            return api_response(msg=f'An Exception has occurred in the overall bm report api due to {(str(ex))}',status_code=status.HTTP_400_BAD_REQUEST)
-
-
-
-class OverAllBMReportView(APIView):
-    @swagger_auto_schema(
-        operation_description='Get combined department-wise BM report and WIP data',
-        manual_parameters=[
-            openapi.Parameter('avawip', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Order with full WIP', required=True),
-            openapi.Parameter('page', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page number'),
-            openapi.Parameter('page_size', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page size'),
-        ],
-        responses={
-            200: openapi.Response(description="Successful response"),
-            400: openapi.Response(description="Bad Request"),
-            500: openapi.Response(description="Internal Server Error"),
-        }
-    )
-    def get(self, request):
-        try:
-            avawip = request.GET.get('avawip')
-            if avawip is None:
-                return api_response(msg='avawip parameter is required', status_code=status.HTTP_400_BAD_REQUEST)
-
-            with transaction.atomic():
-                bm_report_view = DeptWiseBMReportView()
-                bm_report_request = request
-                bm_report_request.GET = request.GET.copy()  
-                bm_report_request.GET['page'] = request.GET.get('page')
-                bm_report_request.GET['page_size'] = request.GET.get('page_size')
-                bm_report_response = bm_report_view.get(request=bm_report_request)
-                
-                if bm_report_response.status_code != status.HTTP_200_OK:
-                    raise Exception("BM report data fetching failed")
-                logger.info('Data has been fetched from the dept wise bm report')
-                
-                bm_report_data = bm_report_response.data.get('data',{}).get('results',{})  
-                
-                order_keys = [order['ok'] for order in bm_report_data]
-
-                dept_wip_data =  {'ok':order_keys}
-                dept_wip_view = DepartmentWiseWIPForOrdersView()
-                dept_wip_request = request._request
-                dept_wip_request.POST = dept_wip_request.POST.copy()
-                dept_wip_request.POST.update(dept_wip_data)
-                dept_wip_response = dept_wip_view.post(request=dept_wip_request)
-
-                if dept_wip_response.status_code != status.HTTP_200_OK:
-                    raise Exception("WIP data fetching failed")
-                logger.info('dept wip details has been fetched from department wise wip for orders')
-                dept_wip_data = dept_wip_response.data.get('data',{})
-
-            combined_data = []
-            for order in bm_report_data:
-                order_key = order['ok']
-                wip_info = dept_wip_data.get(order_key, {})
-                if order:
-                    combined_order_data = {
-                        **order,
-                        'ddtl': wip_info,
-                    }
-                    combined_data.append(combined_order_data)
-            logger.info('The data from both the apis has been combined')
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(combined_data, request)
-            return paginator.get_paginated_response(paginated_response_data, msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
-        except Exception as ex:
-            logger.info(f'An Exception has occurred in the overall bm report api due to {(str(ex))}')
-            return api_response(msg=f'An Exception has occurred in the overall bm report api due to {(str(ex))}',status_code=status.HTTP_400_BAD_REQUEST)
+            logger.info(f'An Exception has occurred in the overall BM report API due to {str(ex)}')
+            return api_response(msg=f'An Exception has occurred in the overall BM report API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)

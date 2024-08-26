@@ -73,7 +73,6 @@ def apply_filter_condition(queryset, field_name, filter_data, conditional_operat
     op = filter_data.get('op')
     val = filter_data.get('val')
     lookup = conditional_operators.get(op)  
-    
     if lookup and val:
         if op == 'net':  
             queryset = queryset.exclude(**{f'{field_name}__exact': val})
@@ -93,7 +92,7 @@ def apply_filter_condition(queryset, field_name, filter_data, conditional_operat
 
 def filter_data_by_params(queryset, filters, conditional_operators):
     for field_name, filter_data in filters.items():
-        if isinstance(filter_data, list) and filter_data:  # Keep list-based filters as they are
+        if isinstance(filter_data, list) and filter_data:
             queryset = queryset.filter(**{f'{field_name}__in': filter_data})
         elif isinstance(filter_data, dict) and filter_data:  # Apply conditional operators
             queryset = apply_filter_condition(queryset, field_name, filter_data, conditional_operators)
@@ -108,7 +107,7 @@ def filter_order_data_by_params(queryset, filters):
         'sw': 'istartswith',
         'ew': 'iendswith',
         'et': 'exact',
-        'icontains': 'icontains',
+        'cn': 'icontains',
     }
     if filters:
         order_filters = {
@@ -128,6 +127,66 @@ def filter_order_data_by_params(queryset, filters):
         return filter_data_by_params(queryset, order_filters, conditional_operators)
     else:
         queryset
+
+
+def filter_overall_bm_report_data_by_params(queryset, filters):
+    conditional_operators = {
+        'lt': 'lt',
+        'lte': 'lte',
+        'gt': 'gt',
+        'gte': 'gte',
+        'sw': 'istartswith',
+        'ew': 'iendswith',
+        'et': 'exact',
+        'cn': 'icontains',
+    }
+    if filters:
+        dept_ids = filters.get('deptid',[])
+        dept_code = list(DeptMaster.objects.filter(dept_id__in = dept_ids).values_list('dept_code'))
+        ccr_ids = filters.get('ccrid',[])
+        ccr_names = list(CCRMaster.objects.filter(ccr_id__in = ccr_ids).values_list('ccr_name'))
+        prod_buff_query = filters.get('pbsz',{})
+        proc_buff_query = filters.get('pcbsz',{})
+        orders_based_on_buffers = set()
+        order_buffer_data = OrderBufferMapping.objects.values('order','buffer','buffer__buffer_size','buffer__buffer_type__buffer_type')
+        if prod_buff_query:
+            prod_buff_op = conditional_operators.get(prod_buff_query.get('op',None),None)
+            prod_val = prod_buff_query.get('val',None)
+            if prod_buff_op:
+                orders_based_on_buffers.add(
+                    data['order'] 
+                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val})
+                )
+        if proc_buff_query:
+            proc_buff_op = conditional_operators.get(proc_buff_query.get('op',None),None)
+            proc_val = proc_buff_query.get('val',None)
+            if proc_buff_op:
+                orders_based_on_buffers.add(data['order'] for data in order_buffer_data.filter(**{f'buffer__buffer_size__{proc_buff_op}': proc_val}))
+        order_ids = filters.get('id',[])
+        if orders_based_on_buffers:
+            order_ids.extend(orders_based_on_buffers)
+        order_filters = {
+            'order_id': order_ids,  # List-based filter
+            'line_id': filters.get('lid', []),  # List-based filter
+            'ccr_name': ccr_names,  # List-based filter
+            'cust_code': filters.get('cc', []),  # List-based filter
+            'cust_name': filters.get('cn', []),  # List-based filter
+            'plant_name': filters.get('pn', []),  # List-based filter
+            'item_desc': filters.get('ide', {}),  # Text comparator filter
+            'dept_code' : dept_code,
+            'order_value' : filters.get('ov',{}),
+            'order_type' : filters.get('ms',[]),
+            'item_code' : filters.get('ic',[]),
+            'dept_id': filters.get('deptid',[]),
+            'major_r_id' : filters.get('majid',[]),
+            'minor_r_id' : filters.get('minid',[]),
+            'route_name' : filters.get('ro',[]),
+        }
+    if filters:
+        return filter_data_by_params(queryset, order_filters, conditional_operators)
+    else:
+        queryset
+
 
 def distribute_month_in_weeks(year, month):
     # Get the first and last day of the month
