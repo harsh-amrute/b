@@ -8,7 +8,7 @@ from mto_app.common.commonfunctions import CustomPagination, api_response, distr
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
-from mto_app.models import BMReportRemarks, CCRUtilizationHistory, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder, ReportConfiguration, TopFailureReasons
+from mto_app.models import BMReportRemarks, CCRUtilizationHistory, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder, ReportConfiguration, TopFailureReasons, FailureReasonsTrend
 from .models import *
 import logging
 from datetime import date, datetime, timedelta
@@ -706,8 +706,11 @@ class GetOTandIFAnalysisView(APIView):
                         'crdd': crdd,
                         'rd': order['rdt'],
                         'mjr': order['mjr_r'],
-                        'mnr': order['min_r'],
-                        **order['oattr']
+                        'mnr': order['min_r']
+                        })
+                    if order['oattr']:
+                        grid_orders[okey].append({
+                            **order['oattr']
                         })
 
             logger.info('extend of shortage value for orders fetched successfully')
@@ -719,8 +722,8 @@ class GetOTandIFAnalysisView(APIView):
 
             report_names = [Report_Configurations.OT_failed_difference_range, Report_Configurations.IF_failed_difference_range_in_percent]
             report_config_values = ReportConfiguration.objects.filter(report_name__in = report_names).values('report_name', 'json_value')
-            OT_failed_difference_range = ''
-            IF_failed_difference_range_in_percent = ''
+            OT_failed_difference_range = {}
+            IF_failed_difference_range_in_percent = {}
 
             for report_config_value in report_config_values:
                 if report_config_value['report_name'] == Report_Configurations.OT_failed_difference_range:
@@ -1324,155 +1327,207 @@ class TopFailureReasonsView(APIView):
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
 
+# class TrendOfFailureReasonsView(APIView):
+#     @swagger_auto_schema(
+#         operation_description='Get trend of failure reasons',
+#         responses={
+#             200: openapi.Response(description="Successful response"),
+#             404: openapi.Response(description="No Record Found"),
+#             400: openapi.Response(description="Bad Request"),
+#         }
+#     )
+
+#     def get_impacted_OTIF_orders_with_reasons(self, first_day, last_day, orders):
+#         reasons = {}
+#         for key, orders in orders.items():
+#             for order in orders:
+#                 if first_day <= order['cdt'] <= last_day:
+#                     order_key = (order['mjr'], order['mnr'])
+#                     if order_key not in reasons:
+#                         reason = order['mjr'] + " - " + order['mnr']
+#                         cdate = datetime.strptime(order['cdt'].strftime('%Y-%m-%d'), '%Y-%m-%d').strftime('%b %Y')
+#                         reasons[order_key] = {
+#                             'r': reason,
+#                             'cdt': cdate,
+#                             'oc': 0,
+#                             'clr': order['clr']
+#                         }
+#                     reasons[order_key]['oc'] += 1 if order_key in reasons else 1
+#         logger.info('reasons fetched successfully')
+#         return reasons
+
+#     def get_monthwise_reasons(self, reasons):
+#         # Group dictionaries based on the same 'r' and 'cdt' values
+#         grouped_data = defaultdict(list)
+#         for key, value in reasons.items():
+#             grouped_data[(value['r'], value['cdt'])].append(value)
+
+#         # Create new dictionaries with 'cdt' as the only key
+#         result = defaultdict(list)
+#         for (r, cdt), items in grouped_data.items():
+#             result[cdt].extend(items)
+
+#         # Convert defaultdict to a regular dictionary and print the result
+#         result = dict(result)
+#         return result
+
+
+#     def get(self,request):
+#         try:
+#             todays_date = datetime.now().date()
+#             first_day_of_current_month = todays_date.replace(day=1)
+
+#             past_date = todays_date - relativedelta(months=4)
+#             first_day_of_past_month = past_date.replace(day=1)
+            
+#             last_day_of_initial_past_month = first_day_of_current_month - relativedelta(days=1)
+#             first_day_of_initial_past_month = last_day_of_initial_past_month.replace(day=1)
+
+#             last_day_of_past_month = first_day_of_initial_past_month - relativedelta(days=1)
+
+#             orders = ClosedOrders.objects.filter(closure_date__range = [first_day_of_past_month, todays_date]).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
+#                 lid = F('line_id'), pqty = F('pending_qty'), cdt = F('closure_date'), clr = F('color'),
+#                 mjr = F('major_reason__major_reason_desc'), mnr = F('minor_reason__minor_reason_desc'), dd = F('due_date'))
+#             logger.info('orders data fetched successfully')
+
+#             grid_orders = {}
+#             tag = 0
+#             default_no_of_reasons = 10
+#             top_ten_unresolved_reasons = {}
+#             if orders:
+#                 for order in orders:
+#                     okey = (order['oid'],order['lid'])
+#                     if okey not in grid_orders:
+#                         grid_orders[okey] = []
+#                     tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
+#                     if tag != 0:
+#                         grid_orders[okey].append({
+#                             'tag': tag,
+#                             'oid': order['oid'],
+#                             'lid': order['lid'],
+#                             'mjr': order['mjr'],
+#                             'mnr': order['mnr'],
+#                             'cdt': order['cdt'],
+#                             'clr': order['clr']
+#                             })
+#             logger.info('grid orders fetched successfully')
+
+#             impacted_orders = self.get_impacted_OTIF_orders_with_reasons(first_day_of_past_month, last_day_of_initial_past_month, grid_orders)
+#             orders_with_unresolved_reasons = dict(sorted(impacted_orders.items(), key=lambda item: item[1]['oc'], reverse=True))
+
+#             if len(orders_with_unresolved_reasons) <= default_no_of_reasons:
+#                 top_ten_unresolved_reasons = orders_with_unresolved_reasons
+#             else :
+#                 top_ten_unresolved_reasons = orders_with_unresolved_reasons[:default_no_of_reasons]
+
+#             past_four_month_reasons = self.get_impacted_OTIF_orders_with_reasons(first_day_of_past_month, last_day_of_past_month, grid_orders)
+            
+#             initial_past_month_reasons = self.get_impacted_OTIF_orders_with_reasons(first_day_of_current_month, todays_date, grid_orders)
+            
+#             threshold_value = float(DBRSettings.objects.get(flag="ReasonIsEmergentIfImpactedOrdersIncreasedBy").value)
+
+#             emergent_reason_threshold = (threshold_value/100) + 1
+
+#             if initial_past_month_reasons and past_four_month_reasons:
+#                 for key in past_four_month_reasons:
+#                     if key in initial_past_month_reasons:
+#                         # Calculate 15% increase of 'oc' value in past_four_month_reasons
+#                         increased_oc = past_four_month_reasons[key]['oc'] * emergent_reason_threshold
+#                         # Check if the increased 'oc' value matches the 'oc' value in initial_past_month_reasons
+#                         if round(increased_oc,2) < initial_past_month_reasons[key]['oc']:
+#                             # Insert new key 'i' with value 'true' in both dictionaries
+#                             past_four_month_reasons[key]['i'] = True
+#                             initial_past_month_reasons[key]['i'] = True
+#                     if key in top_ten_unresolved_reasons:
+#                         past_four_month_reasons[key]['ur'] = True
+#                         initial_past_month_reasons[key]['ur'] = True
+
+#                 for key in past_four_month_reasons:
+#                     if key in initial_past_month_reasons:
+#                         # Calculate 15% increase of 'oc' value in past_four_month_reasons
+#                         increased_oc = past_four_month_reasons[key]['oc'] * emergent_reason_threshold
+#                         # Check if the increased 'oc' value matches the 'oc' value in initial_past_month_reasons
+#                         if round(increased_oc,2) > initial_past_month_reasons[key]['oc']:
+#                             # Insert new key 'dt' with value 'true' in both dictionaries
+#                             past_four_month_reasons[key]['dt'] = True
+#                             initial_past_month_reasons[key]['dt'] = True
+
+#             emergent_and_unresolved_issues = {k: v for k, v in past_four_month_reasons.items() if 'i' and 'ur' in v}
+#             downward_trend = {k: v for k, v in past_four_month_reasons.items() if 'dt' in v}
+
+#             if emergent_and_unresolved_issues:
+#                 for key in emergent_and_unresolved_issues:
+#                     if 'i' in emergent_and_unresolved_issues[key]:
+#                         del emergent_and_unresolved_issues[key]['i']
+#                     if 'ur' in emergent_and_unresolved_issues[key]:
+#                         del emergent_and_unresolved_issues[key]['ur']
+
+#             if downward_trend:
+#                 for key in downward_trend:
+#                     if 'dt' in downward_trend[key]:
+#                         del downward_trend[key]['dt']
+
+#             emergent_and_unresolved_reasons = self.get_monthwise_reasons(emergent_and_unresolved_issues)
+#             down_trend_reasons = self.get_monthwise_reasons(downward_trend)
+#             response_data = {
+#                 'eu': emergent_and_unresolved_reasons,
+#                 'dt': down_trend_reasons
+#             }
+
+#             return api_response(data=response_data,msg="Trend of failure reasons data has been fetched successfully",status_code=status.HTTP_200_OK)
+#         except Exception as ex:
+#             logger.info(f'An exception has ouccured in get Trend of failure reasons api due to {str(ex)}')
+#             return api_response(msg=f'An exception has ouccured in Trend of failure reasons api due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+
 class TrendOfFailureReasonsView(APIView):
     @swagger_auto_schema(
-        operation_description='Get trend of failure reasons',
-        responses={
-            200: openapi.Response(description="Successful response"),
-            404: openapi.Response(description="No Record Found"),
-            400: openapi.Response(description="Bad Request"),
-        }
+        operation_description="Trend of Failure Reasons"
     )
-
-    def get_impacted_OTIF_orders_with_reasons(self, first_day, last_day, orders):
-        reasons = {}
-        for key, orders in orders.items():
-            for order in orders:
-                if first_day <= order['cdt'] <= last_day:
-                    order_key = (order['mjr'], order['mnr'])
-                    if order_key not in reasons:
-                        reason = order['mjr'] + " - " + order['mnr']
-                        cdate = datetime.strptime(order['cdt'].strftime('%Y-%m-%d'), '%Y-%m-%d').strftime('%b %Y')
-                        reasons[order_key] = {
-                            'r': reason,
-                            'cdt': cdate,
-                            'oc': 0,
-                            'clr': order['clr']
-                        }
-                    reasons[order_key]['oc'] += 1 if order_key in reasons else 1
-        logger.info('reasons fetched successfully')
-        return reasons
-
-    def get_monthwise_reasons(self, reasons):
-        # Group dictionaries based on the same 'r' and 'cdt' values
-        grouped_data = defaultdict(list)
-        for key, value in reasons.items():
-            grouped_data[(value['r'], value['cdt'])].append(value)
-
-        # Create new dictionaries with 'cdt' as the only key
-        result = defaultdict(list)
-        for (r, cdt), items in grouped_data.items():
-            result[cdt].extend(items)
-
-        # Convert defaultdict to a regular dictionary and print the result
-        result = dict(result)
-        return result
-
-
-    def get(self,request):
+    def get(self, request, format=None):
         try:
-            todays_date = datetime.now().date()
-            first_day_of_current_month = todays_date.replace(day=1)
-
-            past_date = todays_date - relativedelta(months=4)
-            first_day_of_past_month = past_date.replace(day=1)
-            
-            last_day_of_initial_past_month = first_day_of_current_month - relativedelta(days=1)
-            first_day_of_initial_past_month = last_day_of_initial_past_month.replace(day=1)
-
-            last_day_of_past_month = first_day_of_initial_past_month - relativedelta(days=1)
-
-            orders = ClosedOrders.objects.filter(closure_date__range = [first_day_of_past_month, todays_date]).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
-                lid = F('line_id'), pqty = F('pending_qty'), cdt = F('closure_date'), clr = F('color'),
-                mjr = F('major_reason__major_reason_desc'), mnr = F('minor_reason__minor_reason_desc'), dd = F('due_date'))
-            logger.info('orders data fetched successfully')
-
-            grid_orders = {}
-            tag = 0
-            default_no_of_reasons = 10
-            top_ten_unresolved_reasons = {}
-            if orders:
-                for order in orders:
-                    okey = (order['oid'],order['lid'])
-                    if okey not in grid_orders:
-                        grid_orders[okey] = []
-                    tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
-                    if tag != 0:
-                        grid_orders[okey].append({
-                            'tag': tag,
-                            'oid': order['oid'],
-                            'lid': order['lid'],
-                            'mjr': order['mjr'],
-                            'mnr': order['mnr'],
-                            'cdt': order['cdt'],
-                            'clr': order['clr']
-                            })
-            logger.info('grid orders fetched successfully')
-
-            impacted_orders = self.get_impacted_OTIF_orders_with_reasons(first_day_of_past_month, last_day_of_initial_past_month, grid_orders)
-            orders_with_unresolved_reasons = dict(sorted(impacted_orders.items(), key=lambda item: item[1]['oc'], reverse=True))
-
-            if len(orders_with_unresolved_reasons) <= default_no_of_reasons:
-                top_ten_unresolved_reasons = orders_with_unresolved_reasons
-            else :
-                top_ten_unresolved_reasons = orders_with_unresolved_reasons[:default_no_of_reasons]
-
-            past_four_month_reasons = self.get_impacted_OTIF_orders_with_reasons(first_day_of_past_month, last_day_of_past_month, grid_orders)
-            
-            initial_past_month_reasons = self.get_impacted_OTIF_orders_with_reasons(first_day_of_current_month, todays_date, grid_orders)
-            
-            threshold_value = float(DBRSettings.objects.get(flag="ReasonIsEmergentIfImpactedOrdersIncreasedBy").value)
-
-            emergent_reason_threshold = (threshold_value/100) + 1
-
-            if initial_past_month_reasons and past_four_month_reasons:
-                for key in past_four_month_reasons:
-                    if key in initial_past_month_reasons:
-                        # Calculate 15% increase of 'oc' value in past_four_month_reasons
-                        increased_oc = past_four_month_reasons[key]['oc'] * emergent_reason_threshold
-                        # Check if the increased 'oc' value matches the 'oc' value in initial_past_month_reasons
-                        if round(increased_oc,2) < initial_past_month_reasons[key]['oc']:
-                            # Insert new key 'i' with value 'true' in both dictionaries
-                            past_four_month_reasons[key]['i'] = True
-                            initial_past_month_reasons[key]['i'] = True
-                    if key in top_ten_unresolved_reasons:
-                        past_four_month_reasons[key]['ur'] = True
-                        initial_past_month_reasons[key]['ur'] = True
-
-                for key in past_four_month_reasons:
-                    if key in initial_past_month_reasons:
-                        # Calculate 15% increase of 'oc' value in past_four_month_reasons
-                        increased_oc = past_four_month_reasons[key]['oc'] * emergent_reason_threshold
-                        # Check if the increased 'oc' value matches the 'oc' value in initial_past_month_reasons
-                        if round(increased_oc,2) > initial_past_month_reasons[key]['oc']:
-                            # Insert new key 'dt' with value 'true' in both dictionaries
-                            past_four_month_reasons[key]['dt'] = True
-                            initial_past_month_reasons[key]['dt'] = True
-
-            emergent_and_unresolved_issues = {k: v for k, v in past_four_month_reasons.items() if 'i' and 'ur' in v}
-            downward_trend = {k: v for k, v in past_four_month_reasons.items() if 'dt' in v}
-
-            if emergent_and_unresolved_issues:
-                for key in emergent_and_unresolved_issues:
-                    if 'i' in emergent_and_unresolved_issues[key]:
-                        del emergent_and_unresolved_issues[key]['i']
-                    if 'ur' in emergent_and_unresolved_issues[key]:
-                        del emergent_and_unresolved_issues[key]['ur']
-
-            if downward_trend:
-                for key in downward_trend:
-                    if 'dt' in downward_trend[key]:
-                        del downward_trend[key]['dt']
-
-            emergent_and_unresolved_reasons = self.get_monthwise_reasons(emergent_and_unresolved_issues)
-            down_trend_reasons = self.get_monthwise_reasons(downward_trend)
-            response_data = {
-                'eu': emergent_and_unresolved_reasons,
-                'dt': down_trend_reasons
+            trend_failure_reason_data = FailureReasonsTrend.objects.values('date','month','category','major_reason','minor_reason',
+                'major_reason__major_reason_desc','minor_reason__minor_reason_desc','major_reason__major_reason_code','minor_reason__minor_reason_code','order_count')
+            logger.info("Fetched records from Failure Reason Trend table")
+                        
+            # Initialize the response structure
+            data = {
+                "eu": defaultdict(list),
+                "dt": defaultdict(list)
             }
+            
+            # Array of colors
+            color_range = [
+                "green", "red", "yellow", "blue", "gray", "purple", "orange", "maroon", "black", "lime"
+            ]
 
-            return api_response(data=response_data,msg="Trend of failure reasons data has been fetched successfully",status_code=status.HTTP_200_OK)
-        except Exception as ex:
-            logger.info(f'An exception has ouccured in get Trend of failure reasons api due to {str(ex)}')
-            return api_response(msg=f'An exception has ouccured in Trend of failure reasons api due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+            color_mapping = {}
 
+            # Process each object in trend_failure_reason_data
+            for item in trend_failure_reason_data:
+                month_year = item['month']
+                reason = f"{item['major_reason__major_reason_desc']}-{item['minor_reason__minor_reason_desc']}"
+
+                # Assign color if not already assigned
+                if reason not in color_mapping:
+                    color_mapping[reason] = color_range[len(color_mapping) % len(color_range)]
+
+                entry = {
+                    "r": reason,
+                    "cdt": month_year,
+                    "oc": item['order_count'],
+                    "clr": color_mapping[reason]
+                }
+
+                if item['category'] == "Increasing":
+                    data["eu"][month_year].append(entry)
+                elif item['category'] == "Decreasing":
+                    data["dt"][month_year].append(entry)
+            
+            # "dt" key has the same month sequence as "eu"
+            data["dt"] = {month: data["dt"].get(month, []) for month in data["eu"]}
+            logger.info("Arranged the dt data based on sequence of eu month data")
+
+            return api_response(data=data, msg='Data fetched successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Error occurred: {e}')
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
