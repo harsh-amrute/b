@@ -7,7 +7,7 @@ from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionCompone
 CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
 DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes,
-ClosedOrders, AllocationSequence)
+ClosedOrders, AllocationSequence,Closed_Order_WIPDetails)
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -3590,17 +3590,17 @@ class UpdateFOLandSTPL(APIView):
                 
                 orderwise_mfhd[order]['mfhd'] = max_fol_horizon_date
 
+
             # MTO orders to be considered for FOL - orders whose release date is within Fol Horizon are to be considered for FOL calculations
             mto_orders_to_be_considered_for_FOL = []
             for key,value in orderwise_mfhd.items():
                 if value['mfhd'] and value['pbd']:
-                    if value['mfhd'] <= value['pbd']:
+                    if value['mfhd'] >= value['pbd']:
                         mto_orders_to_be_considered_for_FOL.append(key)
            
             # line ccr for filtered MTO FOL orders
             filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.filter(order__in = mto_orders_to_be_considered_for_FOL)
             ccr_order_loads = filtered_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
-           
             # FOL data for MTO
             mto_fol_in_days = {}
             for data in ccr_order_loads:
@@ -3609,7 +3609,6 @@ class UpdateFOLandSTPL(APIView):
                     capacity = ccr_detail['capacity']
                     mto_fol_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
                     # else data['total_order_load'] is not done in script but here its done to handle error on UI
-           
             # orders for MTO STPL
             mto_order_for_stpl = mto_scheduled_order_data.filter(is_rm_released = True)
             mto_stpl_order_keys = [data['order_key'] for data in mto_order_for_stpl]
@@ -3667,7 +3666,7 @@ class UpdateFOLandSTPL(APIView):
                 mta_orders_to_be_considered = []
                 for key,value in max_fol_horizon_date_mta.items():
                     if value['mfhd'] and value['cd']:
-                        if value['mfhd'] <= value['cd']:
+                        if value['mfhd'] >= value['cd']:
                             mta_orders_to_be_considered.append(key)
                
  
@@ -3714,7 +3713,7 @@ class UpdateFOLandSTPL(APIView):
             logger.info('Fetched the ccr instances')
             ccr_instance_mapping = {data.ccr_id : data for data in ccr_instances}
             # getting fol data instances
-            fol_data_instance_mapping = {data.ccr : data for data in fol_data_instance}
+            fol_data_instance_mapping = {data.ccr.ccr_id : data for data in fol_data_instance}
            
             unique_ccrs_in_line_ccr_details = set(ccrs_of_line_ccr_details)
             for ccr in unique_ccrs_in_line_ccr_details:
@@ -3722,9 +3721,13 @@ class UpdateFOLandSTPL(APIView):
                 mta_fol = mta_fol_in_days.get(ccr,0)
                 mto_stpl = mto_stpl_in_days.get(ccr,0)
                 mta_stpl = mta_stpl_in_days.get(ccr,0)
-                fol_in_days = (mto_fol + mta_fol) if mto_fol and mta_fol else (mto_fol if  mto_fol else mta_fol)
+                fol_in_days = round((mto_fol + mta_fol) if mto_fol and mta_fol else (mto_fol if  mto_fol else mta_fol),0)
                 stpl_in_days = (mto_stpl + mta_stpl) if mto_stpl and mta_stpl else (mto_stpl if  mto_stpl else mta_stpl)
-                fol_end_date_qs = working_details.filter(lno = fol_in_days).values('working_date')
+                todays_lno = ccr_next_working_date_map.get(ccr,None)
+                todays_lno_date = 0
+                if todays_lno:
+                    todays_lno_date = todays_lno.get('lno',0)
+                fol_end_date_qs = working_details.filter(lno =  todays_lno_date + fol_in_days).values('working_date')
                 fol_end_date =  fol_end_date_qs[0]['working_date'] if fol_end_date_qs else None
                 if fol_end_date is not None:
                     if ccr in fol_data_instance_mapping:
@@ -3740,8 +3743,8 @@ class UpdateFOLandSTPL(APIView):
                             fol_in_days = fol_in_days,
                             stpl_in_days = stpl_in_days,
                             ccr = ccr_instance_mapping.get(ccr),
-                            occupied_qty_in_units = None,
-                            occupied_qty_in_mins = None,
+                            occupied_qty_in_units = 0,
+                            occupied_qty_in_mins = 0,
                         ))
  
             fol_data_fields = {
@@ -3749,7 +3752,6 @@ class UpdateFOLandSTPL(APIView):
                 'fol_in_days',
                 'stpl_in_days',
             }
-           
             with transaction.atomic():
                 if fol_data_to_be_updated:
                     FOL_Data.objects.bulk_update(fol_data_to_be_updated,fol_data_fields)
@@ -3785,16 +3787,14 @@ class GetElapsedTimeDataView(APIView):
             todays_date = date.today()
             new_horizon_date = todays_date - timedelta(days=horizon_date)  #first day in past, except current week
 
-            order_wip_details = Order_WIPDetails.objects.values(
-                'order','wip_on_hand','elapsed_days','entered_on','exited_on','dept','mfg_balance','item_code','dept__dept_name'
+            order_wip_details = Closed_Order_WIPDetails.objects.values(
+                'order_key','wip_on_hand','elapsed_days','entered_on','exited_on','dept','mfg_balance','item_code','dept__dept_name'
             )
             order_wip_details_of_past_week = order_wip_details.filter(exited_on__range = [new_horizon_date,todays_date])
-            order_id_set = set(data['order'] for data in order_wip_details_of_past_week)
-            elapsed_days_details_for_dept = order_wip_details.filter(order__in = order_id_set)
+            order_id_set = set(data['order_key'] for data in order_wip_details_of_past_week)
+            elapsed_days_details_for_dept = order_wip_details.filter(order_key__in = order_id_set)
             logger.info('Fetched the data for last 7 days for grid')
 
-            
-            
             order_data = ClosedOrders.objects.filter(order_key__in = order_id_set).values('bpp','order_type__desc','plant','plant__plant_name','line_id','item__item_code','total_qty','due_date','customer__cust_name','customer__cust_code',
             'order_id','order_key','color','closure_date','pending_qty')
             logger.info('Fetched the order data for that specific order of last 7 days')
@@ -3804,7 +3804,7 @@ class GetElapsedTimeDataView(APIView):
 
             order_dept_elapsed_time = {}
             for data in elapsed_days_details_for_dept:
-                order_key = data['order']
+                order_key = data['order_key']
                 if order_key not in order_dept_elapsed_time:
                     order_dept_elapsed_time[order_key] = {}
                 if data['dept__dept_name'] not in order_dept_elapsed_time[order_key]:
@@ -3819,7 +3819,7 @@ class GetElapsedTimeDataView(APIView):
                     lead_time[order]+=days
 
             data_for_grid = []
-            filtered_order_data = order_data.filter(order_key__in = [data['order'] for data in elapsed_days_details_for_dept])
+            filtered_order_data = order_data.filter(order_key__in = [data['order_key'] for data in elapsed_days_details_for_dept])
             for order in filtered_order_data:
                 order_key = order['order_key']
                 lead_time_in_days = lead_time.get(order_key,0)
@@ -3860,7 +3860,7 @@ class GetElapsedTimeDataView(APIView):
                 dept_set = set()
                 data_for_box_plot = {}
                 for data in elapsed_days_details_for_dept:
-                    order_key = data['order']
+                    order_key = data['order_key']
                     dept_set.add(data['dept'])
                     order_plant = order_plant_map.get(order_key,None)
                     if order_plant is not None and data['exited_on'] is not None:
@@ -3893,18 +3893,18 @@ class GetElapsedTimeDataView(APIView):
                 last_week_last_day = date.today() - timedelta(days=7)
                 day_in_last_month =  last_week_last_day - relativedelta(months=1)
                 elapsed_days_data_for_dept_for_last_four_weeks = order_wip_details.filter(exited_on__range = [day_in_last_month,last_week_last_day],dept__in = dept_set).values(
-                    'order','wip_on_hand','elapsed_days','entered_on','exited_on','dept','mfg_balance','item_code','dept__dept_name'
+                    'order_key','wip_on_hand','elapsed_days','entered_on','exited_on','dept','mfg_balance','item_code','dept__dept_name'
                 )
                 logger.info('Fetched the previous 1 month data for analysis')
 
-                order_keys_for_history_data = [data['order'] for data in elapsed_days_data_for_dept_for_last_four_weeks]
+                order_keys_for_history_data = [data['order_key'] for data in elapsed_days_data_for_dept_for_last_four_weeks]
                 order_data_for_previous_month = ClosedOrders.objects.filter(order_key__in = order_keys_for_history_data).values('bpp','order_type__desc','plant','plant__plant_name','line_id','item__item_code','total_qty','due_date','customer__cust_name','customer__cust_code',
                 'order_id','order_key','color')
                 logger.info('Fetched the previous 1 month order data for analysis')
 
                 order_plant_map_for_history_data = {data['order_key'] : data['plant__plant_name'] for data in order_data_for_previous_month}
                 for data in elapsed_days_data_for_dept_for_last_four_weeks:
-                    order_key = data['order']
+                    order_key = data['order_key']
                     order_plant = order_plant_map_for_history_data.get(order_key,None)
                     if order_plant is not None and data['exited_on'] is not None:
                         dept_plant_key = (order_plant,data['dept__dept_name'])
@@ -3967,7 +3967,7 @@ class ElapsedTimeForPlantAndDeptView(APIView):
         data_for_quartile_division = [
             (data['exited_on'] - data['entered_on']).days
             for data in wip_details
-            if order_plant_map.get(data['order']) is not None and data['exited_on'] is not None
+            if order_plant_map.get(data['order_key']) is not None and data['exited_on'] is not None
         ]
         
         if data_for_quartile_division:
@@ -3975,13 +3975,13 @@ class ElapsedTimeForPlantAndDeptView(APIView):
         return None
     
     def get_order_wip_details(self, dept, plant, start_date, end_date):
-        order_wip_details = Order_WIPDetails.objects.filter(
+        order_wip_details = Closed_Order_WIPDetails.objects.filter(
             dept=dept, exited_on__range=[start_date, end_date]
-        ).values('order', 'wip_on_hand', 'elapsed_days', 'entered_on', 'exited_on', 'mfg_balance', 'dept', 'item_code')
+        ).values('order_key', 'wip_on_hand', 'elapsed_days', 'entered_on', 'exited_on', 'mfg_balance', 'dept', 'item_code')
         logger.info('Fetched the data for the range from order wip details')
         
-        order_key_list = [data['order'] for data in order_wip_details]
-        order_plant_details = OrderData.objects.filter(order_key__in=order_key_list, plant=plant).values('order_key', 'plant')
+        order_key_list = [data['order_key'] for data in order_wip_details]
+        order_plant_details = ClosedOrders.objects.filter(order_key__in=order_key_list, plant=plant).values('order_key', 'plant')
         logger.info('Fetched the data for order plant and dept mapping')
         
         order_plant_map = {data['order_key']: data['plant'] for data in order_plant_details}

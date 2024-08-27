@@ -2345,7 +2345,7 @@ class UnscheduleOrderData(models.Model):
 # Closed_Order_WIPDetails
 # ========================================================
 class Closed_Order_WIPDetails(models.Model):
-    order = models.ForeignKey(ClosedOrders, on_delete=models.CASCADE, related_name='closed_order_wip_details_order_data')
+    order_key = models.CharField(max_length=500)
     item_code = models.CharField(max_length=50)
     wip_on_hand = models.DecimalField(max_digits=13, decimal_places=3,null=True)
     dept = models.ForeignKey(DeptMaster,on_delete=models.RESTRICT,related_name='closed_order_wip_master_dept')
