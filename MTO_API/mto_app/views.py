@@ -70,7 +70,7 @@ class CCRMasterView(APIView):
 
     def get(self, request):
         try:
-            ccr_data = CCRMaster.objects.all()
+            ccr_data = CCRMaster.objects.filter(is_valid = True).all()
             serializer = CCRMasterSerializer(ccr_data, many=True)
             if serializer.data:
                 logger.info("Fetched CCR data from CCRMaster")
@@ -95,7 +95,7 @@ class PlantMasterView(APIView):
 
     def get(self, request):
         try:
-            plant_data = PlantMaster.objects.all()
+            plant_data = PlantMaster.objects.filter(is_valid = True).all()
             serializer = PlantMasterSerializer(plant_data, many=True)
             if serializer.data:
                 logger.info("Fetched Plant data from PlantMaster")
@@ -120,7 +120,7 @@ class BufferMasterView(APIView):
 
     def get(self, request):
         try:
-            buffer_data = BufferMaster.objects.all()
+            buffer_data = BufferMaster.objects.filter(is_valid = True).all()
             serializer = BufferMasterSerializer(buffer_data, many=True)
             if serializer.data:
                 logger.info("Fetched buffer data from BufferMaster")
@@ -229,7 +229,7 @@ class DeptMasterView(APIView):
 
     def get(self, request):
         try:
-            dept_data = DeptMaster.objects.all()
+            dept_data = DeptMaster.objects.filter(is_valid = True).all()
             serializer = DeptMasterSerializer(dept_data, many=True)
             if serializer.data:
                 logger.info("Fetched buffer data from DeptMaster")
@@ -382,7 +382,7 @@ class CCRGroupMasterView(APIView):
         try:
             working_hours_params = request.GET.get('wh')
             isWorkingHourrequired = bool(int(working_hours_params)) if working_hours_params is not None else False
-            ccr_group_data = CCRGroupMaster.objects.all().prefetch_related('Master_CCRGroup')
+            ccr_group_data = CCRGroupMaster.objects.filter(is_valid = True).all().prefetch_related('Master_CCRGroup')
             ccr_group_master_dict = {}
             for data in ccr_group_data:
                 if data.ccr_group_name not in ccr_group_master_dict:

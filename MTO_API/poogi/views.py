@@ -4,7 +4,7 @@ import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, api_response, distribute_month_in_weeks, get_OTIF_status_of_order, get_past_month_dates
+from mto_app.common.commonfunctions import CustomPagination, api_response, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_dates
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
@@ -346,8 +346,8 @@ class GetOTIFAnalysisView(APIView):
             flags = [DBR_Settings.delivery_tolerance, DBR_Settings.mfg_tolerance, DBR_Settings.unit_of_measurement]
             dbr_settings = DBRSettings.objects.filter(flag__in = flags).values('flag', 'value')
 
-            delivery_tolerance = ''
-            mfg_tolerance = ''
+            delivery_tolerance = 0
+            mfg_tolerance = 0
             unit_of_measurement = ''
 
             for dbr_setting in dbr_settings:
@@ -407,7 +407,7 @@ class GetOTIFAnalysisView(APIView):
                         'mnr': order['min_r']
                         })
                     if order['oattr']:
-                        grid_orders[okey].append({
+                        grid_orders[okey][0].update({
                             **order['oattr']
                         })
 
@@ -450,11 +450,11 @@ class GetOTIFAnalysisView(APIView):
                             if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
                                 pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
                                 otif_total_orders_in_month = otif_total_orders_in_month + 1
-                                if order['ed'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                if order['ed'] == 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     otif_sum = otif_sum + 1
-                                if order['ed'] == 0 and order['pqty'] != pending_qty_as_per_mfg_tolerance:
+                                if order['ed'] == 0:
                                     ot_sum = ot_sum + 1
-                                if order['ed'] != 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                if order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     if_sum = if_sum + 1
 
                             # calculate otif plus value for order between given months with configurable value
@@ -462,7 +462,7 @@ class GetOTIFAnalysisView(APIView):
                             if first_date_of_month.strftime('%Y-%m-%d') <= due_date_as_per_otif_plus.strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
                                 pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
                                 otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
-                                if order['ed'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                if order['ed'] == 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     otif_plus_sum = otif_plus_sum + 1
 
                         # calculation for otif
@@ -501,13 +501,12 @@ class GetOTIFAnalysisView(APIView):
                 logger.info('OTIF value calculated for given orders successfully')
 
                 # distribute month in a week
-                weeks_of_current_month = distribute_month_in_weeks(to_date.year,to_date.month)
+                weeks_of_current_month = get_weeks_in_month_till_date(to_date)
 
                 week_number = 0
                 for i, week in enumerate(weeks_of_current_month):
                     week_number = week_number + 1
-                    weeks_first_date = week[0]
-                    weeks_last_date = week[-1]
+                    weeks_first_date, weeks_last_date = week
 
                     # OTIF value calculation
                     otif_sum = 0
@@ -531,11 +530,11 @@ class GetOTIFAnalysisView(APIView):
                             if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
                                 pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
                                 otif_total_orders_in_month = otif_total_orders_in_month + 1
-                                if order['ed'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                if order['ed'] == 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     otif_sum = otif_sum + 1
-                                if order['ed'] == 0 and order['pqty'] != pending_qty_as_per_mfg_tolerance:
+                                if order['ed'] == 0:
                                     ot_sum = ot_sum + 1
-                                if order['ed'] != 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                if order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     if_sum = if_sum + 1
 
                             # calculate otif plus value for order between given weeks with configurable value
@@ -543,7 +542,7 @@ class GetOTIFAnalysisView(APIView):
                             if weeks_first_date.strftime('%Y-%m-%d') <= due_date_as_per_otif_plus.strftime('%Y-%m-%d') <= weeks_first_date.strftime('%Y-%m-%d'):
                                 pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
                                 otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
-                                if order['ed'] == 0 and order['pqty'] == pending_qty_as_per_mfg_tolerance:
+                                if order['ed'] == 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     otif_plus_sum = otif_plus_sum + 1
 
                         # calculation for otif
@@ -717,7 +716,7 @@ class GetOTandIFAnalysisView(APIView):
                         'mnr': order['min_r']
                         })
                     if order['oattr']:
-                        grid_orders[okey].append({
+                        grid_orders[okey][0].update({
                             **order['oattr']
                         })
 
@@ -870,13 +869,12 @@ class GetOTandIFAnalysisView(APIView):
                 logger.info('OT failed and IF failed value calculated for given orders successfully')
 
                 # distribute month in a week
-                weeks_of_current_month = distribute_month_in_weeks(to_date.year,to_date.month)
+                weeks_of_current_month = get_weeks_in_month_till_date(to_date)
 
                 week_number = 0
                 for i, week in enumerate(weeks_of_current_month):
                     week_number = week_number + 1
-                    weeks_first_date = week[0]
-                    weeks_last_date = week[-1]
+                    weeks_first_date, weeks_last_date = week
 
                     # OT in OTandIF Calculation
                     range1_ot_failed_order_count = 0
