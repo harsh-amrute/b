@@ -187,27 +187,24 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
     else:
         queryset
 
+def get_weeks_in_month_till_date(to_date):
+    year = to_date.year
+    month = to_date.month
+    day =  to_date.day
 
-def distribute_month_in_weeks(year, month):
-    # Get the first and last day of the month
-    first_day_of_month = datetime(year, month, 1)
-    last_day_of_month = datetime(year, month, calendar.monthrange(year, month)[1])
-                
-    # Initialize the list to hold weeks
+    # List to hold the weeks
     weeks = []
-    current_week = []
-                
-    # Iterate through each day of the month
-    current_day = first_day_of_month
-    while current_day <= last_day_of_month:
-        current_week.append(current_day)
-        # If it's the end of the week or the last day of the month, add the week to weeks list
-        if current_day.weekday() == 6 or current_day == last_day_of_month:
-            weeks.append(current_week)
-            current_week = []
-            # Move to the next day
-        current_day += timedelta(days=1)
-                
+    
+    # Loop through the days and create weeks until the given day
+    week_start = 1
+    week_horizon = 7
+    while week_start <= day:
+        week_end = min(week_start + week_horizon - 1, day)
+        start_date = datetime(year, month, week_start)
+        end_date = datetime(year, month, week_end)
+        weeks.append((start_date, end_date))
+        week_start += week_horizon
+    
     return weeks
 
 def calculate_quartiles_and_whiskers(data):
