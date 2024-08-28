@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params
-from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField
+from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField,Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_and_whiskers
@@ -545,10 +545,21 @@ class GetOrdersForDDQView(APIView):
                 'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
                 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
                 'computed_dd','order_attributes','line_order_attributes','vf_order_type'
-            ).order_by('expected_due_date', 'order_id')
+            ).annotate(
+                    in_batchwise_allocation=Exists(
+                        BatchwiseComponentAllocation.objects.filter(
+                            order_id=OuterRef('order_id'),
+                            line_item=OuterRef('line_id')
+                        )
+                    )
+                ).order_by('in_batchwise_allocation', 'expected_due_date', 'order_id')
+            
             logger.info('Fetched the orders for scheduling')
             orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling, filter_data)
             order_keys = [order['order_key'] for order in orders_for_scheduling]
+           
+            logger.info('Fetched batchwise allocation data for the orders')
+
             buffer_data = OrderBufferMapping.objects.filter(order__in=order_keys).values(
                 'order', 'buffer', 'buffer__buffer_size', 'buffer__buffer_type__buffer_type', 'buffer__buffer_code')
             logger.info('Fetched buffer data for the orders')
