@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params
-from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField
+from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField,Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_and_whiskers
@@ -545,10 +545,21 @@ class GetOrdersForDDQView(APIView):
                 'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
                 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
                 'computed_dd','order_attributes','line_order_attributes','vf_order_type'
-            ).order_by('expected_due_date', 'order_id')
+            ).annotate(
+                    in_batchwise_allocation=Exists(
+                        BatchwiseComponentAllocation.objects.filter(
+                            order_id=OuterRef('order_id'),
+                            line_item=OuterRef('line_id')
+                        )
+                    )
+                ).order_by('in_batchwise_allocation', 'expected_due_date', 'order_id')
+            
             logger.info('Fetched the orders for scheduling')
             orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling, filter_data)
             order_keys = [order['order_key'] for order in orders_for_scheduling]
+           
+            logger.info('Fetched batchwise allocation data for the orders')
+
             buffer_data = OrderBufferMapping.objects.filter(order__in=order_keys).values(
                 'order', 'buffer', 'buffer__buffer_size', 'buffer__buffer_type__buffer_type', 'buffer__buffer_code')
             logger.info('Fetched buffer data for the orders')
@@ -594,6 +605,7 @@ class GetOrdersForDDQView(APIView):
                     'oid': order['order_id'],
                     'ok': order['order_key'],
                     'lid': order['line_id'],
+                    'did' : order['dept_id'],
                     'ides' : order['item__item_description'],
                     'itemt': order['item__item_type__item_type'],
                     'itid' : order['item__item_type__item_type_id'],
@@ -2509,8 +2521,11 @@ class DeptWiseBMReportView(APIView):
                         'pending_qty','allocated_qty', 'route_name',  'ccr_name',  'expected_due_date',  
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
-                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id'
+                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing'
             ).order_by('-bpp')
+
+            dept_ids = [data['dept_id'] for data in order_data]
+            dept_names_map = { data['dept_id'] : data['dept_name'] for data in DeptMaster.objects.filter(dept_id__in=dept_ids).values('dept_id','dept_name')}
             if filter_data:
                 order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
             logger.info('Fetched order data')
@@ -2602,7 +2617,7 @@ class DeptWiseBMReportView(APIView):
                     'min' : order['minor_r_desc'],
                     'woh': wip.get('woh', 0),
                     'mfg': wip.get('mfg', 0),
-                    'td': order['dept_code']if order['dept_code'] else None,
+                    'td': dept_names_map.get(order['dept_id'],None) if order['dept_id'] else None,
                     'pn': order['plant_name'] if order['plant_name'] else None,
                     'cn': order['cust_name'] if order['cust_name'] else None,
                     'td': order['dept_code']if order['dept_code'] else None,
@@ -2613,7 +2628,7 @@ class DeptWiseBMReportView(APIView):
                     'rd': order['release_date'],
                     'rot': order['route_name'] if order['route_name'] else None,
                     'ed': wip.get('ed',0),
-                    'da': elapsed_days,
+                    'da': order['dept_ageing'],
                     'r' : order_remarks.get('r',None),
                     'lr' : order_remarks.get('lr',None),
                     'rm': []
