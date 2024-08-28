@@ -2522,6 +2522,9 @@ class DeptWiseBMReportView(APIView):
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
                         'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing'
             ).order_by('-bpp')
+
+            dept_ids = [data['dept_id'] for data in order_data]
+            dept_names_map = { data['dept_id'] : data['dept_name'] for data in DeptMaster.objects.filter(dept_id__in=dept_ids).values('dept_id','dept_name')}
             if filter_data:
                 order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
             logger.info('Fetched order data')
@@ -2613,7 +2616,7 @@ class DeptWiseBMReportView(APIView):
                     'min' : order['minor_r_desc'],
                     'woh': wip.get('woh', 0),
                     'mfg': wip.get('mfg', 0),
-                    'td': order['dept_code'] if order['dept_code'] else None,
+                    'td': dept_names_map.get(order['dept_id'],None) if order['dept_id'] else None,
                     'pn': order['plant_name'] if order['plant_name'] else None,
                     'cn': order['cust_name'] if order['cust_name'] else None,
                     'td': order['dept_code']if order['dept_code'] else None,
