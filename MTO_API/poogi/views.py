@@ -374,9 +374,10 @@ class GetOTIFAnalysisView(APIView):
                     extend_of_shortage = ((order['pqty']/order['oqty']) * 100)
 
                     # fetch customer requested due date for orders
-                    for p_order in projection_orders:
-                        if order['oid'] == p_order['order_id']:
-                            crdd = p_order['customer_expected_date']
+                    if projection_orders:
+                        for p_order in projection_orders:
+                            if order['oid'] == p_order['order_id']:
+                                crdd = p_order['customer_expected_date']
 
                     # calculate extend of delay in days for orders
                     extend_of_delay = order['cdt'] - order['dd']
@@ -683,9 +684,10 @@ class GetOTandIFAnalysisView(APIView):
                     extend_of_shortage = ((order['pqty']/order['oqty']) * 100)
 
                     # fetch customer requested due date for orders
-                    for p_order in projection_orders:
-                        if order['oid'] == p_order['order_id']:
-                            crdd = p_order['customer_expected_date']
+                    if projection_orders:
+                        for p_order in projection_orders:
+                            if order['oid'] == p_order['order_id']:
+                                crdd = p_order['customer_expected_date']
 
                     # calculate extend of delay in days for orders
                     extend_of_delay = order['cdt'] - order['dd']
