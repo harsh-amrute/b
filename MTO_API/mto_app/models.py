@@ -2362,3 +2362,22 @@ class Closed_Order_WIPDetails(models.Model):
         return f'{self.order}'
 
 
+# ========================================================
+# OrderBatchDetails
+# ========================================================
+class OrderBatchDetails(models.Model):
+    order_key = models.CharField(max_length=500)
+    item_code = models.CharField(max_length=50,null=True)
+    batch_no = models.CharField(max_length=500,null=True,blank=True)
+    date_of_posting = models.DateField(null=True)
+
+    class Meta:
+        db_table = 'Order_Batch_Details'
+
+        constraints = [
+            models.UniqueConstraint(fields=['order_key', 'item_code','batch_no'], name='order_batch_details_pk')
+        ]
+    
+    def __str__(self):
+        return f'{self.order_key} - {self.item_code}'
+    

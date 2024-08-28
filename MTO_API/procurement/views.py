@@ -328,12 +328,21 @@ class GetProdDataAfterSimulationView(APIView):
                 type=openapi.TYPE_STRING,
                 
             ),
+            openapi.Parameter(
+                'eas',
+                openapi.IN_QUERY,
+                description="Pass the release date",
+                type=openapi.TYPE_INTEGER,
+                
+            ),
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
     def get(self, request, format=None):
         try:
             release_date = request.GET.get('releaseDate')
+            eas_flag = request.GET.get('eas')
+            eas_data_param = bool(int(eas_flag)) if eas_flag else None
             logger.info(f"Received GET request with releaseDate: {release_date}")
 
             if not release_date:
@@ -433,6 +442,19 @@ class GetProdDataAfterSimulationView(APIView):
                 if batch_size:
                     batch_size_value = batch_size[projection_order.get("projection_orders__item_code")]
 
+                if not eas_data_param:
+                    childrens = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                    eas = True
+                    if childrens:
+                        for child in childrens:
+                            eas_value = child['eas']
+                            if eas_value == 0:
+                                eas = False
+                        if not eas:
+                            continue
+                    if not childrens:
+                        continue
+
                 combined_data = {
                     "cp": order["color"],
                     "oli": projection_order.get("projection_orders__line_item"),
@@ -498,6 +520,7 @@ class GetProdDataAfterSimulationView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+
 
 # Open SO Summary Data for Material Coverage Page
 class GetOpenSOSummaryDataView(APIView):
