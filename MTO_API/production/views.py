@@ -2580,6 +2580,7 @@ class DeptWiseBMReportView(APIView):
                     'ot': order['order_type'],
                     'cl' : order['color'],
                     'ccr' : order['ccr_name'],
+                    'did' : order['dept_id'],
                     'oid': order['order_id'],
                     'lid': order['line_id'],
                     'ok': order['order_key'],
@@ -3430,7 +3431,7 @@ class STPLandFullkitInDaysView(APIView):
                                 orderwise_fullkit_in_days[ccr['ccr__ccr_name']] = []
                                 orderwise_fullkit_in_days[ccr['ccr__ccr_name']].append({
                                     'ccr_n': ccr['ccr__ccr_name'],
-                                    'days': fullkit_in_days
+                                    'days': round(fullkit_in_days,2)
                                 })
                         elif ord_rem_sum == 0 and not grid_orders[key][0]['is_rm']:
                             if order_values[0]['whrs'] != 0 and order_values[0]['whrs']:
