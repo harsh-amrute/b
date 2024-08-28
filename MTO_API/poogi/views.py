@@ -76,7 +76,7 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                     'bpp': data['bpp'] if data['bpp'] is not None else 0,
                     'os' : "Open",
                     'afg' : data['allocated_fg'] if data['allocated_fg'] else 'NA',
-                    'ed' : (date.today() - data['actual_released_date']).days if data['actual_released_date'] else 0,
+                    'ed' : abs((date.today() - data['actual_released_date']).days) if data['actual_released_date'] else 0,
                     'rdd' :  (data['actual_released_date'] - data['planned_release_date']).days if data['actual_released_date'] and data['planned_release_date'] else 0,
                     'qdd' : (date.today() - data['due_date']).days if data['due_date'] else 0,
                     'tq': data['total_qty'],

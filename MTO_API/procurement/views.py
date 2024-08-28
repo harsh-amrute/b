@@ -203,7 +203,7 @@ class ProcurementPlanningView(APIView):
 
         for order in order_ids:
             mto_orderdata = mto_orderdata_map.get(order)
-            order_details = projection_order_map.get(order)
+            order_details = projection_order_map.get(order[0])
             key_tuple = (*order, component_item_code)
             allocation_data_list = component_allocation_map.get(key_tuple, [])
 
@@ -450,8 +450,8 @@ class GetProdDataAfterSimulationView(APIView):
                             eas_value = child['eas']
                             if eas_value == 0:
                                 eas = False
-                        if not eas:
-                            continue
+                            if not eas:
+                                continue
                     if not childrens:
                         continue
 
@@ -1849,8 +1849,9 @@ class GetDayWiseCoverageView(APIView):
                 elif from_date < todays_date and to_date > todays_date: # past-future
                     filter_for_daywise_coverage = [from_date,todays_date]
                     filter_for_order_data = [next_day, to_date]
-
             all_orders = {}
+            order_data_orders = None
+            daywise_coverage_orders = None
             if filter_for_daywise_coverage:
                 daywise_coverage_orders = DaywiseCoverageHistory.objects.filter(planned_release_date__range=filter_for_daywise_coverage).values('order_id',
                     'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description').annotate(total_qty=Value(0.00, output_field=DecimalField(0.00)),
@@ -1859,7 +1860,12 @@ class GetDayWiseCoverageView(APIView):
                 order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).values('order_id',
                     'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description', 'total_qty', 'due_date', 'color').annotate(kit_status=Value(None, output_field=CharField())
                     , plant = F('plant__plant_id'))
+            if order_data_orders and daywise_coverage_orders:
                 all_orders = daywise_coverage_orders.union(order_data_orders)
+            elif order_data_orders and not daywise_coverage_orders:
+                all_orders = order_data_orders
+            else:
+                all_orders = daywise_coverage_orders
 
             order_ids = []
             line_ids = []
@@ -1868,7 +1874,7 @@ class GetDayWiseCoverageView(APIView):
             if all_orders:
                 order_ids = [order['order_id'] for order in all_orders]
                 line_ids = [order['line_id'] for order in all_orders]
-                plant_ids = [order['plant'] for order in order_data_orders]
+                plant_ids = [order['plant'] for order in all_orders]
                 leaf_nodes_of_orders = fetch_leaf_nodes()
 
                 # Fetch data from EcoStock
