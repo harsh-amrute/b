@@ -5,7 +5,7 @@ GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDu
 DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView,
 DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,UpdateFOLandSTPL,GetFullKitAssignmentDataWithGraphView,ResetOrderView,
 ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView,GetElapsedTimeDataView,ElapsedTimeForPlantAndDeptView,LeadTimeForOrdersView,BomLevelExplosionView,
-OverAllBMReportView)
+OverAllBMReportView,DeptHighAgeingView)
 
 from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
 AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView, TopFailureReasonsView,
@@ -93,4 +93,5 @@ urlpatterns = [
     path('getBomExplosionData/',BomLevelExplosionView.as_view(),name='bom level explosion'),
     path('getOverAllBMReportData/',OverAllBMReportView.as_view(),name='get overall bm report data'),
     path('getTrendOfFailureReasonsData/',TrendOfFailureReasonsView.as_view(),name='Get top failure reasons'),
+    path('getHighAgeingData/',DeptHighAgeingView.as_view(),name='get dept ageing data for the order')
 ]

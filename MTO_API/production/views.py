@@ -7,7 +7,7 @@ from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionCompone
 CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
 DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes,
-ClosedOrders, AllocationSequence,Closed_Order_WIPDetails)
+ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails)
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -4442,3 +4442,69 @@ class OverAllBMReportView(APIView):
         except Exception as ex:
             logger.info(f'An Exception has occurred in the overall BM report API due to {str(ex)}')
             return api_response(msg=f'An Exception has occurred in the overall BM report API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class DeptHighAgeingView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get department-wise BM report data',
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'order_keys': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(type=openapi.TYPE_STRING),
+                    description='Array of order keys'
+                ),
+            },
+            required=['order_keys']
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data found"),
+            400: openapi.Response(description="Bad request"),
+        }
+    )
+    def put(self,request):
+        try:
+            order_keys_data = request.data.get('order_keys')
+            today = date.today()
+            data_for_dept_ageing = OrderBatchDetails.objects.filter(order_key__in = order_keys_data).values('order_key','item_code','batch_no','date_of_posting')
+            logger.info("High ageing details for the order has been fetched")
+
+            order_keys = [data['order_key'] for data in data_for_dept_ageing]
+            order_info_map = {data['order_key'] : data for data in OrderData.objects.filter(order_key__in = order_keys).values('order_id','order_key','item','plant__plant_name','total_qty','line_id')}
+            logger.info("order details for the order has been fetched")
+
+            item_codes = [data['item_code'] for data in data_for_dept_ageing]
+            item_dept_details = ItemDeptMapping.objects.filter(item_code__in = item_codes).values('item_code','current_dept_id')
+            logger.info("Item code wise dept for the order has been fetched")
+
+            dept_ids = [data['current_dept_id'] for data in item_dept_details]
+            dept_names = {data['dept_id'] : data['dept_name'] for data in DeptMaster.objects.filter(dept_id__in = dept_ids).values('dept_id','dept_name')}
+            logger.info("dept name for the dept id has been fetched")
+
+            item_dept_mapping = {data['item_code'] : data['current_dept_id'] for data in item_dept_details}
+            data = []
+            for details in data_for_dept_ageing:
+                order_key = details['order_key']
+                order_info = order_info_map.get(order_key,None)
+                line_item = None
+                if order_info:
+                    line_item = order_info.get('line_id')
+                dept = item_dept_mapping.get(details['item_code'],None)
+                if details['item_code'] is not None and dept:
+                    combined_data = {
+                        'oid' : order_info.get('order_id'),
+                        'lid' : line_item,
+                        'ok' : order_info.get('order_key'),
+                        'dept' : dept_names.get(dept,dept),
+                        'ageing' : today - details['date_of_posting'] if details['date_of_posting'] else 0,
+                        'bn' : details['batch_no']
+                    }
+                    data.append(combined_data)
+
+            logger.info("High ageing details for the order has been fetched")
+            return api_response(data = data,msg='High ageing data has beem fetched successfully',status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An Exception has occurred in high ageing data api due to {str(ex)}')
+            return api_response(msg=f'An Exception has occurred in high ageing data API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
