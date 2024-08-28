@@ -155,7 +155,13 @@ class UpdateOrderDueDateView(APIView):
                     OrderBufferMapping.objects.bulk_update(order_buffer_date_to_update,['buffer_date'])
                     OverallBMReport.objects.filter(order_key__in=order_key_list).delete()
                     DDQChangesLog.objects.bulk_create(orders_log_instances)
-                    #update stpl and FOL
+
+                    fol_api_view = UpdateFOLandSTPL()
+                    fol_request = request
+                    fol_response = fol_api_view.put(request=fol_request)
+                    if fol_response.status_code != status.HTTP_200_OK:
+                        raise Exception("FOl update data failed")
+
                     logger.info('Unschedule data updated in Order Data table and log data inserted')
  
             else: #Overwrite DD
@@ -250,13 +256,14 @@ class UpdateOrderDueDateView(APIView):
 
                     OverallBMReport.objects.filter(order_key__in=order_key_list).delete()
                     bm_report_request_data = {'ok': order_key_list}
-                    bm_report_view = CreateOverallBMReportView()
-                    bm_report_request = request._request  # Get the original Django request object
-                    bm_report_request.POST = bm_report_request.POST.copy()  # Make the POST data mutable
-                    bm_report_request.POST.update(bm_report_request_data)  # Update the POST data with the new data
-                    bm_response = bm_report_view.post(request=bm_report_request)
-                    if bm_response.status_code != status.HTTP_200_OK:
-                        raise Exception("Create Overall BM Report Failed")
+                    if auto_release :
+                        bm_report_view = CreateOverallBMReportView()
+                        bm_report_request = request._request  # Get the original Django request object
+                        bm_report_request.POST = bm_report_request.POST.copy()  # Make the POST data mutable
+                        bm_report_request.POST.update(bm_report_request_data)  # Update the POST data with the new data
+                        bm_response = bm_report_view.post(request=bm_report_request)
+                        if bm_response.status_code != status.HTTP_200_OK:
+                            raise Exception("Create Overall BM Report Failed")
                     
                     fol_api_view = UpdateFOLandSTPL()
                     fol_request = request
@@ -1144,6 +1151,7 @@ class AssignDueDateView(APIView):
 
 # ccr for buffer penetration of order will be given by UI 
 class CalculateAndUpdateBufferPenetration(APIView):
+    # this api is called from DDQ and Order Rescheduling UI
     @swagger_auto_schema(
         operation_description='Assign the bpp for the orders',
         request_body=openapi.Schema(
@@ -1196,7 +1204,9 @@ class CalculateAndUpdateBufferPenetration(APIView):
             scheduled_Orders = OrderData.objects.filter(due_date__isnull = False,**filter_condition)
             logger.info('All the order data for both MTA and MTO has been fetched')
             # Fetching the MTO data from all order data
-            order_data = scheduled_Orders.filter(is_rm_released = True,vf_order_type = 'MTO').values('order_id','order_key','delay_days','line_id','is_rm_released','item','ccr','plant','vf_order_type','post_order_buffer_size',
+            # is_rm_released = true condition removed from below query as when order is rescheduled is_rm_released flag value is set based on AutoRelease flag
+            # the penetration need to be recalculated even if is_rm_released= false, as orders will be seen on other UIs then BMReport 
+            order_data = scheduled_Orders.filter(vf_order_type = 'MTO').values('order_id','order_key','delay_days','line_id','is_rm_released','item','ccr','plant','vf_order_type','post_order_buffer_size',
             'pre_order_buffer_size','color','bpp','due_date')
             logger.info('Fetched the MTO order data only whose rm is released')
             order_keys =  [order['order_key'] for order in order_data]
@@ -2318,6 +2328,7 @@ class CreateOverallBMReportView(APIView):
 
                             )
                         )
+
             with transaction.atomic():
                 if bm_reports_to_be_created:
                     OverallBMReport.objects.bulk_create(bm_reports_to_be_created)
