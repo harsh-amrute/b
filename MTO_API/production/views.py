@@ -4498,7 +4498,7 @@ class DeptHighAgeingView(APIView):
                         'lid' : line_item,
                         'ok' : order_info.get('order_key'),
                         'dept' : dept_names.get(dept,dept),
-                        'age' : today - details['date_of_posting'] if details['date_of_posting'] else 0,
+                        'age' : (today - details['date_of_posting']).days if details['date_of_posting'] else 0,
                         'bn' : details['batch_no']
                     }
                     data.append(combined_data)
