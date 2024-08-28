@@ -2520,7 +2520,7 @@ class DeptWiseBMReportView(APIView):
                         'pending_qty','allocated_qty', 'route_name',  'ccr_name',  'expected_due_date',  
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
-                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id'
+                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing'
             ).order_by('-bpp')
             if filter_data:
                 order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
@@ -2624,7 +2624,7 @@ class DeptWiseBMReportView(APIView):
                     'rd': order['release_date'],
                     'rot': order['route_name'] if order['route_name'] else None,
                     'ed': wip.get('ed',0),
-                    'da': elapsed_days,
+                    'da': order['dept_ageing'],
                     'r' : order_remarks.get('r',None),
                     'lr' : order_remarks.get('lr',None),
                     'rm': []
