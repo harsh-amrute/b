@@ -451,36 +451,39 @@ class GetOTIFAnalysisView(APIView):
                             if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
                                 pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
                                 otif_total_orders_in_month = otif_total_orders_in_month + 1
-                                if order['ed'] == 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                if order['ed'] <= 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     otif_sum = otif_sum + 1
-                                if order['ed'] == 0:
+                                if order['ed'] <= 0:
                                     ot_sum = ot_sum + 1
                                 if order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     if_sum = if_sum + 1
 
                             # calculate otif plus value for order between given months with configurable value
-                            due_date_as_per_otif_plus = order['cdt'] + timedelta(days=delivery_tolerance)
-                            if first_date_of_month.strftime('%Y-%m-%d') <= due_date_as_per_otif_plus.strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
+                            if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
                                 pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
                                 otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
-                                if order['ed'] == 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                if (order['ed'] <= 0 or (order['ed'] > 0 and order['ed'] <= delivery_tolerance)) and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     otif_plus_sum = otif_plus_sum + 1
 
                         # calculation for otif
                         if otif_sum and otif_total_orders_in_month:
                             otif = (otif_sum/otif_total_orders_in_month) * 100
+                            otif = round(otif, 2)
 
                         # calculation for ot
                         if ot_sum and otif_total_orders_in_month:
                             on_time = (ot_sum/otif_total_orders_in_month) * 100
+                            on_time = round(on_time, 2)
 
                         # calculation for if
                         if if_sum and otif_total_orders_in_month:
                             in_full = (if_sum/otif_total_orders_in_month) * 100
+                            in_full = round(in_full, 2)
                         
                         # calculation for otif plus
                         if otif_plus_sum and otif_plus_total_orders_in_month:
                             otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
+                            otif_plus = round(otif_plus, 2)
 
                         formatted_month = f"{first_date_of_month:%B %Y}" # format => July 2024
                         month = formatted_month
@@ -531,36 +534,39 @@ class GetOTIFAnalysisView(APIView):
                             if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
                                 pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
                                 otif_total_orders_in_month = otif_total_orders_in_month + 1
-                                if order['ed'] == 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                if order['ed'] <= 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     otif_sum = otif_sum + 1
-                                if order['ed'] == 0:
+                                if order['ed'] <= 0:
                                     ot_sum = ot_sum + 1
                                 if order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     if_sum = if_sum + 1
 
                             # calculate otif plus value for order between given weeks with configurable value
-                            due_date_as_per_otif_plus = order['cdt'] + timedelta(days=delivery_tolerance)
-                            if weeks_first_date.strftime('%Y-%m-%d') <= due_date_as_per_otif_plus.strftime('%Y-%m-%d') <= weeks_first_date.strftime('%Y-%m-%d'):
+                            if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
                                 pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
                                 otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
-                                if order['ed'] == 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                if (order['ed'] <= 0 or (order['ed'] > 0 and order['ed'] <= delivery_tolerance)) and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
                                     otif_plus_sum = otif_plus_sum + 1
 
                         # calculation for otif
                         if otif_sum and otif_total_orders_in_month:
                             otif = (otif_sum/otif_total_orders_in_month) * 100
+                            otif = round(otif, 2)
 
                         # calculation for ot
                         if ot_sum and otif_total_orders_in_month:
                             on_time = (ot_sum/otif_total_orders_in_month) * 100
+                            on_time = round(on_time, 2)
 
                         # calculation for if
                         if if_sum and otif_total_orders_in_month:
                             in_full = (if_sum/otif_total_orders_in_month) * 100
+                            in_full = round(in_full,2)
 
                         # calculation for otif plus
                         if otif_plus_sum and otif_plus_total_orders_in_month:
                             otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
+                            otif_plus = round(otif_plus,2)
 
                         formatted_month = f"{weeks_first_date:%B %Y}"      # format => July 2024
                         formatted_month_week_value = formatted_month + ' - ' + 'wk ' + str(week_number)   # format => July 2024 - wk 1
