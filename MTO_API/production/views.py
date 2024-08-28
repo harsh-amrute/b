@@ -605,6 +605,7 @@ class GetOrdersForDDQView(APIView):
                     'oid': order['order_id'],
                     'ok': order['order_key'],
                     'lid': order['line_id'],
+                    'did' : order['dept_id'],
                     'ides' : order['item__item_description'],
                     'itemt': order['item__item_type__item_type'],
                     'itid' : order['item__item_type__item_type_id'],
