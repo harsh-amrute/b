@@ -2752,46 +2752,35 @@ class UpdateBMReportRemarksView(APIView):
             logger.info('Fetched the order data instances')
 
             depts = DeptMaster.objects.filter(dept_id__in = dept_ids)
-            logger.info('Fetched the dept data instances')
-
-            bm_report_remarks_instances = BMReportRemarks.objects.filter(order__in = order_keys)
-         
+            logger.info('Fetched the dept data instances')         
 
             depts_map = {dept.dept_id : dept for dept in depts}
             orders_map = {order.order_key : order for order in orders}
 
             remarks_to_be_created = []
-            remarks_to_be_updated = []
             for remark in remarks:
                 order_key = remark['ok']
                 dept = remark['dept']
                 remark_str = remark['rm']
                 user = remark['user']
-                bm_report_instance = bm_report_remarks_instances.filter(order = order_key,added_on = date.today()).first()
-                if bm_report_instance:
-                    bm_report_instance.remark = remark_str
-                    remarks_to_be_updated.append(
-                        bm_report_instance
-                    )
-                else:
-                    remarks_to_be_created.append(
+
+                remarks_to_be_created.append(
                         BMReportRemarks(
                             order = orders_map.get(order_key,{}),
                             dept = depts_map.get(dept,{}),
                             remark = remark_str,
-                            added_on = date.today(),
+                            added_on = datetime.now(),
                             added_by = user
                         )
                     )
             with transaction.atomic():
                 if remarks_to_be_created:
                     BMReportRemarks.objects.bulk_create(remarks_to_be_created)
-                if remarks_to_be_updated:
-                    BMReportRemarks.objects.bulk_update(remarks_to_be_updated,['remark'])
             return api_response(msg='The remarks for the orders has been saved successfully',status_code=status.HTTP_200_OK)
         except Exception as ex:
             logger.info(f'An Exception has occured while saving remarks due to {str(ex)}')
             return api_response(msg=f'An Exception has occured while saving remarks due to {str(ex)} in update bm report remarks',status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class GetFullKitAssignmentDataWithGraphView(APIView):
     @swagger_auto_schema(
