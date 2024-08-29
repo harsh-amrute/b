@@ -392,16 +392,17 @@ class CCRGroupMasterView(APIView):
                         'ccrs' : []
                     }
                 for ccr in data.Master_CCRGroup.all():
-                    ccr_info = {
-                        'ccr_id': ccr.ccr_id,
-                        'ccr_code': ccr.ccr_code,
-                        'ccr_name': ccr.ccr_name,
-                        'plant' : ccr.plant.plant_id if ccr.plant is not None else None
-                    }
-                    if isWorkingHourrequired:
-                        ccr_info['whpd'] = ccr.working_hours_per_day
-                
-                    ccr_group_master_dict[data.ccr_group_name]['ccrs'].append(ccr_info)
+                    if ccr.is_valid == True:
+                        ccr_info = {
+                            'ccr_id': ccr.ccr_id,
+                            'ccr_code': ccr.ccr_code,
+                            'ccr_name': ccr.ccr_name,
+                            'plant' : ccr.plant.plant_id if ccr.plant is not None else None
+                        }
+                        if isWorkingHourrequired:
+                            ccr_info['whpd'] = ccr.working_hours_per_day
+                    
+                        ccr_group_master_dict[data.ccr_group_name]['ccrs'].append(ccr_info)
 
             return api_response(data = ccr_group_master_dict,msg="All the ccr group master data has been fetched", status_code=status.HTTP_200_OK)
         except Exception as e:
