@@ -2198,7 +2198,7 @@ class ScheduleOrdersView(APIView):#DDQ assign due date , bpp and FOL and STPL
                 bm_report_request.data['ok'] = order_keys
                 bm_report_response = bm_report_view.post(request=bm_report_request)
                 if bm_report_response.status_code != status.HTTP_200_OK:
-                    raise Exception("BM report Data saving failed")
+                    raise Exception("BM report Data saving failed")                    
                 
                 fol_api_view = UpdateFOLandSTPL()
                 fol_request = request
@@ -2253,7 +2253,7 @@ class CreateOverallBMReportView(APIView):
                 if order_data:
                     order_computed_attr = order_computed_attributes.get(order_data.order_id,{})
                     line_computed_attr = line_computed_attributes.get((order_data.order_id,order_data.line_id),{})
-                    if order_data.is_rm_released == True and order_data.planned_release_date <= date.today():
+                    if order_data.is_rm_released == True and order_data.actual_released_date <= date.today():
                         bm_reports_to_be_created.append(
                             OverallBMReport(
                                 order_key = order_data,
