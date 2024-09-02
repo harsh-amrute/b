@@ -921,7 +921,7 @@ class BMReportRemarks(models.Model):
     order = models.ForeignKey(OrderData, on_delete=models.RESTRICT, related_name='bm_report_remark_order_data')
     dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='bm_report_remark_master_dept')
     remark = models.CharField(max_length=500)
-    added_on = models.DateField()
+    added_on = models.DateTimeField()
     added_by = models.CharField(max_length=200)
  
     class Meta:
