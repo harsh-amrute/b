@@ -153,9 +153,8 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
             prod_buff_op = conditional_operators.get(prod_buff_query.get('op',None),None)
             prod_val = prod_buff_query.get('val',None)
             if prod_buff_op:
-                orders_based_on_buffers.add(
-                    data['order'] 
-                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val})
+                orders_based_on_buffers.update(
+                    data['order'] for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val})
                 )
         if proc_buff_query:
             proc_buff_op = conditional_operators.get(proc_buff_query.get('op',None),None)

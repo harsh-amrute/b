@@ -96,7 +96,7 @@ class ProcurementPlanningView(APIView):
             
             projection_order_map = {po['order_id']: po for po in ProjectionOrder.objects.filter(order_id__in=unique_order_ids).values('order_id', 'cust_name', 'cust_code')}
             
-            all_component_allocations = BatchwiseComponentAllocation.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids], line_item__in= [line_id for order_id, line_id in all_order_ids],item_code__in=final_component_item_codes).values('order_id', 'item_code', 'line_item', 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining','srl_no')
+            all_component_allocations = BatchwiseComponentAllocation.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids], line_item__in= [line_id for order_id, line_id in all_order_ids],item_code__in=final_component_item_codes,order_qty__gt = 0).values('order_id', 'item_code', 'line_item', 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining','srl_no')
             
             component_allocation_map = {}
             for allocation in all_component_allocations:
@@ -439,8 +439,7 @@ class GetProdDataAfterSimulationView(APIView):
 
                 batch_size = get_item_batchsize(projection_order.get("projection_orders__item_code"))
                 batch_size_value = 0
-                if batch_size:
-                    batch_size_value = batch_size[projection_order.get("projection_orders__item_code")]
+                batch_size_value = batch_size.get(projection_order.get("projection_orders__item_code"),1)
 
                 if not eas_data_param:
                     childrens = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
@@ -450,8 +449,8 @@ class GetProdDataAfterSimulationView(APIView):
                             eas_value = child['eas']
                             if eas_value == 0:
                                 eas = False
-                            if not eas:
-                                continue
+                        if not eas:
+                            continue
                     if not childrens:
                         continue
 
@@ -916,7 +915,7 @@ class GetOpenSODetailsView(APIView):
                 else:
                     fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
                 
-                combined_data["bs"] = item_batch_size_map.get(combined_data['ic'],0)
+                combined_data["bs"] = item_batch_size_map.get(combined_data['ic'],1)
                 combined_data["fka"] = fka_value
 
                 for child in combined_data["children"]:
@@ -1249,7 +1248,7 @@ class GetProdDataForRMPMCoverageView(APIView):
             ninety_days_from_today = date.today() + timedelta(days=90)
             orders = OrderData.objects.filter(is_rm_released = False,planned_release_date__lte = ninety_days_from_today,planned_release_date__gte = date.today()).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
             'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name',
-            'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_description','line_id','total_qty')
+            'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_description','line_id','total_qty').order_by('-bpp')
             logger.info('Orders fetched from the orderData')
             order_ids = [order['order_id'] for order in orders]
             item_codes = [ord['item'] for ord in orders]
@@ -1360,9 +1359,9 @@ class GetProdDataForRMPMCoverageView(APIView):
                 #calculating the minimum batchsize in the rm
 
                 batch_size = round((rm_qty / combined_data['oq']) * bsize,2) if combined_data['oq'] is not None else 0
-                fullkit_val = item_batch_size_map.get(combined_data['ic'],0)
+                fullkit_val = item_batch_size_map.get(combined_data['ic'],1)
                 fka_val = round(fullkit_val,0)
-                combined_data['bs'] = item_batch_size_map.get(combined_data['ic'],0)
+                combined_data['bs'] = item_batch_size_map.get(combined_data['ic'],1)
                 combined_data['soh'] = allocation_data['total_soh']
                 combined_data['sit'] = allocation_data['total_sit']
                 combined_data['po'] = allocation_data['total_po']
@@ -1854,7 +1853,7 @@ class GetDayWiseCoverageView(APIView):
             daywise_coverage_orders = None
             if filter_for_daywise_coverage:
                 daywise_coverage_orders = DaywiseCoverageHistory.objects.filter(planned_release_date__range=filter_for_daywise_coverage).values('order_id',
-                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description').annotate(total_qty=Value(0.00, output_field=DecimalField(0.00)),
+                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description').annotate(total_qty=Value(50.00, output_field=DecimalField(0.00)),
                     due_date=Value(None, output_field=DateField()), color=F('color'), kit_status = F('kit_status'), plant=Value(None, output_field=IntegerField()))
             if filter_for_order_data:
                 order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).values('order_id',
@@ -1943,7 +1942,7 @@ class GetDayWiseCoverageView(APIView):
                         "rmc": rm_order['item_code'],
                         "rmd": rm_order['item_code__item_description'],
                         "rmq": rm_order['rm_req_qty'],
-                        "rmav": rm_order['rm_available_qty'],
+                        "rmav": rm_order['rm_available_qty'] if rm_order['rm_available_qty'] else 0,
                         "rmal": rm_order['rm_allocated']
                         })
 
@@ -2061,6 +2060,7 @@ class GetDayWiseCoverageView(APIView):
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
+
 class ProcurementPlanningSimulationView(APIView):
     
     @swagger_auto_schema(
@@ -2090,7 +2090,6 @@ class ProcurementPlanningSimulationView(APIView):
         data = request.data
         try:
             stocks = data.get('stock', [])
-
             # Fetch Allocation Configuration 
             system_type = DBRSettings.objects.get(flag="BOM_Component_Allocation_Type").value
             logger.info('Fetched value from DBR Setting table')
@@ -2136,7 +2135,6 @@ class ProcurementPlanningSimulationView(APIView):
                         ],
                         key=lambda x: x['bom_level']  # Sort by bom_level (lower levels first)
                     )
-                    logger.info('Filtered records from batchwise allocations and sorted by bom_level')
                     
                     # Process each allocation
                     for allocation in relevant_allocations:

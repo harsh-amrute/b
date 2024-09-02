@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params
-from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField,Exists
+from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_and_whiskers
@@ -155,13 +155,7 @@ class UpdateOrderDueDateView(APIView):
                     OrderBufferMapping.objects.bulk_update(order_buffer_date_to_update,['buffer_date'])
                     OverallBMReport.objects.filter(order_key__in=order_key_list).delete()
                     DDQChangesLog.objects.bulk_create(orders_log_instances)
-
-                    fol_api_view = UpdateFOLandSTPL()
-                    fol_request = request
-                    fol_response = fol_api_view.put(request=fol_request)
-                    if fol_response.status_code != status.HTTP_200_OK:
-                        raise Exception("FOl update data failed")
-
+                    #update stpl and FOL
                     logger.info('Unschedule data updated in Order Data table and log data inserted')
  
             else: #Overwrite DD
@@ -256,14 +250,13 @@ class UpdateOrderDueDateView(APIView):
 
                     OverallBMReport.objects.filter(order_key__in=order_key_list).delete()
                     bm_report_request_data = {'ok': order_key_list}
-                    if auto_release :
-                        bm_report_view = CreateOverallBMReportView()
-                        bm_report_request = request._request  # Get the original Django request object
-                        bm_report_request.POST = bm_report_request.POST.copy()  # Make the POST data mutable
-                        bm_report_request.POST.update(bm_report_request_data)  # Update the POST data with the new data
-                        bm_response = bm_report_view.post(request=bm_report_request)
-                        if bm_response.status_code != status.HTTP_200_OK:
-                            raise Exception("Create Overall BM Report Failed")
+                    bm_report_view = CreateOverallBMReportView()
+                    bm_report_request = request._request  # Get the original Django request object
+                    bm_report_request.POST = bm_report_request.POST.copy()  # Make the POST data mutable
+                    bm_report_request.POST.update(bm_report_request_data)  # Update the POST data with the new data
+                    bm_response = bm_report_view.post(request=bm_report_request)
+                    if bm_response.status_code != status.HTTP_200_OK:
+                        raise Exception("Create Overall BM Report Failed")
                     
                     fol_api_view = UpdateFOLandSTPL()
                     fol_request = request
@@ -364,7 +357,7 @@ class EnquiryResponseView(APIView):
             param_dept = request.GET.get('dept')
 
             # Fetch ccr master data , ccr group name, plant name and dept name
-            ccr_data =  CCRMaster.objects.all().prefetch_related('ccr_group').prefetch_related('plant').prefetch_related('dept').values('ccr_id','ccr_code','ccr_name','ccr_group_id','ccr_group__ccr_group_name','plant_id','dept_id','plant__plant_name','dept__dept_name')
+            ccr_data =  CCRMaster.objects.filter(plant__is_valid = True).all().prefetch_related('ccr_group').prefetch_related('plant').prefetch_related('dept').values('ccr_id','ccr_code','ccr_name','ccr_group_id','ccr_group__ccr_group_name','plant_id','dept_id','plant__plant_name','dept__dept_name')
             logger.info("Fetched CCR master data")
 
             #Prepare a querylist for applying filter
@@ -544,7 +537,7 @@ class GetOrdersForDDQView(APIView):
                 'customer__attribute', 'customer__cust_name', 'market_based_order_type',
                 'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
                 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
-                'computed_dd','order_attributes','line_order_attributes','vf_order_type'
+                'computed_dd','order_attributes','line_order_attributes','vf_order_type','due_date'
             ).annotate(
                     in_batchwise_allocation=Exists(
                         BatchwiseComponentAllocation.objects.filter(
@@ -552,14 +545,11 @@ class GetOrdersForDDQView(APIView):
                             line_item=OuterRef('line_id')
                         )
                     )
-                ).order_by('in_batchwise_allocation', 'expected_due_date', 'order_id')
-            
+                ).order_by('-in_batchwise_allocation', 'expected_due_date', 'order_id')
+
             logger.info('Fetched the orders for scheduling')
             orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling, filter_data)
             order_keys = [order['order_key'] for order in orders_for_scheduling]
-           
-            logger.info('Fetched batchwise allocation data for the orders')
-
             buffer_data = OrderBufferMapping.objects.filter(order__in=order_keys).values(
                 'order', 'buffer', 'buffer__buffer_size', 'buffer__buffer_type__buffer_type', 'buffer__buffer_code')
             logger.info('Fetched buffer data for the orders')
@@ -606,6 +596,7 @@ class GetOrdersForDDQView(APIView):
                     'ok': order['order_key'],
                     'lid': order['line_id'],
                     'did' : order['dept_id'],
+                    'dd' : order['due_date'],
                     'ides' : order['item__item_description'],
                     'itemt': order['item__item_type__item_type'],
                     'itid' : order['item__item_type__item_type_id'],
@@ -1163,7 +1154,6 @@ class AssignDueDateView(APIView):
 
 # ccr for buffer penetration of order will be given by UI 
 class CalculateAndUpdateBufferPenetration(APIView):
-    # this api is called from DDQ and Order Rescheduling UI
     @swagger_auto_schema(
         operation_description='Assign the bpp for the orders',
         request_body=openapi.Schema(
@@ -1216,9 +1206,7 @@ class CalculateAndUpdateBufferPenetration(APIView):
             scheduled_Orders = OrderData.objects.filter(due_date__isnull = False,**filter_condition)
             logger.info('All the order data for both MTA and MTO has been fetched')
             # Fetching the MTO data from all order data
-            # is_rm_released = true condition removed from below query as when order is rescheduled is_rm_released flag value is set based on AutoRelease flag
-            # the penetration need to be recalculated even if is_rm_released= false, as orders will be seen on other UIs then BMReport 
-            order_data = scheduled_Orders.filter(vf_order_type = 'MTO').values('order_id','order_key','delay_days','line_id','is_rm_released','item','ccr','plant','vf_order_type','post_order_buffer_size',
+            order_data = scheduled_Orders.filter(is_rm_released = True,vf_order_type = 'MTO').values('order_id','order_key','delay_days','line_id','is_rm_released','item','ccr','plant','vf_order_type','post_order_buffer_size',
             'pre_order_buffer_size','color','bpp','due_date')
             logger.info('Fetched the MTO order data only whose rm is released')
             order_keys =  [order['order_key'] for order in order_data]
@@ -1301,7 +1289,7 @@ class OrdersAtRiskView(APIView):
             order_details = OrderData.objects.filter(color__in = ['Red','Black']).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values(
                 'color', 'bpp', 'plant__plant_name', 'dept__dept_name', 'order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 'total_qty',
                 'major_reason__major_reason_desc', 'minor_reason__minor_reason_desc', 'customer__cust_code', 'customer__cust_name'
-            )
+            ).order_by('-bpp')
             logger.info('Order details fetched successfully')
             reasons = {}
             orders_at_risk = []
@@ -1965,7 +1953,7 @@ class DynamicReleaseView(APIView):
 
 
             route_code = [order['route'] for order in order_data]
-            route_details = RouteDetails.objects.filter(route__in = route_code).values('route','ccr','ccr__ccr_code','ccr__cumulative_wip_limit')
+            route_details = RouteDetails.objects.filter(route__in = route_code).values('route','ccr','ccr__ccr_code','ccr__ccr_name','ccr__cumulative_wip_limit')
             logger.info('Fetched the route details')
 
             filtered_order_data = order_data.filter(order_key__in = production_order_keys)
@@ -1990,7 +1978,7 @@ class DynamicReleaseView(APIView):
             logger.info('Fetched the WIP data for orders')
 
             route_ccr_map = {data['ccr'] : data for data in route_details}
-            fol_data = FOL_Data.objects.filter(ccr__in = [data['ccr'] for data in route_details]).values('ccr','ccr__ccr_code','fol_end_date','stpl_in_days')
+            fol_data = FOL_Data.objects.filter(ccr__in = [data['ccr'] for data in route_details]).values('ccr','ccr__ccr_code','ccr__ccr_name','fol_end_date','stpl_in_days')
             logger.info('Fetched the FOl data')
             
             ccr_release_capacity = {}
@@ -2002,6 +1990,7 @@ class DynamicReleaseView(APIView):
                 ccr_data = route_ccr_map.get(data['ccr'],{})
                 ccr_release_capacity[ccr_code]['ccr_code'] = ccr_data['ccr__ccr_code']
                 ccr_release_capacity[ccr_code]['limit'] = ccr_data['ccr__cumulative_wip_limit']
+                ccr_release_capacity[ccr_code]['ccr_n'] = ccr_data['ccr__ccr_name']
                 ccr_release_capacity[ccr_code]['wip'] = ccr_data['ccr__cumulative_wip_limit'] * fractional_part_of_stpl if fractional_part_of_stpl != 0 else ccr_data['ccr__cumulative_wip_limit']
             logger.info('CCR limit and wip released calculated')
 
@@ -2340,7 +2329,6 @@ class CreateOverallBMReportView(APIView):
 
                             )
                         )
-
             with transaction.atomic():
                 if bm_reports_to_be_created:
                     OverallBMReport.objects.bulk_create(bm_reports_to_be_created)
@@ -2374,10 +2362,11 @@ class GetOrderBalanceView(APIView):
             order_type_param = ordertype
 
             response_data = []
-            orders = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False).values('color',
+            # bpp is null is for temporary
+            orders = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False,bpp__isnull = False).values('color',
             'bpp', 'plant__plant_name', 'order_id', 'order_type__desc', 'line_id', 'item_id', 'item__item_description', 'total_qty',
             'customer__cust_code', 'customer__cust_name', 'ccr__ccr_id', 'ccr__ccr_name', 'order_key',
-            'trailing_dept__dept_name', 'trailing_dept__dept_id', 'order_type__order_type')
+            'trailing_dept__dept_name', 'trailing_dept__dept_id', 'order_type__order_type').order_by('-bpp')
             logger.info("Orders fetched successfully")
 
             order_keys = []
@@ -2522,8 +2511,15 @@ class DeptWiseBMReportView(APIView):
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
                         'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing'
-            ).order_by('-bpp')
-
+            ).annotate(
+                    in_batchwise_allocation=Exists(
+                        BatchwiseComponentAllocation.objects.filter(
+                            order_id=OuterRef('order_id'),
+                            line_item=OuterRef('line_id')
+                        )
+                    )
+                ).order_by('-in_batchwise_allocation', '-bpp', 'order_id')
+            order_batch_details_map = {data['order_key'] : data for data in OrderBatchDetails.objects.filter(order_key__in=[data['order_key'] for data in order_data]).values('order_key')}
             dept_ids = [data['dept_id'] for data in order_data]
             dept_names_map = { data['dept_id'] : data['dept_name'] for data in DeptMaster.objects.filter(dept_id__in=dept_ids).values('dept_id','dept_name')}
             if filter_data:
@@ -2545,9 +2541,9 @@ class DeptWiseBMReportView(APIView):
                         'mfg': 0,
                         'ed': 0
                     }
-                wip_data[data['order']]['woh'] += data['wip_on_hand']
-                wip_data[data['order']]['mfg'] += data['mfg_balance']
-                wip_data[data['order']]['ed'] += data['elapsed_days']
+                wip_data[data['order']]['woh'] += data['wip_on_hand'] if data['wip_on_hand'] else 0
+                wip_data[data['order']]['mfg'] += data['mfg_balance'] if data['mfg_balance'] else 0
+                wip_data[data['order']]['ed'] += data['elapsed_days'] if data['elapsed_days'] else 0
             logger.info('Fetched order WIP cumulative data')
 
             orders_with_wip = []
@@ -2601,14 +2597,18 @@ class DeptWiseBMReportView(APIView):
                 wip = wip_data.get(order['order_key'], {})
                 elapsed_days = order_elapsed_days_map.get((order['order_key'], order['dept_id']), None)
                 order_remarks = order_remarks_map.get(order['order_key'],{})
+                order_batch_details = order_batch_details_map.get(order['order_key'],{})
+                high_ageing_dept_flag = False
+                if order_batch_details:
+                    high_ageing_dept_flag = True
                 combined_data = {
                     'bpp': order['bpp'],
                     'ot': order['order_type'],
                     'cl' : order['color'],
                     'ccr' : order['ccr_name'],
-                    'did' : order['dept_id'],
                     'oid': order['order_id'],
                     'lid': order['line_id'],
+                    'did' : order['dept_id'],
                     'ok': order['order_key'],
                     'ic': order['item_code'],
                     'id': order['item_desc'],
@@ -2620,7 +2620,6 @@ class DeptWiseBMReportView(APIView):
                     'td': dept_names_map.get(order['dept_id'],None) if order['dept_id'] else None,
                     'pn': order['plant_name'] if order['plant_name'] else None,
                     'cn': order['cust_name'] if order['cust_name'] else None,
-                    'td': order['dept_code']if order['dept_code'] else None,
                     'pn': order['plant_name'] if order['plant_name'] else None,
                     'cc': order['cust_code'] if order['cust_code'] else None,
                     'dd': order['due_date'],
@@ -2628,6 +2627,7 @@ class DeptWiseBMReportView(APIView):
                     'rd': order['release_date'],
                     'rot': order['route_name'] if order['route_name'] else None,
                     'ed': wip.get('ed',0),
+                    'ha' : high_ageing_dept_flag,
                     'da': order['dept_ageing'],
                     'r' : order_remarks.get('r',None),
                     'lr' : order_remarks.get('lr',None),
@@ -2752,46 +2752,35 @@ class UpdateBMReportRemarksView(APIView):
             logger.info('Fetched the order data instances')
 
             depts = DeptMaster.objects.filter(dept_id__in = dept_ids)
-            logger.info('Fetched the dept data instances')
-
-            bm_report_remarks_instances = BMReportRemarks.objects.filter(order__in = order_keys)
-         
+            logger.info('Fetched the dept data instances')         
 
             depts_map = {dept.dept_id : dept for dept in depts}
             orders_map = {order.order_key : order for order in orders}
 
             remarks_to_be_created = []
-            remarks_to_be_updated = []
             for remark in remarks:
                 order_key = remark['ok']
                 dept = remark['dept']
                 remark_str = remark['rm']
                 user = remark['user']
-                bm_report_instance = bm_report_remarks_instances.filter(order = order_key,added_on = date.today()).first()
-                if bm_report_instance:
-                    bm_report_instance.remark = remark_str
-                    remarks_to_be_updated.append(
-                        bm_report_instance
-                    )
-                else:
-                    remarks_to_be_created.append(
+                
+                remarks_to_be_created.append(
                         BMReportRemarks(
                             order = orders_map.get(order_key,{}),
                             dept = depts_map.get(dept,{}),
                             remark = remark_str,
-                            added_on = date.today(),
+                            added_on = datetime.now(),
                             added_by = user
                         )
                     )
             with transaction.atomic():
                 if remarks_to_be_created:
                     BMReportRemarks.objects.bulk_create(remarks_to_be_created)
-                if remarks_to_be_updated:
-                    BMReportRemarks.objects.bulk_update(remarks_to_be_updated,['remark'])
             return api_response(msg='The remarks for the orders has been saved successfully',status_code=status.HTTP_200_OK)
         except Exception as ex:
             logger.info(f'An Exception has occured while saving remarks due to {str(ex)}')
             return api_response(msg=f'An Exception has occured while saving remarks due to {str(ex)} in update bm report remarks',status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class GetFullKitAssignmentDataWithGraphView(APIView):
     @swagger_auto_schema(
@@ -2832,8 +2821,11 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             load_data_after_simulation = load_data_after_simulation.lower() in ['true', '1', 'yes']
             load_graph_data = load_graph_data.lower() in ['true', '1', 'yes']
             
+            excluded_orders = ExcludedOrders.objects.values('line_item','order_id')
+            excluded_order_ids = [data['order_id'] for data in excluded_orders]
+            exluded_line_ids = [data['line_item'] for data in excluded_orders]
             # Fetch necessary fields using only
-            orders = OrderData.objects.filter(is_rm_released=False).only('order_id', 'line_id').values('order_id', 'line_id', 'item', 'total_qty', 'color', 'due_date','route', 'route__route_name', 'order_entry_date','plant','plant__plant_name','order_key')
+            orders = OrderData.objects.exclude(order_id__in = excluded_order_ids,line_id__in = exluded_line_ids).filter(is_rm_released=False,route__isnull = False).only('order_id', 'line_id').values('order_id', 'line_id', 'item', 'total_qty', 'color', 'due_date','route', 'route__route_name', 'order_entry_date','plant','plant__plant_name','order_key')
             logger.info('Fetched Orders data records')
 
             # Create a dictionary for quick lookups
@@ -2846,7 +2838,6 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
 
             # Call the common function to fetch leaf nodes (RM present at leaf node)
             leaf_item_codes = fetch_leaf_nodes()
-
             order_id_list = [order['order_id'] for order in orders]
             line_id_list = [order['line_id'] for order in orders]
 
@@ -2875,7 +2866,6 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         cumulative_data[key]['stock_in_qc'] = allocation.get('stock_in_qc', 0)
                         cumulative_data[key]['stock_in_transit'] = allocation.get('stock_in_transit', 0)
                         allocation_pairs.add((allocation['order_id'], allocation['line_item']))
-
             logger.info("Fetched Batchwise Component Allocations data")
 
             # Fetch data from BatchwiseProductionOrderAllocation based on the pairs from batchwise_allocations
@@ -2908,17 +2898,15 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                             batch_size = (order_remaining / component_requirement) * total_stock
                             batch_size_data[(order_id, line_item, item_code)] = batch_size
                         else:
-                            batch_size_data[(order_id, line_item, item_code)] = batch_size
+                            batch_size_data[(order_id, line_item, item_code)] = 1
             logger.info('Calculated batch size based on orderid and line item')
 
             # Calculate kit status
             griddata  = []
             added_combinations = set()
-
             for (order_id, line_item, item_code), data in cumulative_data.items():
                 if (order_id, line_item) in added_combinations:
                     continue  # Skip if combination already added
-
                 cum_ord_qty = data['cum_ord_qty']
                 cum_rem_qty = data['cum_rem_qty']
                 if cum_ord_qty == cum_rem_qty:
@@ -2929,7 +2917,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     kit_status = "PK"
                 order_info = orders_dict.get((order_id, line_item), {})
                 item_description = sku_descriptions.get(order_info.get('item'), "Description not found")
-                batch_size = batch_size_data.get((order_id, line_item, item_code), 0)
+                batch_size = batch_size_data.get((order_id, line_item, item_code), 1)
+                batch_size_for_fg = 1
                 griddata.append({
                     'on': order_id,
                     'li': line_item,
@@ -2945,7 +2934,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     'rn': order_info.get('route__route_name'),
                     'id': item_description,
                     'ord': order_info.get('order_entry_date'),
-                    'bs': batch_size,
+                    'bs': batch_size_for_fg,
                     'kbs': batch_size,
                     'fka': batch_size 
                 })
@@ -3349,10 +3338,17 @@ class STPLandFullkitInDaysView(APIView):
             result = ''
 
             # Fetch order (fg) data
-            orders = OrderData.objects.values('order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 
+            orders = OrderData.objects.filter(is_rm_released = True).values('order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 
                 'total_qty', 'pending_qty', 'is_rm_released', 'plant__plant_name', 'dept__dept_name',
                 'ccr__ccr_group__ccr_group_name', 'ccr__ccr_name', 'ccr__ccr_id', 'ccr__working_hours_per_day'
-            )
+            ).annotate(
+                    in_batchwise_allocation=Exists(
+                        BatchwiseComponentAllocation.objects.filter(
+                            order_id=OuterRef('order_id'),
+                            line_item=OuterRef('line_id')
+                        )
+                    )
+                ).order_by('-in_batchwise_allocation', 'order_id')
             logger.info("Order data fetched successfully")
 
             # Fetch FOL data for all CCRs (collecting additional attributes for fullkit list)
@@ -3398,9 +3394,9 @@ class STPLandFullkitInDaysView(APIView):
                     'dept': order['dept__dept_name'],
                     'ccr': order['ccr__ccr_name'],
                     'stk': '',
-                    'rwip': '',
+                    'rwip': 0,
                     'gap': '',
-                    'un_fk': '',
+                    'un_fk': 0,
                     'is_rm': order['is_rm_released'],
                     'whrs': order['ccr__working_hours_per_day'],
                     'pqty': order['pending_qty'],
@@ -3413,7 +3409,7 @@ class STPLandFullkitInDaysView(APIView):
             for key, order_values in grid_orders.items():
                 for wip in wip_dtls:
                     if order_values[0]['ccr'] == wip['ccr__ccr_name']:
-                        order_values[0]['wip'] = wip['wip_released_days']
+                        order_values[0]['rwip'] = wip['wip_released_days']
             logger.info("wip details fetched successfully")
 
             rm_dtls = {}
@@ -3464,6 +3460,7 @@ class STPLandFullkitInDaysView(APIView):
                                 ccr_capacity = (ccr['touch_time_in_mins'] * 60) / order_values[0]['whrs']
                                 if ccr_capacity and ccr_capacity > 0:
                                     fullkit_in_days = order_values[0]['pqty']/ccr_capacity
+                                    fullkit_in_days = round(fullkit_in_days, 2)
                             grid_orders[key][0]['un_fk'] = fullkit_in_days
             logger.info("graph data fetched successfully")
 
@@ -3479,11 +3476,12 @@ class STPLandFullkitInDaysView(APIView):
             for key, values in orderwise_fullkit_in_days.items():
                 for value in values:
                     orderwise_fullkit_in_days_list.append(value)
+            sorted_orderwise_fullkit_in_days_list = sorted(orderwise_fullkit_in_days_list, key=lambda x: x['days'])
 
             if graph_data_param:
                 result = {
                     'stpl': stpl,
-                    'fk':orderwise_fullkit_in_days_list
+                    'fk':sorted_orderwise_fullkit_in_days_list
                 }
                 return api_response(data = result,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
 
@@ -4048,6 +4046,12 @@ class ElapsedTimeForPlantAndDeptView(APIView):
                         break
                     week_key = f"{one_month_ago.strftime('%b %Y')} - Week {week_num}"
                     graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, week_start, week_end, week_key))
+
+                # Process the fourth week
+                fourth_week_start = current_month_start + timedelta(days=7)
+                fourth_week_end = min(fourth_week_start + timedelta(days=7), todays_date)
+                fourth_week_key = f"{current_month_start.strftime('%b %Y')} - Week 4"
+                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, fourth_week_start, fourth_week_end, fourth_week_key))
             else:
                 # Process 2 months ago
                 two_months_ago_last_day = one_month_ago - timedelta(days=1)
@@ -4065,6 +4069,12 @@ class ElapsedTimeForPlantAndDeptView(APIView):
                         break
                     week_key = f"{current_month_start.strftime('%b %Y')} - Week {week_num}"
                     graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, week_start, week_end, week_key))
+
+                # Process the fourth week
+                fourth_week_start = current_month_start + timedelta(days=7*4)
+                fourth_week_end = min(fourth_week_start + timedelta(days=7), todays_date)
+                fourth_week_key = f"{current_month_start.strftime('%b %Y')} - Week 4"
+                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, fourth_week_start, fourth_week_end, fourth_week_key))
             
             return api_response(data=graph_data, msg='Elapsed time data for graph fetched successfully', status_code=status.HTTP_200_OK)
         
@@ -4105,6 +4115,30 @@ class LeadTimeForOrdersView(APIView):
                 'lw': weekly_data[3],
                 'uw': weekly_data[4],
             }
+
+        # Check if the third week is past
+        third_week_end = start_date + timedelta(days=21)
+        if third_week_end < end_date:
+            # Calculate the start date for the fourth week
+            fourth_week_start = third_week_end + timedelta(days=1)
+            fourth_week_end = fourth_week_start + timedelta(days=7)
+
+            # Check if the fourth week end is past the end date
+            if fourth_week_end > end_date:
+                fourth_week_end = end_date
+
+            # Process the data for the fourth week
+            fourth_week_data = self.process_month_data(fourth_week_start, fourth_week_end, closed_orders)
+            if fourth_week_data:
+                week_key = f"{month_name} - Week {((fourth_week_start.day - 1) // 7) + 1}"
+                graph_data[week_key] = {
+                    'q1': fourth_week_data[0],
+                    'q2': fourth_week_data[1],
+                    'q3': fourth_week_data[2],
+                    'lw': fourth_week_data[3],
+                    'uw': fourth_week_data[4],
+                }
+
 
     def get(self, request):
         try:
@@ -4483,7 +4517,7 @@ class DeptHighAgeingView(APIView):
                     description='Array of order keys'
                 ),
             },
-            required=['order_keys']
+            
         ),
         responses={
             200: openapi.Response(description="Successful response"),
@@ -4493,7 +4527,7 @@ class DeptHighAgeingView(APIView):
     )
     def put(self,request):
         try:
-            order_keys_data = request.data.get('order_keys')
+            order_keys_data = request.data
             today = date.today()
             data_for_dept_ageing = OrderBatchDetails.objects.filter(order_key__in = order_keys_data).values('order_key','item_code','batch_no','date_of_posting')
             logger.info("High ageing details for the order has been fetched")
