@@ -3354,7 +3354,7 @@ class STPLandFullkitInDaysView(APIView):
             # Fetch FOL data for all CCRs (collecting additional attributes for fullkit list)
             ccr_ids = [order['ccr__ccr_id'] for order in orders]
             ccr_fol_data = FOL_Data.objects.filter(ccr_id__in=ccr_ids).prefetch_related('ccr').values('ccr__ccr_id', 'ccr__ccr_name',
-                 'ccr__cumulative_wip_limit', 'stpl_in_days', 'fol_in_days').annotate(un_fk = (F('fol_in_days') + F('stpl_in_days')) - F('stpl_in_days'))
+                 'ccr__cumulative_wip_limit', 'stpl_in_days', 'fol_in_days')
             logger.info("stpl with limits fetched successfully")  
 
             stpl = []
@@ -3471,6 +3471,8 @@ class STPLandFullkitInDaysView(APIView):
                     del value[0]['pqty']
                 if value[0]['is_rm']:
                     del value[0]['is_rm']
+                if value[0]['rm_dtls']:
+                    del value[0]['rm_dtls']
 
             orderwise_fullkit_in_days_list = []
             for key, values in orderwise_fullkit_in_days.items():
