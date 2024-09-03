@@ -153,8 +153,9 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
             prod_buff_op = conditional_operators.get(prod_buff_query.get('op',None),None)
             prod_val = prod_buff_query.get('val',None)
             if prod_buff_op:
-                orders_based_on_buffers.update(
-                    data['order'] for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val})
+                orders_based_on_buffers.add(
+                    data['order'] 
+                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val})
                 )
         if proc_buff_query:
             proc_buff_op = conditional_operators.get(proc_buff_query.get('op',None),None)
@@ -203,7 +204,9 @@ def get_weeks_in_month_till_date(to_date):
         end_date = datetime(year, month, week_end)
         weeks.append((start_date, end_date))
         week_start += week_horizon
-    
+
+    if len(weeks) > 4:
+        del weeks[-1]
     return weeks
 
 def calculate_quartiles_and_whiskers(data):
@@ -222,15 +225,16 @@ def calculate_quartiles_and_whiskers(data):
 def get_OTIF_status_of_order(pending_qty, order_close_date, order_due_date):
     order_pending_qty = pending_qty
     extend_of_delay = order_close_date - order_due_date
+    extend_of_delay = extend_of_delay.days
     tag = 0
     # calculate tag value
-    if extend_of_delay != 0 and order_pending_qty > 0:
+    if extend_of_delay > 0 and order_pending_qty > 0:
         tag = OTIFTags.OT_False_IF_False
-    elif extend_of_delay == 0 and order_pending_qty == 0:
+    elif extend_of_delay <= 0 and order_pending_qty <= 0:
         tag = OTIFTags.OT_True_IF_True
-    elif extend_of_delay == 0 and order_pending_qty > 0:
+    elif extend_of_delay <= 0 and order_pending_qty > 0:
         tag = OTIFTags.OT_True_IF_False
-    elif extend_of_delay != 0 and order_pending_qty == 0:
+    elif extend_of_delay > 0 and order_pending_qty <= 0:
         tag = OTIFTags.OT_False_IF_True
     else:
         tag = 0
@@ -255,7 +259,6 @@ def get_item_batchsize(item_codes):
     else:
         filter_condition= {}
     batchsize_itemcode_map = MasterItemProductionBatchsize.objects.filter(**filter_condition).values('item_code','batch_size')
-    logger.info('batch size has been fetched successfully')
     for data in batchsize_itemcode_map:
         if data['item_code'] not in batch_size_map:
             batch_size_map[data['item_code']] = data['batch_size']
