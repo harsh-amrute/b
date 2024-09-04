@@ -967,7 +967,7 @@ class OrderDataProcessed(models.Model):
 # ========================================================
 class FOL_Data(models.Model):
 
-    ccr = models.ForeignKey(CCRMaster, on_delete=models.CASCADE, related_name='fol_data_master_ccr', primary_key=True)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.CASCADE, related_name='fol_data_master_ccr', unique=True)
     fol_end_date = models.DateField()
     occupied_qty_in_units = models.IntegerField(null=True)
     occupied_qty_in_mins = models.IntegerField(null=True)
@@ -1884,16 +1884,6 @@ class CCRUtilizationHistory(models.Model):
 
     class Meta: 
         db_table = "CCR_Utilization_History"
-
-class TopFailureReasons(models.Model):
-    month_code = models.CharField(max_length=5)
-    date = models.DateField()
-    major_reason = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='top_failure_reasons_poogi_major_reason')
-    minor_reason = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='top_failure_reasons_poogi_minor_reason')
-    order_count = models.IntegerField()
-   
-    class Meta:
-        db_table = "Top_Failure_Reasons"
 
 # =======================================================
 # Failure_Reasons_Trend model

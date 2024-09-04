@@ -9,6 +9,7 @@ import logging
 import re
 import numpy as np
 from django.db.models import Q
+from dateutil.relativedelta import relativedelta
 
 from mto_app.utils import OTIFTags
 
@@ -240,16 +241,10 @@ def get_OTIF_status_of_order(pending_qty, order_close_date, order_due_date):
         tag = 0
     return tag
 
-def get_past_month_dates(todays_date, months_back):
-        first_day_current_month = todays_date.replace(day=1)
-        # Calculate the first day of the target month
-        target_month = first_day_current_month - timedelta(days=1)
-        for _ in range(months_back - 1):
-            target_month = target_month.replace(day=1) - timedelta(days=1)
-                # Calculate the first and last day of the target month
-        first_day_target_month = target_month.replace(day=1)
-        last_day_target_month = target_month.replace(day=calendar.monthrange(target_month.year, target_month.month)[1])
-        return first_day_target_month, last_day_target_month
+def get_past_month_date(given_date):
+    # Subtract one month using relativedelta
+    past_month_date = given_date - relativedelta(months=1)
+    return past_month_date
 
     
 def get_item_batchsize(item_codes):
