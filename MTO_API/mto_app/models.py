@@ -1899,6 +1899,46 @@ class FailureReasonsTrend(models.Model):
     class Meta:
         db_table = "Failure_Reasons_Trend"
 
+# ========================================================
+# MasterMapper model
+# ========================================================
+class MasterMapper(models.Model):
+    master_id = models.IntegerField()
+    master_name = models.CharField(max_length=50, null= True, blank=True)
+    display_name = models.CharField(max_length=50, null= True, blank=True)
+    vf_table_name = models.CharField(max_length=50, null= True, blank=True)
+    draft_table_name = models.CharField(max_length=50, null= True, blank=True)
+    master_changes_log_tbl_name = models.IntegerField(null= True, blank=True)
+    is_valid = models.BooleanField() 
+  
+    class Meta:
+        db_table = 'MasterMapper'
+
+    def __str__(self):
+        return f'{self.master_name}'
+
+# ========================================================
+# MasterDataConfiguration model
+# ========================================================
+class MDMConfiguration(models.Model): #MasterDataManagement
+    master_id = models.ForeignKey(MasterMapper, on_delete=models.RESTRICT, related_name='mdm_configuration_master_mapper')
+    display_name = models.CharField(max_length=50, null= True, blank=True)
+    col_code = models.CharField(max_length=50, null= True, blank=True)
+    table_field = models.CharField(max_length=50, null= True, blank=True)
+    col_position = models.IntegerField(null= True, blank=True)
+    header = models.CharField(max_length=50, null= True, blank=True)
+    visible = models.BooleanField()
+    cell_alignment = models.CharField(max_length=10, null= True, blank=True)
+    is_edit = models.BooleanField()
+    is_valid = models.BooleanField()
+    data_type = models.CharField(max_length=50, null=True, blank=True)
+
+    class Meta:
+        db_table = 'MDM_Configuration'
+
+    def __str__(self):
+        return f'{self.master_name}'
+
 # =======================================================
 # BOM Tables
 # ======================================================== 
