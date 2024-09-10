@@ -1,5 +1,5 @@
 import calendar
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework import status
@@ -301,4 +301,101 @@ def filter_buffer_data_by_params(queryset, filters):
             )
             filter_applied = True
     return queryset,filter_applied
+
+def get_order_data(page_type, request, release_date=None):
+
+    colors = request.GET.get('Color', '').split(',') if request.GET.get('Color') else []
+    s = int(request.GET.get('S', 0))
+    e = int(request.GET.get('E', 0))
+
+    # Get graphflag parameter
+    graphflag = request.GET.get('graphflag')
+    graph_data_param = bool(int(graphflag)) if graphflag is not None else False
+    all_orders = request.GET.get('ao')
+    is_graph_required = request.GET.get('graph')
+    graph_data_param = bool(int(is_graph_required)) if is_graph_required is not None else False
+    all_order_param = bool(int(all_orders)) if all_orders is not None else False
+
+    # Initialize date variables for "Proc_Day_Wise_Coverage"
+    from_date = None
+    to_date = None
+    filter_for_order_data = []
+
+    if page_type == "Proc_Day_Wise_Coverage" and request.GET.get('FromDate') and request.GET.get('ToDate'):
+        from_date = datetime.strptime(request.GET.get('FromDate'), "%Y-%m-%d").date() 
+        to_date = datetime.strptime(request.GET.get('ToDate'), "%Y-%m-%d").date()
+
+        todays_date = datetime.now().date()
+        next_day = (todays_date + timedelta(days=1)).strftime("%Y-%m-%d")
+
+        if from_date < todays_date and to_date < todays_date:  # past-past
+            filter_for_order_data = None  # No future data
+        elif from_date == todays_date and to_date > todays_date:  # present-future
+            filter_for_order_data = [next_day, to_date]
+        elif from_date < todays_date and to_date == todays_date:  # past-present
+            filter_for_order_data = None  # No future data
+        elif from_date > todays_date and to_date > todays_date:  # future-future
+            filter_for_order_data = [from_date, to_date]
+        elif from_date < todays_date and to_date > todays_date:  # past-future
+            filter_for_order_data = [next_day, to_date]
+
+    filter_conditions = {
+        "Prod_DDQ": {"vf_order_type": 'MTO'},
+        "Proc_Material_Requirement": {"planned_release_date__lte": release_date} if release_date else None,
+        "Proc_Procurement_Planning": {"actual_released_date__lte": release_date} if release_date else None,
+        "Proc_Material_Coverage_For_OpenSO": {"color__isnull": False},
+        "Material_Coverage_for_Open_Sales_Order": {},
+        "Proc_RM_PM_OrderWise": {
+            "is_rm_released": False,
+            "planned_release_date__lte": date.today() + timedelta(days=90),
+            "planned_release_date__gte": date.today()
+        } if graph_data_param else None,
+        "Proc_Day_Wise_Coverage": {
+            "planned_release_date__range": filter_for_order_data
+        } if filter_for_order_data else None,
+        "Prod_Dynamic_Release_Management": {
+            "is_rm_released": False,
+            "due_date__isnull": False,
+            "vf_order_type": 'MTO'
+        }
+    }
+    
+    filters = filter_conditions.get(page_type, {})
+    
+    # If page_type is "Prod_Dynamic_Release_Management", apply exclusion logic
+    if page_type == "Prod_Dynamic_Release_Management":
+        if not all_order_param:
+            excluded_order = ExcludedOrders.objects.values('order_id', 'line_item')
+            excluded_oid = [data['order_id'] for data in excluded_order]
+            excluded_lid = [data['line_item'] for data in excluded_order]
+            filter_condition = {'order_id__in': excluded_oid, 'line_id__in': excluded_lid}
+        else:
+            filter_condition = {}
+
+        orders = OrderData.objects.filter(
+            **filter_conditions.get(page_type, {})
+        ).exclude(**filter_condition)
+
+    # Handle "Open_SO_Details" and "Proc_Day_Wise_Coverage"
+    elif page_type == "Open_SO_Details":
+        if 'White' in colors or 'Blue' in colors:
+            today = timezone.now().date()
+            start_date = today + timedelta(days=s)
+            end_date = today + timedelta(days=e)
+            orders = OrderData.objects.filter(color__in=colors, due_date__range=[start_date, end_date])
+        else:
+            orders = OrderData.objects.filter(color__in=colors)
+    elif page_type == "Proc_Day_Wise_Coverage":
+        if filter_for_order_data:
+            orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data)
+    else:
+        orders = OrderData.objects.filter(**filters) if filters is not None else OrderData.objects.all()
+
+    order_data = orders.values(
+        'order_id', 'line_id', 'item', 'plant', 'route', 'order_value',
+        'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type',
+        'order_key', 'order_attributes', 'line_order_attributes', 'order_type'
+    )
+
+    return order_data
 
