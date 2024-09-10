@@ -2,7 +2,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
-from .common.commonfunctions import api_response
+from .common.commonfunctions import api_response, get_order_data
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
@@ -544,16 +544,95 @@ class SystemTypeEnum(Enum):
 class GetFilterDataView(APIView):
     
     @swagger_auto_schema(
-        operation_description="Get filter data"
+        manual_parameters=[
+            openapi.Parameter(
+                'page_type',
+                openapi.IN_QUERY,
+                description="Pass page type to know for which API filter needs to be applied",
+                type=openapi.TYPE_STRING,
+                required=True,
+            ),
+            openapi.Parameter(
+                'release_date',
+                openapi.IN_QUERY,
+                description="Optional release date to filter the data",
+                type=openapi.TYPE_STRING,
+                required=False,
+            ),
+            openapi.Parameter(
+                'Color',
+                openapi.IN_QUERY,
+                description="Colors to filter orders",
+                type=openapi.TYPE_STRING,
+                required=False,
+            ),
+            openapi.Parameter(
+                'S',
+                openapi.IN_QUERY,
+                description="Start range for due date",
+                type=openapi.TYPE_INTEGER,
+                required=False,
+            ),
+            openapi.Parameter(
+                'E',
+                openapi.IN_QUERY,
+                description="End range for due date",
+                type=openapi.TYPE_INTEGER,
+                required=False,
+            ),
+            openapi.Parameter(
+                'graphflag',
+                openapi.IN_QUERY,
+                description="Flag for fetching graph data",
+                type=openapi.TYPE_INTEGER,
+                required=False,
+            ),
+            openapi.Parameter(
+                'FromDate',
+                openapi.IN_QUERY,
+                description="from which date data need to be collected",
+                type=openapi.TYPE_STRING,
+                required=False,
+            ),
+            openapi.Parameter(
+                'ToDate',
+                openapi.IN_QUERY,
+                description="to which date data need to be collected, this will be the last date of current month",
+                type=openapi.TYPE_STRING,
+                required=False,
+            ),
+            openapi.Parameter(
+                'graph',
+                openapi.IN_QUERY,
+                description="graph flag",
+                type=openapi.TYPE_STRING,
+                required=False,
+            ),
+            openapi.Parameter(
+                'ao',
+                openapi.IN_QUERY,
+                description="parameter for all orders",
+                type=openapi.TYPE_INTEGER,
+                required=False,
+            ),
+        ],
+        responses={200: 'Success', 404: 'Not Found'}
     )
     def get(self, request, format=None):
         try:
-            # Fetch all records from OrderData
-            order_data = OrderData.objects.all().values('order_id','line_id','item','plant','route','order_value','customer','major_reason','minor_reason','dept','vf_order_type','order_key','order_attributes', 'line_order_attributes', 'order_type')
+            page_type = request.GET.get('page_type')
+            release_date = request.GET.get('release_date')
+            
+            if page_type is None:
+                logger.error("Page type parameter is required")
+                return api_response(error="Page type paramter is required", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            #function to filter out order data based on page type
+            order_data = get_order_data(page_type, request, release_date=release_date)
             logger.info("Fetched order data from MTOOrderData")
 
             order_info_map = {(order['order_id'], order['line_id']): {'order_value': order['order_value'],'cust_code': order['customer'],'major_reason': order['major_reason'], 'minor_reason': order['minor_reason'],'dept': order['dept'], 'vf_order_type': order['vf_order_type'], 'order_type': order['order_type']} for order in order_data}
-            line_attribute_map = {(line['order_id'], line['line_id']): line['line_order_attributes'] for line in order_data}
+            line_attributes_map = {(line['order_id'], line['line_id']): line['line_order_attributes'] for line in order_data}
 
             # Fetch item descriptions from ItemMaster based on item codes from orders
             all_item_codes = set(order['item'] for order in order_data)
@@ -620,14 +699,14 @@ class GetFilterDataView(APIView):
 
             logger.info("Fetched customer related information")
 
-            order_attribute_data = []
+            order_attributes_data = []
             for orders in order_data:
                 order_info = {
                     "id": orders['order_id']
                 }
                 if orders['order_attributes']:
                     order_info.update(orders['order_attributes'])
-                order_attribute_data.append(order_info)
+                order_attributes_data.append(order_info)
 
             transformed_data = [
                 {
@@ -651,11 +730,11 @@ class GetFilterDataView(APIView):
             
             ]
 
-            # Adding the line attribute if they exist
+            # Adding the line attributes if they exist
             for item in transformed_data:
-                line_attribute = line_attribute_map.get((item['id'], item['lid']), {})
-                if line_attribute:
-                    item.update(line_attribute)
+                line_attributes = line_attributes_map.get((item['id'], item['lid']), {})
+                if line_attributes:
+                    item.update(line_attributes)
 
             # Add mappings details to the response data
             mappings = [
@@ -667,7 +746,6 @@ class GetFilterDataView(APIView):
                 }
                 for detail in route_details
             ]
-
             logger.info("Added mappings detail")
 
             # Add ccr details to the response data
@@ -739,7 +817,7 @@ class GetFilterDataView(APIView):
                 elif attribute['attribute_type'] == "Line":
                     lattr.append(attr_info)
 
-            # Sort the attribute based on the filter_sequence
+            # Sort the attributes based on the filter_sequence
             cattr.sort(key=lambda x: x['filter_sequence'])
             oattr.sort(key=lambda x: x['filter_sequence'])
             lattr.sort(key=lambda x: x['filter_sequence'])
@@ -770,12 +848,10 @@ class GetFilterDataView(APIView):
             logger.info("Fetched system type based on DBRSettings model")
 
             logger.info('All records updated successfully')
-            return api_response(msg='All records fetched successfully', data={"customers": customer_transformed_data, "ordLineItems": transformed_data, "ordAttr": order_attribute_data, "mappings": mappings, "ccrs": ccrs, "ccrgroups": ccrgroups, "dept": dept, "mjar": major_reason, "hdrkeymap": hdrkeymap, "system_type": system_type_enum}, status_code=status.HTTP_200_OK)
+            return api_response(msg='All records fetched successfully', data={"customers": customer_transformed_data, "ordLineItems": transformed_data, "ordAttr": order_attributes_data, "mappings": mappings, "ccrs": ccrs, "ccrgroups": ccrgroups, "dept": dept, "mjar": major_reason, "hdrkeymap": hdrkeymap, "system_type": system_type_enum}, status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
-
-
 
 class GetDBRSettingsView(APIView):
     @swagger_auto_schema(
