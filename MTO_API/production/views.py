@@ -3010,11 +3010,13 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     unique_routes = list({kit['r'] for kit in griddata})
 
                     # Fetch unique ccr_id from RouteDetails
-                    unique_ccr_ids = RouteDetails.objects.filter(route__in=unique_routes).values_list('ccr_id', flat=True).distinct()
-
+                    route_details = RouteDetails.objects.filter(route__in=unique_routes).values('ccr_id', 'route').distinct()
+                    unique_ccr_ids = [data['ccr_id'] for data in route_details]
+                    ccr_route_map = {data['ccr_id'] : data['route'] for data in route_details}
+                    
                     # Fetch records from CCRMaster based on unique ccr_id
                     ccr_master_data = CCRMaster.objects.filter(ccr_id__in=unique_ccr_ids).values('ccr_id', 'cumulative_wip_limit', 'ccr_name', 'working_hours_per_day')
-                    ccr_data_dict = {ccr['ccr_id']: {'ccr_id': ccr['ccr_id'],'cumulative_wip_limit': ccr['cumulative_wip_limit'], 'ccr_name': ccr['ccr_name'], 'working_hours_per_day': ccr['working_hours_per_day']} for ccr in ccr_master_data}
+                    ccr_data_dict = {ccr['ccr_id']: {'ccr_id': ccr['ccr_id'],'cumulative_wip_limit': ccr['cumulative_wip_limit'], 'ccr_name': ccr['ccr_name'], 'working_hours_per_day': ccr['working_hours_per_day'],'route' : ccr_route_map.get(ccr['ccr_id'],None)} for ccr in ccr_master_data}
 
                     # Fetch stpl_in_days from FOL_Data based on unique ccr_id
                     fol_data = FOL_Data.objects.filter(ccr_id__in=unique_ccr_ids).values('ccr_id', 'stpl_in_days')
@@ -3056,11 +3058,11 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         ccr_ids = route_ccr_dict.get(route, [])
                         
                         for ccr_id in ccr_ids:
-                            combination = (route, ccr_id)
+                            # combination = (route, ccr_id)
                             # Only process the combination if it has not been processed before
-                            if combination not in processed_combinations:
+                            # if combination not in processed_combinations:
                                 ccr_total_qty[ccr_id] += total_qty
-                                processed_combinations.add(combination)
+                                # processed_combinations.add(combination)
 
                     # Add total quantity to ccr_data_dict and calculate allowed_full_kits
                     for ccr_id, total_qty in ccr_total_qty.items():
@@ -3073,7 +3075,6 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                             allowed_full_kits = total_qty / quantity_per_day
                             allowed_full_kits = Decimal(allowed_full_kits).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                             ccr_data_dict[ccr_id]['allowed_full_kits'] = allowed_full_kits
-
                     # Remove keys from ccr_data_dict
                     for ccr_id in ccr_data_dict:
                         ccr_data_dict[ccr_id].pop('touch_time_in_mins', None)
@@ -3090,11 +3091,13 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     underloaded = []
                     overloaded = []
                     balanced = []
+                    route_load_map = {'ov' : [],'un' : [],'ba' : []}
 
                     for ccr_id, data in ccr_data_dict.items():
                         allowed_full_kits = data.get('allowed_full_kits', 0)
                         cumulative_wip_limit = data.get('cumulative_wip_limit', 0)
                         stpl_in_days = data.get('stpl_in_days', 0)
+                        route = data.get('route',None)
 
                         if allowed_full_kits == 0:
                             continue 
@@ -3110,15 +3113,33 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         # Compare total_value with the calculated range
                         if total_value < lower_limit:
                             underloaded.append(data)
+                            route_load_map['un'].append(ccr_id)
                         elif total_value > upper_limit:
                             overloaded.append(data)
+                            route_load_map['ov'].append(ccr_id) 
                         else:
                             balanced.append(data)
+                            route_load_map['ba'].append(ccr_id)
+                           
 
                     graphdata['underloaded'] = underloaded
                     graphdata['overloaded'] = overloaded
                     graphdata['balanced'] = balanced
 
+            for data in griddata:
+                ccr_list = data['ccr_ids']
+                for ccr in ccr_list:
+                    if ccr in route_load_map.get('ov', []):
+                        data['ls'] = 'overaloaded'
+                        break
+                    elif ccr in route_load_map.get('un', []):
+                        data['ls'] = 'underloaded'
+                        break
+                    else:
+                        data['ls'] = 'balanced'
+                        break
+
+            griddata = sorted(griddata, key=lambda x: x['ls'], reverse=True)
             if load_graph_data:
                 result = {
                     'griddata': griddata,
