@@ -1926,7 +1926,7 @@ class MDMConfiguration(models.Model): #MasterDataManagement
     col_code = models.CharField(max_length=50, null= True, blank=True)
     table_field = models.CharField(max_length=50, null= True, blank=True)
     col_position = models.IntegerField(null= True, blank=True)
-    header = models.CharField(max_length=50, null= True, blank=True)
+    #header = models.CharField(max_length=50, null= True, blank=True)
     visible = models.BooleanField()
     cell_alignment = models.CharField(max_length=10, null= True, blank=True)
     is_valid = models.BooleanField()
@@ -1936,7 +1936,7 @@ class MDMConfiguration(models.Model): #MasterDataManagement
         db_table = 'MDM_Configuration'
 
     def __str__(self):
-        return f'{self.master_name}'
+        return f'{self.display_name}'
 
 # ========================================================
 # DraftInstances model
