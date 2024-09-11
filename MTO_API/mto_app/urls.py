@@ -14,7 +14,7 @@ TrendOfFailureReasonsView)
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
 
-from .views import (BufferMasterView, DeptMasterView, OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, 
+from .views import (AddBufferMasterView, BufferMasterView, DeptMasterView, GetMasterManagementDataView, OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView)
 
 urlpatterns = [
@@ -93,5 +93,7 @@ urlpatterns = [
     path('getBomExplosionData/',BomLevelExplosionView.as_view(),name='bom level explosion'),
     path('getOverAllBMReportData/',OverAllBMReportView.as_view(),name='get overall bm report data'),
     path('getTrendOfFailureReasonsData/',TrendOfFailureReasonsView.as_view(),name='Get top failure reasons'),
-    path('getHighAgeingData/',DeptHighAgeingView.as_view(),name='get dept ageing data for the order')
+    path('getHighAgeingData/',DeptHighAgeingView.as_view(),name='get dept ageing data for the order'),
+    path('AddBufferMaster/',AddBufferMasterView.as_view(),name='Add Buffer to Master'),
+    path('GetMasterManagementData/',GetMasterManagementDataView.as_view(),name='Get Master Management Data'),
 ]

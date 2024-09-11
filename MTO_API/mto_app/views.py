@@ -876,3 +876,129 @@ class GetDBRSettingsView(APIView):
         except Exception as ex:
             return api_response(msg=f'An exception has occurred in fetching dbr settings due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
+class AddBufferMasterView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Add buffer to buffer master",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY, 
+            items=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,           
+                properties={
+                    'cd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
+                    'nm': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Name'),
+                    'sz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
+                    'tp': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type'),
+                    'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
+                    'st': openapi.Schema(type=openapi.TYPE_BOOLEAN, description="Status - Active/ Inactive")
+                },
+                required=['cd', 'nm', 'sz', 'tp', 'ib', 'st']
+            )      
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def put(self, request):
+        try:
+            logger.info("Add Buffer to Master Processing started")
+
+            buffer_data = request.data
+            logger.info('Read parameters for API')
+
+            buffer_type_instances = BufferTypeMaster.objects.filter(is_valid = True).values('buffer_type_id')
+            logger.info('fetched buffer type master data')            
+
+            max_buffer_id =  BufferMaster.objects.order_by('buffer_id').last().buffer_id
+            logger.info('Fetched max buffer id from Buffer Master')
+            # set new buffer id
+            if max_buffer_id:
+                new_buffer_id = max_buffer_id + 1
+            else:
+                new_buffer_id = 1
+
+            buffers_to_create = []
+            for buffer in buffer_data:
+                buffers_to_create.append(
+                                BufferMaster(
+                                    buffer_id = new_buffer_id,
+                                    buffer_code = buffer['cd'],
+                                    buffer_desc = buffer['nm'],
+                                    buffer_size = buffer['sz'],
+                                    SLT = 0,
+                                    MLT = 0,
+                                    is_blue = buffer['ib'],
+                                    is_valid = True,
+                                    buffer_type_id = buffer_type_instances.filter(buffer_type_id = buffer['tp'])
+                                )                                
+                        )
+                new_buffer_id += 1 
+            logger.info('collected new buffers to be added')
+
+            if buffers_to_create:
+                BufferMaster.objects.bulk_create(buffers_to_create)
+            logger.info('Added buffers to buffer master')
+
+            return api_response(msg='Buffer(s) added successfully', status_code=status.HTTP_200_OK)
+           
+        except Exception as ex:
+            logger.error(f"Exception occurred while adding buffer: {str(ex)}")
+            return api_response(error=f"Exception occurred while adding buffer : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetMasterManagementDataView(APIView):
+
+    @swagger_auto_schema(
+        operation_description="Get data for Master Management UI",
+         responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            logger.info("Get data for Master Management UI started")    
+
+            #get masters from Master_Mapper
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True).values('master_id','display_name')
+            logger.info("Fetched Master mapper data")
+
+            # Fetch column configuration data
+            mdm_config_data =  MDMConfiguration.objects.filter(is_valid = True, visible = True).prefetch_related('master_mapper').values('id','display_name','visible','col_code','col_position','data_type','master_mapper__id')
+            logger.info("Fetched MDM Configuration data")       
+
+            #create mapper id and column confing map
+            master_mapper_column_config_map = {}
+            for data in mdm_config_data:
+                if data['master_mapper__id'] not in master_mapper_column_config_map:
+                    master_mapper_column_config_map[data['master_mapper__id']] = []                
+                req_columns = {
+                    'displayName' : data['display_name'],
+                    'key' : data['col_code'],
+                    'col_Position' : data['col_position'],
+                    'visible' : data['visible'],
+                    'dataType' : data['data_type']
+                }                    
+                master_mapper_column_config_map[data['master_mapper__id']].append(req_columns)
+            logger.info("Created Master-Mapper Column-Config mapping")
+            
+            #create response data
+            response_data = []
+            for data in master_mapper_data:
+                row =   {   
+                            'id' : data['master_id'],
+                            'name' : data['display_name'],
+                            'fields' : master_mapper_column_config_map.get(data['master_id'])
+                        }
+                response_data.append(row)
+            logger.info("Response data created")
+            return api_response(response_data, msg="Master Management UI data fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetMasterManagementDataView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+
