@@ -1853,7 +1853,7 @@ class GetDayWiseCoverageView(APIView):
             daywise_coverage_orders = None
             if filter_for_daywise_coverage:
                 daywise_coverage_orders = DaywiseCoverageHistory.objects.filter(planned_release_date__range=filter_for_daywise_coverage).values('order_id',
-                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description').annotate(total_qty=Value(50.00, output_field=DecimalField(0.00)),
+                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description').annotate(total_qty=Value(0.00, output_field=DecimalField(0.00)),
                     due_date=Value(None, output_field=DateField()), color=F('color'), kit_status = F('kit_status'), plant=Value(None, output_field=IntegerField()))
             if filter_for_order_data:
                 order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).values('order_id',
