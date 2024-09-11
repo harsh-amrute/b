@@ -13,7 +13,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params
+from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -545,7 +545,7 @@ class GetOrdersForDDQView(APIView):
                             line_item=OuterRef('line_id')
                         )
                     )
-                ).order_by('-in_batchwise_allocation', 'expected_due_date', 'order_id')
+                ).order_by('-in_batchwise_allocation', 'expected_due_date', 'order_id').distinct()
 
             logger.info('Fetched the orders for scheduling')
             orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling, filter_data)
@@ -1368,7 +1368,7 @@ class StockAllocationOnSimulationView(APIView):
             # Fetch the list of all orders from Allocation Sequence table
             orders = AllocationSequence.objects.all().values('order_id','line_id','priority','sequence').order_by('priority', 'sequence')
             logger.info('Fetched orders from Allocation Sequence table')
-
+            
             username = request.GET.get('username')
             if not username:
                 logger.error("username parameter is required")
@@ -1504,7 +1504,6 @@ class StockAllocationOnSimulationView(APIView):
                     eco_stock_dict[item_code]['sit'] = sit
                 else:
                     order.update({'sih': 0, 'sqc': 0, 'sit': 0, 'plant_code': None, 'identifier': None})
-            
             # Prepare BatchwiseProductionOrderAllocation instances
             batchwise_orders = []
 
@@ -1573,10 +1572,9 @@ class StockAllocationOnSimulationView(APIView):
             order_id = order['order_id']
             line_item = order['line_id']
             expected_order_remaining = order['total_qty'] - order['sih'] - order['sqc'] - order['sit']
-            
             # Use the dictionary for fast lookup
             matching_allocation = allocations_dict.get((order_id, line_item))
-            if expected_order_remaining > 0:
+            if expected_order_remaining >= 0:
                 if matching_allocation and matching_allocation['order_remaining']>0:
                     if matching_allocation['order_remaining'] == expected_order_remaining:
                         matching_orders.append({
@@ -1588,7 +1586,8 @@ class StockAllocationOnSimulationView(APIView):
                         })
                     else:
                         # multiplier = expected_order_remaining / matching_allocation['order_remaining']
-                        multiplier = round(matching_allocation['order_remaining'] / expected_order_remaining,2)
+                        
+                        multiplier = round(matching_allocation['order_remaining'] / expected_order_remaining,2) if expected_order_remaining !=0 else 1
                         non_matching_orders.append({
                             'order_id': order_id,
                             'line_item': line_item,
@@ -1596,7 +1595,6 @@ class StockAllocationOnSimulationView(APIView):
                             'order_remaining': multiplier,
                             'sequence': order['sequence']
                         })
-
         # Fetch CalculateBOMRequirement objects for matching_orders and non_matching_orders
         calculate_bom_requirements = CalculateBOMRequirement.objects.filter(
             Q(order_id__in=[order['order_id'] for order in matching_orders + non_matching_orders]) &
@@ -1678,7 +1676,6 @@ class StockAllocationOnSimulationView(APIView):
             }
             for req in production_bom_requirements
         ]
-
         # Create a list of Q objects for each pair of item_code and plant_code
         q_list = [
             Q(item_code=detail['component_item_code'], plant_code__plant_code=detail['plant_code'])
@@ -1725,7 +1722,6 @@ class StockAllocationOnSimulationView(APIView):
             batchwise_combined_q
         )
         logger.info('Fetched batwise component allocation records based on srl no , order and line id')
-
         # Delete all existing records in Batchwise ProductionComponentAllocation/SimulationComponentAllocation table
         if is_simulated is True:
             BatchwiseProductionSimulationComponentAllocation.objects.all().delete()
@@ -1796,7 +1792,6 @@ class StockAllocationOnSimulationView(APIView):
         
         # Sort production_bom_requirements by priority and sequence
         batchwise_comp_alloc_orders.sort(key=lambda x: (x.priority, x.sequence))
-
         # Bulk create BatchwiseProductionComponentAllocation instances
         with transaction.atomic():
             if is_simulated is True:
@@ -1808,7 +1803,6 @@ class StockAllocationOnSimulationView(APIView):
 
 # API to Update fullkit simulation
 class FullKitOnSimulationView(APIView):
-
     @swagger_auto_schema(
         manual_parameters=[
             openapi.Parameter(
@@ -2363,7 +2357,7 @@ class GetOrderBalanceView(APIView):
 
             response_data = []
             # bpp is null is for temporary
-            orders = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False,bpp__isnull = False).values('color',
+            orders = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False).values('color',
             'bpp', 'plant__plant_name', 'order_id', 'order_type__desc', 'line_id', 'item_id', 'item__item_description', 'total_qty',
             'customer__cust_code', 'customer__cust_name', 'ccr__ccr_id', 'ccr__ccr_name', 'order_key',
             'trailing_dept__dept_name', 'trailing_dept__dept_id', 'order_type__order_type').order_by('-bpp')
@@ -2824,6 +2818,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             excluded_orders = ExcludedOrders.objects.values('line_item','order_id')
             excluded_order_ids = [data['order_id'] for data in excluded_orders]
             exluded_line_ids = [data['line_item'] for data in excluded_orders]
+
             # Fetch necessary fields using only
             orders = OrderData.objects.exclude(order_id__in = excluded_order_ids,line_id__in = exluded_line_ids).filter(is_rm_released=False,route__isnull = False).only('order_id', 'line_id').values('order_id', 'line_id', 'item', 'total_qty', 'color', 'due_date','route', 'route__route_name', 'order_entry_date','plant','plant__plant_name','order_key')
             logger.info('Fetched Orders data records')
@@ -2838,11 +2833,12 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
 
             # Call the common function to fetch leaf nodes (RM present at leaf node)
             leaf_item_codes = fetch_leaf_nodes()
+
             order_id_list = [order['order_id'] for order in orders]
             line_id_list = [order['line_id'] for order in orders]
 
             # Dictionary to store cumulative data
-            cumulative_data = defaultdict(lambda: {'cum_ord_qty': 0, 'cum_rem_qty': 0})
+            cumulative_data = defaultdict(lambda: {'cum_ord_qty': 0, 'cum_rem_qty': 0,'stock_on_hand': 0,'stock_in_qc':0,'stock_in_transit':0})
 
             # Process in batches
             batch_size = 1000
@@ -2859,13 +2855,14 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     ).only('order_id', 'line_item', 'item_code','order_qty', 'order_remaining', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit').values('order_id', 'line_item', 'item_code', 'order_qty', 'order_remaining', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit')
     
                     for allocation in batchwise_allocations:
-                        key = (allocation['order_id'], allocation['line_item'], allocation['item_code'])
+                        key = (allocation['order_id'], allocation['line_item'])
                         cumulative_data[key]['cum_ord_qty'] += allocation['order_qty']
                         cumulative_data[key]['cum_rem_qty'] += allocation['order_remaining']
-                        cumulative_data[key]['stock_on_hand'] = allocation.get('stock_on_hand', 0)
-                        cumulative_data[key]['stock_in_qc'] = allocation.get('stock_in_qc', 0)
-                        cumulative_data[key]['stock_in_transit'] = allocation.get('stock_in_transit', 0)
+                        cumulative_data[key]['stock_on_hand'] += allocation.get('stock_on_hand', 0)
+                        cumulative_data[key]['stock_in_qc'] += allocation.get('stock_in_qc', 0)
+                        cumulative_data[key]['stock_in_transit'] += allocation.get('stock_in_transit', 0)
                         allocation_pairs.add((allocation['order_id'], allocation['line_item']))
+
             logger.info("Fetched Batchwise Component Allocations data")
 
             # Fetch data from BatchwiseProductionOrderAllocation based on the pairs from batchwise_allocations
@@ -2886,29 +2883,21 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             logger.info('Fetched calculate production BOM requirement data')
 
             # Calculate batch size
-            batch_size_data = {}
-            for (order_id, line_item, item_code), data in cumulative_data.items():
-                order_remaining = next((item['order_remaining'] for item in order_allocation_data if item['order_id'] == order_id and item['line_item'] == line_item), 0)
-                total_stock = data['stock_on_hand'] + data['stock_in_qc'] + data['stock_in_transit']
-                
-                for bom in bom_requirement_data:
-                    if bom['order_id'] == order_id and bom['line_item'] == line_item and bom['component_item_code'] == item_code:
-                        component_requirement = bom['component_requirement']
-                        if component_requirement > 0:
-                            batch_size = (order_remaining / component_requirement) * total_stock
-                            batch_size_data[(order_id, line_item, item_code)] = batch_size
-                        else:
-                            batch_size_data[(order_id, line_item, item_code)] = 1
+            batch_size_data = get_item_batchsize(all_item_codes)
+
             logger.info('Calculated batch size based on orderid and line item')
 
             # Calculate kit status
             griddata  = []
             added_combinations = set()
-            for (order_id, line_item, item_code), data in cumulative_data.items():
+            for (order_id, line_item), data in cumulative_data.items():
                 if (order_id, line_item) in added_combinations:
                     continue  # Skip if combination already added
+
                 cum_ord_qty = data['cum_ord_qty']
                 cum_rem_qty = data['cum_rem_qty']
+                allocation = data['stock_on_hand'] + data['stock_in_qc'] + data['stock_in_transit']
+                
                 if cum_ord_qty == cum_rem_qty:
                     kit_status = "NK"
                 elif cum_rem_qty == 0:
@@ -2916,9 +2905,12 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 else:
                     kit_status = "PK"
                 order_info = orders_dict.get((order_id, line_item), {})
+
+                kits_before_simulation = round(order_info.get('total_qty') * (allocation / cum_ord_qty),0)
+                
                 item_description = sku_descriptions.get(order_info.get('item'), "Description not found")
-                batch_size = batch_size_data.get((order_id, line_item, item_code), 1)
-                batch_size_for_fg = 1
+                item_code = order_info.get('item')
+                batch_size = batch_size_data.get((item_code), 1)
                 griddata.append({
                     'on': order_id,
                     'li': line_item,
@@ -2934,12 +2926,13 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     'rn': order_info.get('route__route_name'),
                     'id': item_description,
                     'ord': order_info.get('order_entry_date'),
-                    'bs': batch_size_for_fg,
-                    'kbs': batch_size,
-                    'fka': batch_size 
+                    'bs': batch_size,
+                    'kbs': kits_before_simulation,
+                    'fka': kits_before_simulation 
                 })
                 added_combinations.add((order_id, line_item))
 
+            griddata.sort(key=lambda x: (x['ks'] != 'FK', x['on'], x['li']))
             # Create a route dictionary based on order_id and line_id to fetch ccr ids
             route_dict = {(data['on'], data['li']): data['r'] for data in griddata}
 
@@ -2971,36 +2964,37 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                                 order_id__in=order_id_list[start:end],
                                 line_item__in=line_id_list[start:end],
                                 item_code__in=leaf_item_codes
-                            ).only('order_id', 'line_item', 'item_code', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit').values('order_id', 'line_item', 'item_code', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit')
-
+                            ).only('order_id', 'line_item', 'item_code', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit','order_qty').values('order_id', 'line_item', 'item_code', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit','order_qty')
                             for simulation_allocation in batchwise_simulation_alloc:
-                                key = (simulation_allocation['order_id'], simulation_allocation['line_item'], simulation_allocation['item_code'])
+                                key = (simulation_allocation['order_id'], simulation_allocation['line_item'])
                                 if key not in full_kit_value:
-                                    full_kit_value[key] = {'stock_on_hand': 0, 'stock_in_qc': 0, 'stock_in_transit': 0}
-                                full_kit_value[key]['stock_on_hand'] = simulation_allocation.get('stock_on_hand', 0)
-                                full_kit_value[key]['stock_in_qc'] = simulation_allocation.get('stock_in_qc', 0)
-                                full_kit_value[key]['stock_in_transit'] = simulation_allocation.get('stock_in_transit', 0)
+                                    full_kit_value[key] = {'stock_on_hand': 0, 'stock_in_qc': 0, 'stock_in_transit': 0,'order_qty' : 0}
+                                full_kit_value[key]['stock_on_hand'] += simulation_allocation.get('stock_on_hand', 0)
+                                full_kit_value[key]['stock_in_qc'] += simulation_allocation.get('stock_in_qc', 0)
+                                full_kit_value[key]['stock_in_transit'] += simulation_allocation.get('stock_in_transit', 0)
+                                full_kit_value[key]['order_qty'] += simulation_allocation.get('order_qty', 0)
                                 simulation_allocation_pairs.add((simulation_allocation['order_id'], simulation_allocation['line_item']))
-
                     # Calculate full kits availability
                     calculated_full_kit_data = {}
-                    for (order_id, line_item, item_code), data in full_kit_value.items():
+                    for (order_id, line_item), data in full_kit_value.items():
                         order_remaining = next((item['order_remaining'] for item in order_allocation_data if item['order_id'] == order_id and item['line_item'] == line_item), 0)
-                        total_stock = data['stock_on_hand'] + data['stock_in_qc'] + data['stock_in_transit']
-                        
-                        for bom in bom_requirement_data:
-                            if bom['order_id'] == order_id and bom['line_item'] == line_item and bom['component_item_code'] == item_code:
-                                component_requirement = bom['component_requirement']
-                                if component_requirement > 0:
-                                    calculated_value = (order_remaining / component_requirement) * total_stock
-                                    calculated_full_kit_data[(order_id, line_item, item_code)] = calculated_value
-                                else:
-                                    calculated_full_kit_data[(order_id, line_item, item_code)] = 0
+                        total_allocation = data['stock_on_hand'] + data['stock_in_qc'] + data['stock_in_transit']
+                        order_qty = data['order_qty']
+
+                        if order_qty > 0:
+                            calculated_value = (order_remaining  * (total_allocation/order_qty))
+                            calculated_full_kit_data[(order_id, line_item)] = calculated_value
+                        else:
+                            calculated_full_kit_data[(order_id, line_item)] = 0
 
                     for kit in griddata:
-                        key = (kit['on'], kit['li'], kit['ic'])
+                        key = (kit['on'], kit['li'])
+                        
                         if key in calculated_full_kit_data:
-                            kit['fka'] = calculated_full_kit_data[key]
+                            full_kit_calculated = round(calculated_full_kit_data[key],0)
+                            if full_kit_calculated == kit['oq']:
+                                kit['ks'] = "FK"
+                                kit['fka'] = full_kit_calculated
 
                 logger.info('Fetched full kits available data based on Production Simulation table')
 
@@ -3014,8 +3008,10 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 if load_graph_data:
                     # Extract all unique routes from griddata 
                     unique_routes = list({kit['r'] for kit in griddata})
+
                     # Fetch unique ccr_id from RouteDetails
                     unique_ccr_ids = RouteDetails.objects.filter(route__in=unique_routes).values_list('ccr_id', flat=True).distinct()
+
                     # Fetch records from CCRMaster based on unique ccr_id
                     ccr_master_data = CCRMaster.objects.filter(ccr_id__in=unique_ccr_ids).values('ccr_id', 'cumulative_wip_limit', 'ccr_name', 'working_hours_per_day')
                     ccr_data_dict = {ccr['ccr_id']: {'ccr_id': ccr['ccr_id'],'cumulative_wip_limit': ccr['cumulative_wip_limit'], 'ccr_name': ccr['ccr_name'], 'working_hours_per_day': ccr['working_hours_per_day']} for ccr in ccr_master_data}
