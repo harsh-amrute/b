@@ -460,6 +460,36 @@ def get_order_data(page_type, request, release_date=None):
         'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type',
         'order_key', 'order_attributes', 'line_order_attributes', 'order_type'
     )
-
     return order_data
+
+def get_daywise_coverage_history_orders_details(daywise_coverage_orders):
+    daywise_order_ids = daywise_coverage_orders.values_list('order_id').distinct()
+    daywise_line_ids = daywise_coverage_orders.values_list('line_id').distinct()
+
+    # Query OrderData using the order_id and line_id from daywise_coverage_orders
+    orders = OrderData.objects.filter(
+    order_id__in=daywise_order_ids, line_id__in=daywise_line_ids
+    ).values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant')
+
+    # Query OrderData using the order_id and line_id from daywise_coverage_orders
+    closed_orders = ClosedOrders.objects.filter(
+    order_id__in=daywise_order_ids, line_id__in=daywise_line_ids
+    ).values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant')
+
+    # Combine results from OrderData and ClosedOrders into a QuerySet
+    all_orders_with_details = orders.union(closed_orders)
+    daywise_coverage_orders_dict = {f"{item['order_id']},{item['line_id']}": item for item in all_orders_with_details}
+
+    for order in daywise_coverage_orders:
+        okey = (order['order_id'], order['line_id'])
+        if okey in daywise_coverage_orders_dict:
+            order_details = daywise_coverage_orders_dict[okey]
+            order['total_qty'] = order_details['total_qty']
+            order['due_date'] = order_details['due_date']
+            order['color'] = order_details['color']
+            order['plant'] = order_details['plant']
+    daywise_coverage_orders_with_updated_details = daywise_coverage_orders
+    return daywise_coverage_orders_with_updated_details
+
+
 

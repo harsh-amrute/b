@@ -967,7 +967,7 @@ class OrderDataProcessed(models.Model):
 # ========================================================
 class FOL_Data(models.Model):
 
-    ccr = models.ForeignKey(CCRMaster, on_delete=models.CASCADE, related_name='fol_data_master_ccr', unique=True)
+    ccr = models.OneToOneField(CCRMaster, on_delete=models.CASCADE, related_name='fol_data_master_ccr', primary_key=True)
     fol_end_date = models.DateField()
     occupied_qty_in_units = models.IntegerField(null=True)
     occupied_qty_in_mins = models.IntegerField(null=True)
