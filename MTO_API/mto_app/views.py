@@ -2,7 +2,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
-from .common.commonfunctions import api_response, get_order_data
+from .common.commonfunctions import CustomPagination, api_response, get_order_data
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
@@ -967,14 +967,14 @@ class GetMasterManagementDataView(APIView):
             logger.info("Fetched Master mapper data")
 
             # Fetch column configuration data
-            mdm_config_data =  MDMConfiguration.objects.filter(is_valid = True, visible = True).prefetch_related('master_mapper').values('id','display_name','visible','col_code','col_position','data_type','master_mapper__id')
+            mdm_config_data =  MDMConfiguration.objects.filter(is_valid = True, visible = True).prefetch_related('master_mapper').values('id','display_name','visible','col_code','col_position','data_type','master_mapper__master_id')
             logger.info("Fetched MDM Configuration data")       
 
             #create mapper id and column confing map
             master_mapper_column_config_map = {}
             for data in mdm_config_data:
-                if data['master_mapper__id'] not in master_mapper_column_config_map:
-                    master_mapper_column_config_map[data['master_mapper__id']] = []                
+                if data['master_mapper__master_id'] not in master_mapper_column_config_map:
+                    master_mapper_column_config_map[data['master_mapper__master_id']] = []         
                 req_columns = {
                     'displayName' : data['display_name'],
                     'key' : data['col_code'],
@@ -982,7 +982,7 @@ class GetMasterManagementDataView(APIView):
                     'visible' : data['visible'],
                     'dataType' : data['data_type']
                 }                    
-                master_mapper_column_config_map[data['master_mapper__id']].append(req_columns)
+                master_mapper_column_config_map[data['master_mapper__master_id']].append(req_columns)
             logger.info("Created Master-Mapper Column-Config mapping")
             
             #create response data
@@ -1000,5 +1000,55 @@ class GetMasterManagementDataView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in GetMasterManagementDataView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+            
+class GetBufferMasterForMasterMgmtView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description="Get BufferMaster data for Master Mgmt UI",
+         manual_parameters=[
+            openapi.Parameter('masterId', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER),
+        ],
+        responses={
+            200: BufferMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            #filter pending
+            #read master ID sent in parameter
+            param_master_id = request.GET.get('masterId')
+            logger.info('Read master id sent in parameter')
+
+            #read MDM confog data
+            mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = param_master_id).values('col_code','table_field')
+            logger.info('Fetched MDM Config data')
+           
+            buffer_data = BufferMaster.objects.prefetch_related('buffer_type').filter(is_valid = True).values('buffer_id','buffer_code','buffer_desc','buffer_size','SLT','MLT','is_blue','buffer_type_id')
+            logger.info('Fetched buffer master data')
+
+            # map table fields and get data according to col_code for each field 
+            field_to_code_mapping = {entry['table_field']: entry['col_code'] for entry in mdm_config_data}
+            col_code_wise_buffer_data = []
+            for buffer_entry in buffer_data:
+                new_entry = {}
+                for key, value in buffer_entry.items():
+                    # If the key matches a table_field, replace it with col_code
+                    new_key = field_to_code_mapping.get(key, key)
+                    new_entry[new_key] = value
+                col_code_wise_buffer_data.append(new_entry) 
+            logger.info("created a buffer data collection based on column code")
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(col_code_wise_buffer_data, request)
+
+            return paginator.get_paginated_response(paginated_response_data, msg="Master Buffer data fetched successfully", status_code=status.HTTP_200_OK)         
+
+        except Exception as e:
+            logger.error(f"Exception occurred GetBufferMasterForMasterMgmtView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
 
 
