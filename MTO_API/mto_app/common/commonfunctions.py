@@ -11,6 +11,7 @@ import re
 import numpy as np
 from django.db.models import Q
 from dateutil.relativedelta import relativedelta
+from django.core.exceptions import FieldError
 
 from mto_app.utils import DBR_Settings, OTIFTags
 
@@ -76,19 +77,21 @@ def apply_filter_condition(queryset, field_name, filter_data, conditional_operat
     val = filter_data.get('val')
     lookup = conditional_operators.get(op)  
     if lookup and val:
-        if op == 'net':  
-            queryset = queryset.exclude(**{f'{field_name}__exact': val})
-        elif op == 'dnc':  
-            queryset = queryset.exclude(**{f'{field_name}__icontains': val})
-        elif op == 'dsw': 
-            queryset = queryset.exclude(**{f'{field_name}__istartswith': val})
-        elif op == 'dnew':  
-            queryset = queryset.exclude(**{f'{field_name}__iendswith': val})
-        elif op == 'hv':  
-            queryset = queryset.filter(**{f'{field_name}__isnull': False})
-        else:
-            queryset = queryset.filter(**{f'{field_name}__{lookup}': val})
-    
+        try:
+            if op == 'net':  
+                queryset = queryset.exclude(**{f'{field_name}__exact': val})
+            elif op == 'dnc':  
+                queryset = queryset.exclude(**{f'{field_name}__icontains': val})
+            elif op == 'dsw': 
+                queryset = queryset.exclude(**{f'{field_name}__istartswith': val})
+            elif op == 'dnew':  
+                queryset = queryset.exclude(**{f'{field_name}__iendswith': val})
+            elif op == 'hv':  
+                queryset = queryset.filter(**{f'{field_name}__isnull': False})
+            else:
+                queryset = queryset.filter(**{f'{field_name}__{lookup}': val})
+        except FieldError:
+            pass
     return queryset
 
 
@@ -112,8 +115,34 @@ def filter_order_data_by_params(queryset, filters):
         'cn': 'icontains',
     }
     if filters:
+        print('entered here')
+        prod_buff_query = filters.get('pbsz',{})
+        proc_buff_query = filters.get('pcbsz',{})
+        orders_based_on_buffers = set()
+        order_buffer_data = OrderBufferMapping.objects.values('order__order_id','buffer','buffer__buffer_size','buffer__buffer_type__buffer_type')
+        
+        if prod_buff_query:
+            prod_buff_op = conditional_operators.get(prod_buff_query.get('op',None),None)
+            prod_val = prod_buff_query.get('val',None)
+            if prod_buff_op:
+                orders_based_on_buffers.update(
+                    data['order__order_id'] 
+                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val}))
+                
+        if proc_buff_query:
+            proc_buff_op = conditional_operators.get(proc_buff_query.get('op',None),None)
+            proc_val = proc_buff_query.get('val',None)
+            if proc_buff_op:
+                orders_based_on_buffers.update(
+                    data['order__order_id'] 
+                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{proc_buff_op}': proc_val}))
+                
+        order_ids = filters.get('id',[])
+        if orders_based_on_buffers:
+            order_ids.extend(orders_based_on_buffers)
+           
         order_filters = {
-            'order_id': filters.get('id', []),  # List-based filter
+            'order_id': order_ids,  # List-based filter
             'line_id': filters.get('lid', []),  # List-based filter
             'ccr__ccr_id': filters.get('ccrid', []),  # List-based filter
             'customer__cust_code': filters.get('cc', []),  # List-based filter
@@ -128,8 +157,7 @@ def filter_order_data_by_params(queryset, filters):
     if filters:
         return filter_data_by_params(queryset, order_filters, conditional_operators)
     else:
-        queryset
-
+        return queryset
 
 def filter_overall_bm_report_data_by_params(queryset, filters):
     conditional_operators = {
@@ -155,7 +183,7 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
             prod_buff_op = conditional_operators.get(prod_buff_query.get('op',None),None)
             prod_val = prod_buff_query.get('val',None)
             if prod_buff_op:
-                orders_based_on_buffers.add(
+                orders_based_on_buffers.update(
                     data['order'] 
                     for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val})
                 )
@@ -163,7 +191,7 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
             proc_buff_op = conditional_operators.get(proc_buff_query.get('op',None),None)
             proc_val = proc_buff_query.get('val',None)
             if proc_buff_op:
-                orders_based_on_buffers.add(data['order'] for data in order_buffer_data.filter(**{f'buffer__buffer_size__{proc_buff_op}': proc_val}))
+                orders_based_on_buffers.update(data['order'] for data in order_buffer_data.filter(**{f'buffer__buffer_size__{proc_buff_op}': proc_val}))
         order_ids = filters.get('id',[])
         if orders_based_on_buffers:
             order_ids.extend(orders_based_on_buffers)
@@ -187,7 +215,26 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
     if filters:
         return filter_data_by_params(queryset, order_filters, conditional_operators)
     else:
-        queryset
+        return queryset
+
+def filer_order_wip_by_params(queryset,filters):
+    conditional_operators = {
+        'lt': 'lt',
+        'lte': 'lte',
+        'gt': 'gt',
+        'gte': 'gte',
+        'et': 'exact',
+        'cn': 'icontains',
+    }
+    if filters:
+        order_filters = {
+            'dept__dept_id': filters.get('deptid',[]),
+            'item_code' : filters.get('ic',[]) # Text comparator filter
+        }
+    if filters:
+        return filter_data_by_params(queryset, order_filters, conditional_operators)
+    else:
+        return queryset
 
 def get_weeks_in_month_till_date(to_date):
     year = to_date.year

@@ -7,7 +7,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -1240,16 +1240,27 @@ class GetProdDataForRMPMCoverageView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
+    def get(self,request):
+        return self.getrmpmcoveragedata(request)
     
-    def get(self, request,filter_body = None):
+    def put(self,request):
+        return self.getrmpmcoveragedata(request,method = 'PUT')
+    
+    def getrmpmcoveragedata(self, request,method = 'GET'):
         try:
             graphflag =request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
+            filter_data = request.data
             ninety_days_from_today = date.today() + timedelta(days=90)
             orders = OrderData.objects.filter(is_rm_released = False,planned_release_date__lte = ninety_days_from_today,planned_release_date__gte = date.today()).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
-            'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name',
-            'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_description','line_id','total_qty').order_by('-bpp')
+            'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name','order_value','dept__dept_id','dept__dept_name',
+            'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_code','item__item_description','line_id','total_qty').order_by('-bpp')
             logger.info('Orders fetched from the orderData')
+            print('orders',orders)
+            #Applying filters to the orderData
+            orders = filter_order_data_by_params(orders,filter_data)
+            print('orders after process',orders)
+
             order_ids = [order['order_id'] for order in orders]
             item_codes = [ord['item'] for ord in orders]
 
@@ -1359,14 +1370,16 @@ class GetProdDataForRMPMCoverageView(APIView):
                 #calculating the minimum batchsize in the rm
 
                 batch_size = round((rm_qty / combined_data['oq']) * bsize,2) if combined_data['oq'] is not None else 0
-                fullkit_val = item_batch_size_map.get(combined_data['ic'],1)
-                fka_val = round(fullkit_val,0)
+                # fullkit_val = item_batch_size_map.get(combined_data['ic'],1)
+                # fka_val = round(fullkit_val,0)
                 combined_data['bs'] = item_batch_size_map.get(combined_data['ic'],1)
                 combined_data['soh'] = allocation_data['total_soh']
                 combined_data['sit'] = allocation_data['total_sit']
                 combined_data['po'] = allocation_data['total_po']
                 combined_data['or'] = allocation_data['total_or']
                 combined_data['rm_qty'] = allocation_data['total_qt']
+
+                fka_val = round(((allocation_data['total_soh'] + allocation_data['total_sit']) / allocation_data['total_qt'] ) * combined_data['oq'],0) if combined_data['oq'] else 0
 
                 #calculating the full kit availability percentage
                 if combined_data['oq'] != 0 and combined_data['oq'] is not None:
@@ -1419,9 +1432,10 @@ class GetProdDataForRMPMCoverageView(APIView):
                 return api_response(data=weekly_data, msg="Graph data fetched successfully", status_code=status.HTTP_200_OK)
 
 
-
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(data, request)
             logger.info("Returning the paginated response")
-            return api_response(data = data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+            return paginator.get_paginated_response(paginated_response_data, msg='Fetched order wise coverage data', status_code=status.HTTP_200_OK)
         except Exception as e: 
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
@@ -1435,7 +1449,8 @@ class GetRMPMBufferTrendMTOMTAView(APIView):
         try:
             ninety_days_back_date = date.today() - timedelta(days=default_horizon)
             run_dates = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values('run_date','color','vf_order_type').annotate(color_count = Count('id')).order_by('run_date')
-            logger.info("Order History fetched for previous 90 days in GetRmPmBufferTrendMTOView")
+            logger.info("Order History fetched forprevious 90 days in GetRmPmBufferTrendMTOView")
+
             grouped_data = {}
             #color mapping for storing the color initiales in the response data
             color_mapping = {'Black' : 'B','Blue': 'Bl','White':'W','Yellow':'Y','Red' : 'R','Green':'G'}
@@ -1478,7 +1493,13 @@ class ExpiditingRMAndSupplierView(APIView):
     
         responses= { 200 : 'Success' , 400 : 'Not Found'}
     )   
-    def get(self,request):    
+    def get(self,request):
+        return self.getexpiditingrmsupplierdata(request)
+    
+    def put(self,request):
+        return self.getexpiditingrmsupplierdata(request,method = 'PUT')
+
+    def getexpiditingrmsupplierdata(self,request,method='GET'):    
         try:
             rm_horizon = 14
             sup_horizon = 14
@@ -1486,6 +1507,7 @@ class ExpiditingRMAndSupplierView(APIView):
             maxAllowedHorizon = 90
             rm_flag = False
             supp_flag = False
+            filter_data = request.data
             if request.GET.get('rm_horizon') is not None:
                 rm_horizon = request.GET.get('rm_horizon')
                 rm_flag = True
@@ -1496,8 +1518,13 @@ class ExpiditingRMAndSupplierView(APIView):
                     return api_response(msg="Data beyond 90 days cannot be shown",status_code=status.HTTP_400_BAD_REQUEST)
 
             horizon_date = date.today() + timedelta(days=int(rm_horizon if rm_flag else sup_horizon))          
-            orders = OrderData.objects.filter(planned_release_date__lte = horizon_date,planned_release_date__gte = date.today(),is_rm_released = False).values('order_id','item','line_id') 
+            orders = OrderData.objects.filter(planned_release_date__lte = horizon_date,planned_release_date__gte = date.today(),is_rm_released = False).values('order_id','item','line_id','ccr__ccr_id',
+            'customer__cust_code','customer__cust_name','plant__plant_name','item__item_description',
+            'dept__dept_id','order_value','vf_order_type','item__item_code') 
             logger.info('Order data is fetched from the order data model')
+
+            #Applying filter for orders
+            orders = filter_order_data_by_params(orders,filter_data)
 
             order_item_codes = [order['item'] for order in orders]
             order_ids = [order['order_id'] for order in orders]

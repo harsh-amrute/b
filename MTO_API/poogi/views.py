@@ -4,7 +4,7 @@ import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, api_response, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date
+from mto_app.common.commonfunctions import CustomPagination, api_response, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
@@ -38,26 +38,41 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
         }
     )
     def get(self,request):
+        return self.getdelayedOrderForPoogiReasondata(request)
+    
+    def put(self,request):
+        return self.getdelayedOrderForPoogiReasondata(request,method = 'PUT')
+
+    def getdelayedOrderForPoogiReasondata(self,request,method = 'GET'):
         try:
             isAssigned = request.GET.get('isAssigned')
+            if isAssigned is None:
+                return api_response(msg='isAssigned parameter is required', status_code=status.HTTP_400_BAD_REQUEST) 
+
             if not bool(int(isAssigned)):
                 filter_condition = {'major_reason__isnull': True}
                 filter_history_condition = {'major_reason__isnull' : True}
             else:
                 filter_condition = {} 
                 filter_history_condition = {}
+            
+            filter_data = request.data
             colors_of_orders = ['Black']
             orders = OrderData.objects.all()
-            print(orders)
-            order_data  = OrderData.objects.filter(**filter_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item',
+            order_data  = OrderData.objects.filter(**filter_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item','ccr__ccr_id','item__item_description',
             'item__item_code','plant','plant__plant_name','due_date','planned_release_date','actual_released_date','bpp','total_qty','customer__cust_name','customer__cust_code'
-            ,'major_reason','minor_reason','allocated_fg','vf_order_type','color')
+            ,'major_reason','minor_reason','allocated_fg','vf_order_type','color','dept__dept_id')
             logger.info('Fetched the data for the delayed orders')
+
+            #Applyting filters on order data
+            order_data = filter_order_data_by_params(order_data,filter_data)
             
-            closed_order_data = ClosedOrders.objects.filter(**filter_history_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item',
+            closed_order_data = ClosedOrders.objects.filter(**filter_history_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item','ccr__ccr_id','item__item_description',
             'item__item_code','plant','plant__plant_name','due_date','planned_release_date','actual_released_date','bpp','total_qty','customer__cust_name','customer__cust_code'
-            ,'major_reason','minor_reason','allocated_fg','closure_date','vf_order_type','color')
+            ,'major_reason','minor_reason','allocated_fg','closure_date','vf_order_type','color','dept__dept_id')
             logger.info('Fetched the order history data')
+
+            closed_order_data = filter_order_data_by_params(closed_order_data,filter_data)
 
             result = []
             for data in order_data:
