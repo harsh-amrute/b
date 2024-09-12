@@ -13,7 +13,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize
+from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -1895,9 +1895,16 @@ class DynamicReleaseView(APIView):
         }
     )
     def get(self,request):
+        return self.getdynamicrelease(request)
+    
+    def put(self,request):
+        return self.getdynamicrelease(request,method = 'PUT')
+
+    def getdynamicrelease(self,request,method = 'GET'):
         try:
             all_orders = request.GET.get('ao')
             is_graph_required = request.GET.get('graph')
+            filter_data = request.data
             graph_data_param = bool(int(is_graph_required)) if is_graph_required is not None else False
             all_order_param = bool(int(all_orders)) if all_orders is not None else False
             if not all_order_param:
@@ -1908,11 +1915,21 @@ class DynamicReleaseView(APIView):
             else:
                 filter_condition = {}
 
-            order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False,vf_order_type = 'MTO').exclude(**filter_condition).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name','due_date','planned_release_date','actual_released_date','order_entry_date','bpp','color','major_reason__major_reason_desc'
+            order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False,vf_order_type = 'MTO').exclude(**filter_condition).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name',
+            'due_date','planned_release_date','actual_released_date',
+            'order_entry_date','bpp','color','dept__dept_id',
+            'major_reason__major_reason_desc','order_value'
             ,'minor_reason__minor_reason_desc','total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','route__route_name','ccr','ccr__ccr_code','customer__cust_name',
-            'customer__cust_code','expected_due_date','computed_dd','order_stage','delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name','order_attributes','line_order_attributes').order_by('-bpp','order_id')
+            'customer__cust_code','expected_due_date','computed_dd','order_stage','item__item_description',
+            'delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name','order_attributes','line_order_attributes').order_by('-bpp','order_id')
             logger.info('Fetched the MTO Order data')
             
+            if not order_data:
+                return api_response(msg="There is no order  available for release",status_code=status.HTTP_200_OK)
+
+            # Applying the filter if the filter data body is present
+            order_data = filter_order_data_by_params(order_data,filter_data)
+
             batch_size_for_item_code = MasterItemProductionBatchsize.objects.filter(item_code__in = [data['item__item_code'] for data in order_data]).values('item_code','batch_size')
             item_codes_with_batchsize = {data['item_code']: data['batch_size'] for data in batch_size_for_item_code}
 
@@ -3799,6 +3816,12 @@ class GetElapsedTimeDataView(APIView):
         }   
     )
     def get(self,request):
+        return self.getelapsedtimeData(request)
+    
+    def put(self,request):
+        return self.getelapsedtimeData(request,method = 'PUT')
+
+    def getelapsedtimeData(self,request,method='GET'):
         try:
             graphflag = request.GET.get('graphflag')
             graph_params = bool(int(graphflag)) if graphflag else False
@@ -3808,16 +3831,28 @@ class GetElapsedTimeDataView(APIView):
             todays_date = date.today()
             new_horizon_date = todays_date - timedelta(days=horizon_date)  #first day in past, except current week
 
+            filter_data = request.data
+            
             order_wip_details = Closed_Order_WIPDetails.objects.values(
-                'order_key','wip_on_hand','elapsed_days','entered_on','exited_on','dept','mfg_balance','item_code','dept__dept_name'
+                'order_key','wip_on_hand','elapsed_days','entered_on','exited_on','dept','mfg_balance','item_code','dept__dept_name','dept__dept_id'
             )
+
+            #applying thr
+            order_wip_details = filer_order_wip_by_params(order_wip_details,filter_data)
+
             order_wip_details_of_past_week = order_wip_details.filter(exited_on__range = [new_horizon_date,todays_date])
             order_id_set = set(data['order_key'] for data in order_wip_details_of_past_week)
             elapsed_days_details_for_dept = order_wip_details.filter(order_key__in = order_id_set)
             logger.info('Fetched the data for last 7 days for grid')
 
-            order_data = ClosedOrders.objects.filter(order_key__in = order_id_set).values('bpp','order_type__desc','plant','plant__plant_name','line_id','item__item_code','total_qty','due_date','customer__cust_name','customer__cust_code',
+            order_data = ClosedOrders.objects.filter(order_key__in = order_id_set).values('bpp','order_type__desc','plant','plant__plant_name',
+            'line_id','item__item_code','total_qty','due_date','item__item_description','vf_order_type',
+            'customer__cust_name','customer__cust_code','ccr__ccr_id','dept__dept_id','order_value',
             'order_id','order_key','color','closure_date','pending_qty')
+            
+            #Applying filters to the closed orders
+            order_data = filter_order_data_by_params(order_data,filter_data)
+
             logger.info('Fetched the order data for that specific order of last 7 days')
 
             order_plant_map = {data['order_key'] : data['plant__plant_name'] for data in order_data}
@@ -3919,9 +3954,12 @@ class GetElapsedTimeDataView(APIView):
                 logger.info('Fetched the previous 1 month data for analysis')
 
                 order_keys_for_history_data = [data['order_key'] for data in elapsed_days_data_for_dept_for_last_four_weeks]
-                order_data_for_previous_month = ClosedOrders.objects.filter(order_key__in = order_keys_for_history_data).values('bpp','order_type__desc','plant','plant__plant_name','line_id','item__item_code','total_qty','due_date','customer__cust_name','customer__cust_code',
-                'order_id','order_key','color')
+                order_data_for_previous_month = ClosedOrders.objects.filter(order_key__in = order_keys_for_history_data).values('bpp','order_type__desc','plant','plant__plant_name',
+                'line_id','item__item_code','total_qty','due_date','item__item_description','vf_order_type',
+                'customer__cust_name','customer__cust_code','ccr__ccr_id','dept__dept_id','order_value',
+                'order_id','order_key','color','closure_date','pending_qty')
                 logger.info('Fetched the previous 1 month order data for analysis')
+                order_data_for_previous_month = filter_order_data_by_params(order_data_for_previous_month,filter_data)
 
                 order_plant_map_for_history_data = {data['order_key'] : data['plant__plant_name'] for data in order_data_for_previous_month}
                 for data in elapsed_days_data_for_dept_for_last_four_weeks:
@@ -4157,26 +4195,34 @@ class LeadTimeForOrdersView(APIView):
                     'lw': fourth_week_data[3],
                     'uw': fourth_week_data[4],
                 }
+    
+    def get(self,request):
+        return self.getleadtimeorderData(request)
+    
+    def put(self,request):
+        return self.getleadtimeorderData(request,method = 'PUT')
 
-
-    def get(self, request):
+    def getleadtimeorderData(self, request,method = 'GET'):
         try:
             graphflag = request.GET.get('graphflag')
             graph_param = bool(int(graphflag)) if graphflag else False
             today = date.today()
             three_months_ago_date = today - relativedelta(months=3)
             three_months_ago_date = three_months_ago_date.replace(day=1)
-
+            filter_data = request.data
             closed_orders = ClosedOrders.objects.filter(
                 actual_released_date__isnull=False,
                 closure_date__range=[three_months_ago_date, today]
             ).values(
-                'bpp', 'order_type__desc', 'plant', 'plant__plant_name', 'line_id', 'item__item_code',
-                'total_qty', 'due_date', 'customer__cust_name', 'customer__cust_code', 'order_id',
-                'order_key', 'color', 'closure_date', 'actual_released_date', 'order_attributes',
+                'bpp', 'order_type__desc', 'plant', 'plant__plant_name', 'line_id', 'item__item_code','ccr__ccr_id',
+                'total_qty', 'due_date', 'customer__cust_name', 'customer__cust_code', 'order_id','vf_order_type','item__item_description',
+                'order_key', 'color', 'closure_date', 'actual_released_date', 'order_attributes','dept__dept_id','order_value',
                 'line_order_attributes', 'item_attributes', 'customer_attributes','pending_qty','expected_due_date'
             ).annotate(lead_time=ExpressionWrapper(F('closure_date') - F('actual_released_date'), output_field=DurationField()))
             logger.info('Fetch the closed order data')
+
+            #Applying filter on the closed order data
+            closed_orders = filter_order_data_by_params(closed_orders,filter_data)
 
             data_for_grid = []
             for order in closed_orders:
@@ -4198,6 +4244,7 @@ class LeadTimeForOrdersView(APIView):
                     'pn': order['plant__plant_name'],
                     'lid': order['line_id'],
                     'ic': order['item__item_code'],
+                    'id': order['item__item_description'],
                     'oq': order['total_qty'],
                     'dd': order['due_date'],
                     'cn': order['customer__cust_name'],
