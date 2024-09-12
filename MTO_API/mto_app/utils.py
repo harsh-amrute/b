@@ -11,7 +11,9 @@ class OTIFTags(IntEnum):
 class DBR_Settings(StrEnum):
     delivery_tolerance = 'DeliveryTolerance',
     mfg_tolerance = 'MfgTolerance',
-    unit_of_measurement = 'UnitOfMeasurement'
+    unit_of_measurement = 'UnitOfMeasurement',
+    unresolved_reason_threshold = 'UnresolvedReasonThreshold',
+    emergent_reason_threshold = 'EmergentReasonThreshold'
 
 class Report_Configurations(StrEnum):
     OT_failed_difference_range = 'OTFailedDifferenceRange',

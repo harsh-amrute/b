@@ -1,5 +1,6 @@
 import calendar
 from datetime import date, datetime, timedelta, timezone
+import decimal
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework import status
@@ -11,7 +12,7 @@ import numpy as np
 from django.db.models import Q
 from dateutil.relativedelta import relativedelta
 
-from mto_app.utils import OTIFTags
+from mto_app.utils import DBR_Settings, OTIFTags
 
 logger = logging.getLogger(__name__)
 
@@ -224,22 +225,38 @@ def calculate_quartiles_and_whiskers(data):
         None,None,None,None,None
 
 def get_OTIF_status_of_order(pending_qty, order_close_date, order_due_date):
-    order_pending_qty = pending_qty
-    extend_of_delay = order_close_date - order_due_date
-    extend_of_delay = extend_of_delay.days
+
+    flags = [DBR_Settings.delivery_tolerance, DBR_Settings.mfg_tolerance, DBR_Settings.unit_of_measurement]
+    dbr_settings = DBRSettings.objects.filter(flag__in = flags).values('flag', 'value')
+
+    delivery_tolerance = 0
+    mfg_tolerance = 0
+
+    for dbr_setting in dbr_settings:
+        if dbr_setting['flag'] == DBR_Settings.delivery_tolerance:
+            delivery_tolerance = int(dbr_setting['value'])
+        elif dbr_setting['flag'] == DBR_Settings.mfg_tolerance:
+            mfg_tolerance = int(dbr_setting['value'])
+
+    pending_qty_as_per_mfg_tolerance = get_pending_qty_as_per_mfg_tolerance(mfg_tolerance, pending_qty)
+    extend_of_delay = (order_close_date - order_due_date).days
     tag = 0
     # calculate tag value
-    if extend_of_delay > 0 and order_pending_qty > 0:
+    if extend_of_delay > delivery_tolerance and pending_qty > pending_qty_as_per_mfg_tolerance:
         tag = OTIFTags.OT_False_IF_False
-    elif extend_of_delay <= 0 and order_pending_qty <= 0:
+    elif extend_of_delay <= delivery_tolerance and pending_qty <= pending_qty_as_per_mfg_tolerance:
         tag = OTIFTags.OT_True_IF_True
-    elif extend_of_delay <= 0 and order_pending_qty > 0:
+    elif extend_of_delay <= delivery_tolerance and pending_qty > pending_qty_as_per_mfg_tolerance:
         tag = OTIFTags.OT_True_IF_False
-    elif extend_of_delay > 0 and order_pending_qty <= 0:
+    elif extend_of_delay > delivery_tolerance and pending_qty <= pending_qty_as_per_mfg_tolerance:
         tag = OTIFTags.OT_False_IF_True
     else:
         tag = 0
     return tag
+
+def get_pending_qty_as_per_mfg_tolerance(mfg_tolerance, pending_qty):
+    pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * pending_qty
+    return pending_qty_as_per_mfg_tolerance
 
 def get_past_month_date(given_date):
     # Subtract one month using relativedelta
