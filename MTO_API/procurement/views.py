@@ -7,7 +7,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -1838,7 +1838,7 @@ class GetDayWiseCoverageView(APIView):
             400: "Bad Request: Error retrieving data"
         }
     )
-
+ 
     def get(self, request, format=None):
         try:
             response_data = []
@@ -1846,20 +1846,20 @@ class GetDayWiseCoverageView(APIView):
             from_date = None
             to_date = None
             if request.GET.get('planned_release_date'):
-                planned_release_date = datetime.strptime(request.GET.get('planned_release_date'), "%Y-%m-%d").date() 
-
+                planned_release_date = datetime.strptime(request.GET.get('planned_release_date'), "%Y-%m-%d").date()
+ 
             if request.GET.get('FromDate') and request.GET.get('ToDate'):
-                from_date = datetime.strptime(request.GET.get('FromDate'), "%Y-%m-%d").date() 
-                to_date = datetime.strptime(request.GET.get('ToDate'), "%Y-%m-%d").date() 
-
+                from_date = datetime.strptime(request.GET.get('FromDate'), "%Y-%m-%d").date()
+                to_date = datetime.strptime(request.GET.get('ToDate'), "%Y-%m-%d").date()
+ 
             filter_for_daywise_coverage = []
             filter_for_order_data = []
-
+ 
             if from_date and to_date:
                 todays_date = datetime.now().date()
                 next_day = todays_date + timedelta(days=1)
                 next_day = next_day.strftime("%Y-%m-%d")
-
+ 
                 if from_date < todays_date and to_date < todays_date: # past past
                     filter_for_daywise_coverage = [from_date,to_date]
                     filter_for_order_data = None
@@ -1878,31 +1878,36 @@ class GetDayWiseCoverageView(APIView):
             all_orders = {}
             order_data_orders = None
             daywise_coverage_orders = None
+            daywise_coverage_orders_with_details = None
             if filter_for_daywise_coverage:
                 daywise_coverage_orders = DaywiseCoverageHistory.objects.filter(planned_release_date__range=filter_for_daywise_coverage).values('order_id',
-                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description').annotate(total_qty=Value(0.00, output_field=DecimalField(0.00)),
-                    due_date=Value(None, output_field=DateField()), color=F('color'), kit_status = F('kit_status'), plant=Value(None, output_field=IntegerField()))
+                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description').annotate(total_qty=Value(50.00, output_field=DecimalField(0.00)),
+                    due_date=Value(None, output_field=DateField()), color=Value(None, output_field=CharField()), kit_status = F('kit_status'), plant=Value(None, output_field=IntegerField()))
+                if daywise_coverage_orders:
+                    # get order related latest details from orderdata  or closedorders
+                    daywise_coverage_orders_with_details = get_daywise_coverage_history_orders_details(daywise_coverage_orders)
+                    logger.info("Fetched latest order details successfully")
             if filter_for_order_data:
                 order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).values('order_id',
                     'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description', 'total_qty', 'due_date', 'color').annotate(kit_status=Value(None, output_field=CharField())
                     , plant = F('plant__plant_id'))
-            if order_data_orders and daywise_coverage_orders:
-                all_orders = daywise_coverage_orders.union(order_data_orders)
-            elif order_data_orders and not daywise_coverage_orders:
+            if order_data_orders and daywise_coverage_orders_with_details:
+                all_orders = daywise_coverage_orders_with_details.union(order_data_orders)
+            elif order_data_orders and not daywise_coverage_orders_with_details:
                 all_orders = order_data_orders
             else:
-                all_orders = daywise_coverage_orders
-
+                all_orders = daywise_coverage_orders_with_details
+ 
             order_ids = []
             line_ids = []
             plant_ids = []
-
+ 
             if all_orders:
                 order_ids = [order['order_id'] for order in all_orders]
                 line_ids = [order['line_id'] for order in all_orders]
                 plant_ids = [order['plant'] for order in all_orders]
                 leaf_nodes_of_orders = fetch_leaf_nodes()
-
+ 
                 # Fetch data from EcoStock
                 eco_stock_data = EcoStock.objects.filter(
                     item_code__in=leaf_nodes_of_orders,
@@ -1910,27 +1915,27 @@ class GetDayWiseCoverageView(APIView):
                     type__in=['StockInHand', 'StockInQC', 'StockInTransit']
                 ).values('item_code').annotate(total_qty=Sum('quantity'))
                 logger.info("Fetched EcoStock data successfully")
-
+ 
                 eco_stock_of_items = {es['item_code']: es['total_qty'] for es in eco_stock_data}
-            
+           
             daywise_coverage_rm_orders = {}
             if filter_for_daywise_coverage:
                 daywise_coverage_rm_orders = DaywiseCoverageRMDetails.objects.filter(order_id__in = order_ids, line_id__in = line_ids).values('order_id',
              'line_id', 'item_code', 'item_code__item_description', 'rm_req_qty', 'rm_available_qty', 'rm_allocated')
             logger.info("from day wise coverage rm data fetched successfully")
-            
+           
             rm_orders = {}
             if filter_for_order_data:
                 rm_orders = BatchwiseComponentAllocation.objects.filter(order_id__in = order_ids, line_item__in = line_ids, item_code__in = leaf_nodes_of_orders).values('order_id',
              'line_item', 'item_code', 'order_qty', 'order_remaining', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit')
             logger.info("from order data rm data fetched successfully")
-
+ 
             # Organize BatchwiseComponentAllocation data by order_id and line_item
             if rm_orders:
                 item_codes = [rm['item_code'] for rm in rm_orders]
                 itemcode_and_desc = ItemMaster.objects.filter(item_code__in = item_codes).values('item_code', 'item_description')
                 logger.info("item description for item codes merged successfully")
-
+ 
             rm_details = {}
             if rm_orders:
                 # fetch item description for item codes
@@ -1940,7 +1945,7 @@ class GetDayWiseCoverageView(APIView):
                     if ikey not in itemcodes_with_desc:
                         itemcodes_with_desc[ikey] = ''
                     itemcodes_with_desc[ikey] = itemcode['item_description']
-
+ 
                 for rm_order in rm_orders:
                     okey = (rm_order['order_id'],rm_order['line_item'])
                     available_rm = 0
@@ -1956,7 +1961,7 @@ class GetDayWiseCoverageView(APIView):
                         "rmal": rm_order['stock_on_hand'] + rm_order['stock_in_qc'] + rm_order['stock_in_transit'],
                         "or": rm_order['order_remaining']
                         })
-
+ 
             # Organize DaywiseCoverageRMDetails data by order_id and line_id
             daywise_coverage_rm_details = {}
             if daywise_coverage_rm_orders:
@@ -1972,13 +1977,13 @@ class GetDayWiseCoverageView(APIView):
                         "rmav": rm_order['rm_available_qty'] if rm_order['rm_available_qty'] else 0,
                         "rmal": rm_order['rm_allocated']
                         })
-
+ 
             # Combine rm details at one place
             all_rms = {}
             if rm_details or daywise_coverage_rm_details:
                 all_rms = {**rm_details, **daywise_coverage_rm_details}
             logger.info("rm data of day wise coverage and order data merged successfully")
-
+ 
             # calculate kit status for orders
             rundatewise_orders = {}  # need global access of this variable
             if all_orders:
@@ -1986,11 +1991,11 @@ class GetDayWiseCoverageView(APIView):
                     order_id = order["order_id"]
                     line_id = order["line_id"]
                     rm = rm_details.get((order_id, line_id), [])
-
+ 
                     # Calculate cumulative order quantities and remaining quantities
                     cum_ord_qty = sum(child['rmq'] for child in rm)
                     cum_rem_qty = sum(child['or'] for child in rm)
-
+ 
                     # Determine the value for "kit"
                     if cum_ord_qty == cum_rem_qty:
                         order_kit_status = "NK"
@@ -1998,7 +2003,7 @@ class GetDayWiseCoverageView(APIView):
                         order_kit_status = "FK"
                     else:
                         order_kit_status = "PK"
-
+ 
                     childrens = rm
                     if order_kit_status == "PK":
                         if childrens:
@@ -2007,7 +2012,7 @@ class GetDayWiseCoverageView(APIView):
                                     order_kit_status = "NK"
                     order['kit_status'] = order_kit_status if order['kit_status'] is None else order['kit_status']
                 logger.info('Kit status calculate for orders successfully')
-                
+               
                 # calculate run date wise orders
                 for order in all_orders:
                     order_planned_release_date = order['planned_release_date'].strftime('%Y-%m-%d')
@@ -2018,8 +2023,8 @@ class GetDayWiseCoverageView(APIView):
                         'lid': order['line_id'],
                         'ks': order['kit_status']
                     })
-            logger.info("run date wise orders kit status fetched successfully")   
-
+            logger.info("run date wise orders kit status fetched successfully")  
+ 
             if rundatewise_orders:
                 for date, orders in rundatewise_orders.items():
                     count_fk = 0
@@ -2043,12 +2048,12 @@ class GetDayWiseCoverageView(APIView):
                         'pk':count_pk
                     }
             logger.info('rundate wise orders fetched successfully')
-
+ 
             # remove 'or' from all_rm  (after calculation of kit status)
             for key, list_of_dicts in all_rms.items():
                 for dict_item in list_of_dicts:
                     dict_item.pop('or', None)
-
+ 
             # Calculate grid orders data
             grid_orders = {}
             if planned_release_date:
@@ -2074,15 +2079,16 @@ class GetDayWiseCoverageView(APIView):
                         })
             logger.info('grid orders fetched successfully')
             sorting_sequence = {"NK": 0, "PK": 1, "FK": 2}
-            sorted_data = ''
+            sorted_response_data = ''
             if not grid_orders:
                 response_data = rundatewise_orders
                 return api_response(data = response_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
             else:
                 response_data = grid_orders.get(planned_release_date.strftime('%Y-%m-%d'))
-                sorted_data = sorted(response_data, key=lambda x: sorting_sequence[x['s']])
+                if response_data:
+                    sorted_response_data = sorted(response_data, key=lambda x: sorting_sequence[x['s']])
                 logger.info("Returning the grid records as response")
-                return api_response(data = sorted_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
+                return api_response(data = sorted_response_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
