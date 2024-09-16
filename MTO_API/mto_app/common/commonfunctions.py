@@ -493,7 +493,6 @@ def get_daywise_coverage_history_orders_details(daywise_coverage_orders):
     return daywise_coverage_orders_with_updated_details
 
 
-
 class eVFOrderType(Enum):
     MTO = 'MTO'
     MTA = 'MTA'
@@ -515,13 +514,12 @@ class ePageName(Enum):
     PROD_DYNAMIC_RELEASE_MANAGEMENT = "Prod_Dynamic_Release_Management"
     MATERIAL_COVERAGE_FOR_OPEN_SO = "Material_Coverage_for_Open_Sales_Order"
     PROC_DAY_WISE_COVERAGE = "Proc_Day_Wise_Coverage"
+    PROD_FULLKIT_ASSIGNMENT = "Prod_FullKit_Assignment"
 
 # Function to handle "Prod_DDQ"
 def get_orders_for_prod_ddq_data():
     return OrderData.objects.filter(vf_order_type=eVFOrderType.MTO.value)
 
-
-result = None
 # Function to handle "Proc_Material_Requirement"
 def get_orders_for_proc_material_requirement_data(release_date):
     if release_date:
@@ -529,9 +527,9 @@ def get_orders_for_proc_material_requirement_data(release_date):
     return result
 
 # Function to handle "Proc_Procurement_Planning"
-def get_orders_for_proc_procurement_planning_data(release_date):   #wrong 
+def get_orders_for_proc_procurement_planning_data(release_date):
     if release_date:
-        result =  OrderData.objects.filter(actual_released_date__lte=release_date)              
+        result =  OrderData.objects.filter(actual_released_date__lte=release_date)
     return result
 
 # Function to handle "Proc_Material_Coverage_For_OpenSO"
@@ -633,6 +631,10 @@ def get_all_orders_flag(request):
     
     return all_orders_flag
 
+#function to handle "Prod_FullKit_Assignment"
+def get_fullkit_assignment_data():
+    return OrderData.objects.filter(is_rm_released=False,route__isnull = False)
+
 def get_date_range_for_proc_day_wise_coverage(request):
     from_date = None
     to_date = None
@@ -686,6 +688,7 @@ def get_order_data(page_name, request, release_date=None):
         ePageName.PROC_RM_PM_ORDERWISE.value: get_orders_for_proc_rm_pm_orderwise_data,
         ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value: lambda: get_orders_for_prod_dynamic_release_management_data(all_orders_flag),
         ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value: lambda: get_orders_for_open_so_details_data(colors, s, e),
+        ePageName.PROD_FULLKIT_ASSIGNMENT.value: get_fullkit_assignment_data,
         # ePageName.PROC_DAY_WISE_COVERAGE.value: lambda: get_orders_for_proc_day_wise_coverage_data(filter_for_daywise_coverage, filter_for_order_data)
     }
 
@@ -704,5 +707,3 @@ def get_order_data(page_name, request, release_date=None):
         )
 
     return order_data
-
-
