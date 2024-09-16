@@ -2,7 +2,6 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 
-from .utils import DBR_Settings
 from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
 from .common.commonfunctions import CustomPagination, api_response, get_order_data, ePageName
 from drf_yasg.utils import swagger_auto_schema
@@ -711,15 +710,15 @@ class GetFilterDataView(APIView):
                 customer_codes = set(order['customer'] for order in order_data)
             else:
                 customer_codes = order_data.values_list('customer', flat=True).distinct()
-            customer_data = CustomerMaster.objects.filter(cust_code__in=customer_codes).values('cust_code', 'cust_name', 'attributes')
+            customer_data = CustomerMaster.objects.filter(id__in=customer_codes).values('id', 'cust_code', 'cust_name', 'attribute')
             customer_transformed_data = []
             for customer in customer_data:
                 customer_info = {
                     "cc": customer['cust_code'],
                     "cn": customer['cust_name']
                 }
-                if customer['attributes']:
-                    customer_info.update(customer['attributes'])      # directly update json value of object
+                if customer['attribute']:
+                    customer_info.update(customer['attribute'])      # directly update json value of object
                 customer_transformed_data.append(customer_info)
 
             logger.info("Fetched customer related information")
@@ -859,7 +858,7 @@ class GetFilterDataView(APIView):
             }
             logger.info("Added hdr key map details")
 
-            system_type = DBR_Settings.objects.get(flag="SystemType").value
+            system_type = DBRSettings.objects.get(flag="SystemType").value
             # Create the enum based on the system type
             if system_type == "2":
                 system_type_enum = [SystemTypeEnum.MTO.value, SystemTypeEnum.MTA.value]
