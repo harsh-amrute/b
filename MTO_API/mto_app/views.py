@@ -1,8 +1,10 @@
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
+
+from .utils import DBR_Settings
 from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
-from .common.commonfunctions import CustomPagination, api_response, get_order_data
+from .common.commonfunctions import CustomPagination, api_response, get_order_data, ePageName
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
@@ -541,12 +543,13 @@ class SystemTypeEnum(Enum):
     MTO = "MTO"
     MTA = "MTA"
 
+
 class GetFilterDataView(APIView):
     
     @swagger_auto_schema(
         manual_parameters=[
             openapi.Parameter(
-                'page_type',
+                'page_name',
                 openapi.IN_QUERY,
                 description="Pass page type to know for which API filter needs to be applied",
                 type=openapi.TYPE_STRING,
@@ -581,13 +584,6 @@ class GetFilterDataView(APIView):
                 required=False,
             ),
             openapi.Parameter(
-                'graphflag',
-                openapi.IN_QUERY,
-                description="Flag for fetching graph data",
-                type=openapi.TYPE_INTEGER,
-                required=False,
-            ),
-            openapi.Parameter(
                 'FromDate',
                 openapi.IN_QUERY,
                 description="from which date data need to be collected",
@@ -598,13 +594,6 @@ class GetFilterDataView(APIView):
                 'ToDate',
                 openapi.IN_QUERY,
                 description="to which date data need to be collected, this will be the last date of current month",
-                type=openapi.TYPE_STRING,
-                required=False,
-            ),
-            openapi.Parameter(
-                'graph',
-                openapi.IN_QUERY,
-                description="graph flag",
                 type=openapi.TYPE_STRING,
                 required=False,
             ),
@@ -620,15 +609,39 @@ class GetFilterDataView(APIView):
     )
     def get(self, request, format=None):
         try:
-            page_type = request.GET.get('page_type')
+            page_name = request.GET.get('page_name')
             release_date = request.GET.get('release_date')
+            all_orders = request.GET.get('ao')
+            color = request.GET.get('Color')
+            start_range = request.GET.get('S')
+            end_range = request.GET.get('E')
             
-            if page_type is None:
-                logger.error("Page type parameter is required")
-                return api_response(error="Page type paramter is required", status_code=status.HTTP_400_BAD_REQUEST)
+            if page_name is None:
+                logger.error("Page name parameter is required")
+                return api_response(error="Page name paramter is required", status_code=status.HTTP_400_BAD_REQUEST)
             
-            #function to filter out order data based on page type
-            order_data = get_order_data(page_type, request, release_date=release_date)
+            # Check for "Proc_Material_Requirement" and release_date
+            if page_name == ePageName.PROC_MATERIAL_REQUIREMENT.value and not release_date:
+                return api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            # Check for "Proc_Procurement_Planning" and release_date
+            if page_name == ePageName.PROC_PROCUREMENT_PLANNING.value and not release_date:
+                return api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            # Check for "Prod_Dynamic_Release_Management" and ao
+            if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value and not all_orders:
+                return api_response(error="ao is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            # Check for "Material_Coverage_for_Open_Sales_Order" and ensure Color, S, E are provided
+            if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value:
+                if not color or not start_range or not end_range:
+                    return api_response(
+                        error="Color, S, and E are required parameters for Material_Coverage_for_Open_Sales_Order",
+                        status_code=status.HTTP_400_BAD_REQUEST
+                    )
+            
+            #function to filter out order data based on page name
+            order_data = get_order_data(page_name, request, release_date=release_date)
             logger.info("Fetched order data from MTOOrderData")
 
             order_info_map = {(order['order_id'], order['line_id']): {'order_value': order['order_value'],'cust_code': order['customer'],'major_reason': order['major_reason'], 'minor_reason': order['minor_reason'],'dept': order['dept'], 'vf_order_type': order['vf_order_type'], 'order_type': order['order_type']} for order in order_data}
@@ -640,7 +653,10 @@ class GetFilterDataView(APIView):
             logger.info("Fetched SKU descriptions from ItemMaster")
 
             # Get unique plant_ids from mto_data
-            plant_ids = order_data.values_list('plant', flat=True).distinct()
+            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
+                plant_ids= set(order['plant'] for order in order_data)
+            else:
+                plant_ids = order_data.values_list('plant', flat=True).distinct()
             
             # Fetch plant_name from PlantMaster based on plant_ids
             plant_data = PlantMaster.objects.filter(plant_id__in=plant_ids).values('plant_id', 'plant_name')
@@ -648,7 +664,10 @@ class GetFilterDataView(APIView):
             plant_info_map = {plant['plant_id']: plant['plant_name'] for plant in plant_data}
 
             # Fetch buffer information from OrderBufferMapping and BufferMaster
-            order_keys = order_data.values_list('order_key', flat=True).distinct()
+            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
+                order_keys = set(order['order_key'] for order in order_data)
+            else:
+                order_keys = order_data.values_list('order_key', flat=True).distinct()
             buffer_mappings = OrderBufferMapping.objects.filter(order__order_key__in=order_keys).values('order__order_id', 'order__line_id', 'buffer_id')
             buffer_ids = set(mapping['buffer_id'] for mapping in buffer_mappings)
             buffer_data = BufferMaster.objects.filter(buffer_id__in=buffer_ids).values('buffer_id', 'buffer_size', 'buffer_type__buffer_type')
@@ -667,7 +686,10 @@ class GetFilterDataView(APIView):
             logger.info("Fetched buffer related information from OrderBufferMapping and BufferMaster")
 
             #Get unique route_ids from order_data
-            route_ids = order_data.values_list('route_id', flat=True).distinct()
+            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
+                route_ids = set(order['route'] for order in order_data)
+            else:
+                route_ids = order_data.values_list('route_id', flat=True).distinct()
 
             # Fetch route, ccr, and ccr_grp details from RouteDetails based on route_ids
             route_details = RouteDetails.objects.filter(route_id__in=route_ids).values('route_id', 'ccr_id', 'ccr_grp_id','ccr__dept_id')
@@ -685,16 +707,19 @@ class GetFilterDataView(APIView):
             logger.info("Fetched route, ccr, and ccr_grp details from RouteDetails based on route_ids")
 
             #Fetch customer related information
-            customer_codes = order_data.values_list('customer__cust_code', flat=True).distinct()
-            customer_data = CustomerMaster.objects.filter(cust_code__in=customer_codes).values('cust_code', 'cust_name', 'attribute')
+            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
+                customer_codes = set(order['customer'] for order in order_data)
+            else:
+                customer_codes = order_data.values_list('customer', flat=True).distinct()
+            customer_data = CustomerMaster.objects.filter(cust_code__in=customer_codes).values('cust_code', 'cust_name', 'attributes')
             customer_transformed_data = []
             for customer in customer_data:
                 customer_info = {
                     "cc": customer['cust_code'],
                     "cn": customer['cust_name']
                 }
-                if customer['attribute']:
-                    customer_info.update(customer['attribute'])      # directly update json value of object
+                if customer['attributes']:
+                    customer_info.update(customer['attributes'])      # directly update json value of object
                 customer_transformed_data.append(customer_info)
 
             logger.info("Fetched customer related information")
@@ -834,7 +859,7 @@ class GetFilterDataView(APIView):
             }
             logger.info("Added hdr key map details")
 
-            system_type = DBRSettings.objects.get(flag="SystemType").value
+            system_type = DBR_Settings.objects.get(flag="SystemType").value
             # Create the enum based on the system type
             if system_type == "2":
                 system_type_enum = [SystemTypeEnum.MTO.value, SystemTypeEnum.MTA.value]
@@ -852,7 +877,8 @@ class GetFilterDataView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
-
+        
+        
 class GetDBRSettingsView(APIView):
     @swagger_auto_schema(
         operation_description='Get the DBR settings',
