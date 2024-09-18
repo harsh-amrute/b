@@ -18,6 +18,17 @@ from mto_app.utils import DBR_Settings, OTIFTags
 
 logger = logging.getLogger(__name__)
 
+conditional_operators = {
+        'lt': 'lt',
+        'lte': 'lte',
+        'gt': 'gt',
+        'gte': 'gte',
+        'sw': 'istartswith',
+        'ew': 'iendswith',
+        'et': 'exact',
+        'cn': 'icontains',
+    }
+
 class CustomPagination(PageNumberPagination):
     page_size = 15
     page_size_query_param = 'page_size'
@@ -96,7 +107,7 @@ def apply_filter_condition(queryset, field_name, filter_data, conditional_operat
     return queryset
 
 
-def filter_data_by_params(queryset, filters, conditional_operators):
+def filter_data_by_params(queryset, filters, conditional_operators = conditional_operators):
     for field_name, filter_data in filters.items():
         if isinstance(filter_data, list) and filter_data:
             queryset = queryset.filter(**{f'{field_name}__in': filter_data})
