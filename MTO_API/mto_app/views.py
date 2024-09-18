@@ -3,7 +3,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 
 from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
-from .common.commonfunctions import CustomPagination, api_response, get_order_data, ePageName
+from .common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data, ePageName
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
@@ -1040,30 +1040,38 @@ class GetBufferMasterForMasterMgmtView(APIView):
         }
     )
 
-    def get(self, request):
+    def put(self, request):
         try:
-            #filter pending
             #read master ID sent in parameter
             param_master_id = request.GET.get('masterId')
             logger.info('Read master id sent in parameter')
+        
+            filter_data = request.data
+             #read MDM confog data
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id')
+            master_mapper_id = master_mapper_data[0]['id']
+            logger.info('Fetched Master Mapper Id')
 
             #read MDM confog data
-            mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = param_master_id).values('col_code','table_field')
+            mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
             logger.info('Fetched MDM Config data')
-           
             buffer_data = BufferMaster.objects.prefetch_related('buffer_type').filter(is_valid = True).values('buffer_id','buffer_code','buffer_desc','buffer_size','SLT','MLT','is_blue','buffer_type_id')
             logger.info('Fetched buffer master data')
+
+            #get filtered buffer data
+            filtered_buffer_data = filter_buffer_data_by_params_master_mgmt(buffer_data, filter_data)
+            logger.info('Fetched filtered buffer data')
 
             # map table fields and get data according to col_code for each field 
             field_to_code_mapping = {entry['table_field']: entry['col_code'] for entry in mdm_config_data}
             col_code_wise_buffer_data = []
-            for buffer_entry in buffer_data:
+            for buffer_entry in filtered_buffer_data:
                 new_entry = {}
                 for key, value in buffer_entry.items():
                     # If the key matches a table_field, replace it with col_code
                     new_key = field_to_code_mapping.get(key, key)
                     new_entry[new_key] = value
-                col_code_wise_buffer_data.append(new_entry) 
+                col_code_wise_buffer_data.append(new_entry)
             logger.info("created a buffer data collection based on column code")
 
             paginator = CustomPagination()
@@ -1074,6 +1082,22 @@ class GetBufferMasterForMasterMgmtView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred GetBufferMasterForMasterMgmtView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+def filter_buffer_data_by_params_master_mgmt(queryset, filters):   
+          
+    buffer_filters = {
+        'buffer_code': filters.get('bcd', {}),
+        'buffer_desc': filters.get('bd', {}),
+        'buffer_size': filters.get('bsz', {}),
+        'SLT': filters.get('slt', {}),
+        'MLT': filters.get('mlt', {}),
+        'is_blue': filters.get('ib', {}),
+        'buffer_type_id' : filters.get('bt', {}),
+    }
+    if buffer_filters:
+        return filter_data_by_params(queryset, buffer_filters)
+    else:
+        return queryset
 
 
 
