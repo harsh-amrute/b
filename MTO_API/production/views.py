@@ -1281,15 +1281,26 @@ class CalculateAndUpdateBufferPenetration(APIView):
 
 class OrdersAtRiskView(APIView):
     def get(self,request):
+        return self.getOrderForRisk(request)
+    
+    def put(self,request):
+        return self.getOrderForRisk(request,method = 'PUT')
+
+    def getOrderForRisk(self,request,method = "GET"):
         if request.GET:
             return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
         try:
+            filter_data = request.data
             default_no_of_reasons_to_display = 10
             # Fetch impacted orders (orders with red and black color)
             order_details = OrderData.objects.filter(color__in = ['Red','Black']).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values(
                 'color', 'bpp', 'plant__plant_name', 'dept__dept_name', 'order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 'total_qty',
-                'major_reason__major_reason_desc', 'minor_reason__minor_reason_desc', 'customer__cust_code', 'customer__cust_name'
+                'major_reason__major_reason_desc', 'minor_reason__minor_reason_desc', 'customer__cust_code', 'customer__cust_name','dept__dept_id','order_value','ccr__ccr_id'
             ).order_by('-bpp')
+
+            order_details = filter_order_data_by_params(order_details,filter_data)
+            logger.info('Filtered order details fetched successfully')
+
             logger.info('Order details fetched successfully')
             reasons = {}
             orders_at_risk = []
@@ -2364,21 +2375,29 @@ class GetOrderBalanceView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
+    def get(self,request):
+        return self.getOrderBalanceData(request)
+    
+    def put(self,request):
+        return self.getOrderBalanceData(request,method = 'PUT')
+    
 
-    def get(self, request, format=None):
+    def getOrderBalanceData(self, request,method = 'GET'):
         try:
             graphflag =request.GET.get('graphflag')
             ordertype = request.GET.get('ordertype')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             order_type_param = ordertype
-
+            filter_data = request.data
             response_data = []
             # bpp is null is for temporary
             orders = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False).values('color',
-            'bpp', 'plant__plant_name', 'order_id', 'order_type__desc', 'line_id', 'item_id', 'item__item_description', 'total_qty',
-            'customer__cust_code', 'customer__cust_name', 'ccr__ccr_id', 'ccr__ccr_name', 'order_key',
+            'bpp', 'plant__plant_name', 'order_id', 'order_type__desc', 'line_id', 'item_id', 'item__item_description', 'total_qty','dept__dept_id',
+            'customer__cust_code', 'customer__cust_name', 'ccr__ccr_id', 'ccr__ccr_name', 'order_key','order_value','item__item_code',
             'trailing_dept__dept_name', 'trailing_dept__dept_id', 'order_type__order_type').order_by('-bpp')
             logger.info("Orders fetched successfully")
+
+            orders = filter_order_data_by_params(orders,filter_data)
 
             order_keys = []
             order_keys = [order['order_key'] for order in orders]
@@ -2817,11 +2836,18 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
-    def get(self, request, format=None):
+    def get(self,request):
+        return self.getFullkitAssignmentData(request)
+    
+    def put(self,request):
+        return self.getFullkitAssignmentData(request,method = 'PUT')
+
+    def getFullkitAssignmentData(self, request,method = 'GET'):
         try:
             is_fullkit = request.GET.get('is_fullkit')
             load_data_after_simulation = request.GET.get('load_data_after_simulation')
             load_graph_data = request.GET.get('load_graph_data')
+            filter_data = request.data
             
             if is_fullkit is None and load_data_after_simulation is None:
                 logger.error("is_fullkit and load_data_after_simulation parameters are required")
@@ -2837,8 +2863,15 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             exluded_line_ids = [data['line_item'] for data in excluded_orders]
 
             # Fetch necessary fields using only
-            orders = OrderData.objects.exclude(order_id__in = excluded_order_ids,line_id__in = exluded_line_ids).filter(is_rm_released=False,route__isnull = False).only('order_id', 'line_id').values('order_id', 'line_id', 'item', 'total_qty', 'color', 'due_date','route', 'route__route_name', 'order_entry_date','plant','plant__plant_name','order_key')
+            orders = OrderData.objects.exclude(order_id__in = excluded_order_ids,line_id__in = exluded_line_ids).filter(is_rm_released=False,route__isnull = False).only('order_id', 'line_id').values('order_id', 'line_id', 'item',
+             'total_qty', 'color', 'due_date','route',
+             'route__route_name',
+             'order_entry_date','plant','plant__plant_name','order_key','customer__cust_code','customer__cust_name',
+             'dept__dept_id','vf_order_type','order_value','ccr__ccr_id','item__item_description','item__item_code'
+
+             )
             logger.info('Fetched Orders data records')
+            orders = filter_order_data_by_params(orders,filter_data)
 
             # Create a dictionary for quick lookups
             orders_dict = {(order['order_id'], order['line_id']): order for order in orders}
@@ -2948,7 +2981,6 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     'fka': kits_before_simulation 
                 })
                 added_combinations.add((order_id, line_item))
-
             griddata.sort(key=lambda x: (x['ks'] != 'FK', x['on'], x['li']))
             # Create a route dictionary based on order_id and line_id to fetch ccr ids
             route_dict = {(data['on'], data['li']): data['r'] for data in griddata}
@@ -3155,7 +3187,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     else:
                         data['ls'] = 'balanced'
                         break
-
+            
             griddata = sorted(griddata, key=lambda x: x['ls'], reverse=True)
             if load_graph_data:
                 result = {
@@ -3365,16 +3397,22 @@ class STPLandFullkitInDaysView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
-    def get(self,request):
+    def get(self, request):
+        return self.getSTPLandFullkitData(request)
+
+    def put(self, request):
+        return self.getSTPLandFullkitData(request,method = 'PUT')
+
+    def getSTPLandFullkitData(self,request,method = 'GET'):
         try:
             graphflag =request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             result = ''
-
+            filter_data = request.data
             # Fetch order (fg) data
             orders = OrderData.objects.filter(is_rm_released = True).values('order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 
-                'total_qty', 'pending_qty', 'is_rm_released', 'plant__plant_name', 'dept__dept_name',
-                'ccr__ccr_group__ccr_group_name', 'ccr__ccr_name', 'ccr__ccr_id', 'ccr__working_hours_per_day'
+                'total_qty', 'pending_qty', 'is_rm_released', 'plant__plant_name', 'dept__dept_name','item__item_code','dept__dept_id','customer__cust_code','customer__cust_name',
+                'ccr__ccr_group__ccr_group_name', 'ccr__ccr_name', 'ccr__ccr_id', 'ccr__working_hours_per_day','vf_order_type', 'order_value'
             ).annotate(
                     in_batchwise_allocation=Exists(
                         BatchwiseComponentAllocation.objects.filter(
@@ -3382,8 +3420,10 @@ class STPLandFullkitInDaysView(APIView):
                             line_item=OuterRef('line_id')
                         )
                     )
-                ).order_by('-in_batchwise_allocation', 'order_id')
+                ).order_by('-in_batchwise_allocation', 'order_id').distinct()
             logger.info("Order data fetched successfully")
+
+            orders = filter_order_data_by_params(orders,filter_data)
 
             # Fetch FOL data for all CCRs (collecting additional attributes for fullkit list)
             ccr_ids = [order['ccr__ccr_id'] for order in orders]

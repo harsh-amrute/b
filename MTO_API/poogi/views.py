@@ -1219,6 +1219,12 @@ class TopFailureReasonsView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
+    def get(self, request):
+        return self.topFailureReasons(request)
+    
+    def put(self,request):
+        return self.topFailureReasons(request,method = 'PUT')
+
     def get_major_minor_reasons_for_given_month(self, first_day, last_day, grid_orders, total_records_to_display):
         reasons = {}
         for order in grid_orders:
@@ -1237,14 +1243,14 @@ class TopFailureReasonsView(APIView):
         logger.info('major and minor reasosns based on OT and IF fetched successfully')
         return top_ten_reasons
 
-    def get(self,request):
+    def topFailureReasons(self,request,method = 'GET'):
         try:
             graphflag = request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             todays_date = datetime.now().date()
 
             total_records_to_display = int(DBRSettings.objects.get(flag="TopFailureReasons").value)
-                
+            filter_data = request.data
             orders = ClosedOrders.objects.exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
                 ot = F('order_type__desc'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
