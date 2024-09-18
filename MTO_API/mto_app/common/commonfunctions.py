@@ -116,7 +116,6 @@ def filter_order_data_by_params(queryset, filters):
         'cn': 'icontains',
     }
     if filters:
-        print('entered here')
         prod_buff_query = filters.get('pbsz',{})
         proc_buff_query = filters.get('pcbsz',{})
         orders_based_on_buffers = set()
