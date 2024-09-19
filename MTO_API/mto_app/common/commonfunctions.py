@@ -14,7 +14,7 @@ from django.db.models import Q
 from dateutil.relativedelta import relativedelta
 from django.core.exceptions import FieldError
 
-from mto_app.utils import DBR_Settings, OTIFTags
+from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
 
 logger = logging.getLogger(__name__)
 
@@ -474,44 +474,23 @@ def get_daywise_coverage_history_orders_details(daywise_coverage_orders):
     daywise_coverage_orders_with_updated_details = daywise_coverage_orders
     return daywise_coverage_orders_with_updated_details
 
-
-class eVFOrderType(Enum):
-    MTO = 'MTO'
-    MTA = 'MTA'
-
-class eColors(Enum):
-    WHITE = 'White'
-    BLUE = 'Blue'
-    RED = 'Red'
-    BLACK = 'Black'
-    YELLOW = 'YELLOW'
-    GREEN = 'GREEN'
-
-class ePageName(Enum):
-    PROD_DDQ = "Prod_DDQ"
-    PROC_MATERIAL_REQUIREMENT = "Proc_Material_Requirement"
-    PROC_PROCUREMENT_PLANNING = "Proc_Procurement_Planning"
-    PROC_MATERIAL_COVERAGE_FOR_OPENSO = "Proc_Material_Coverage_For_OpenSO"
-    PROC_RM_PM_ORDERWISE = "Proc_RM_PM_OrderWise"
-    PROD_DYNAMIC_RELEASE_MANAGEMENT = "Prod_Dynamic_Release_Management"
-    MATERIAL_COVERAGE_FOR_OPEN_SO = "Material_Coverage_for_Open_Sales_Order"
-    PROC_DAY_WISE_COVERAGE = "Proc_Day_Wise_Coverage"
-    PROD_FULLKIT_ASSIGNMENT = "Prod_FullKit_Assignment"
-
 # Function to handle "Prod_DDQ"
 def get_orders_for_prod_ddq_data():
     return OrderData.objects.filter(vf_order_type=eVFOrderType.MTO.value)
 
+
 # Function to handle "Proc_Material_Requirement"
 def get_orders_for_proc_material_requirement_data(release_date):
+    result = None
     if release_date:
         result = OrderData.objects.filter(planned_release_date__lte=release_date)
     return result
 
 # Function to handle "Proc_Procurement_Planning"
 def get_orders_for_proc_procurement_planning_data(release_date):
+    result = None
     if release_date:
-        result =  OrderData.objects.filter(actual_released_date__lte=release_date)
+        result = OrderData.objects.filter(actual_released_date__lte=release_date)
     return result
 
 # Function to handle "Proc_Material_Coverage_For_OpenSO"
@@ -615,7 +594,32 @@ def get_all_orders_flag(request):
 
 #function to handle "Prod_FullKit_Assignment"
 def get_fullkit_assignment_data():
-    return OrderData.objects.filter(is_rm_released=False,route__isnull = False)
+    return OrderData.objects.filter(is_rm_released=False, route__isnull = False)
+
+def get_horizon_value(request):
+    rm_horizon = request.GET.get('rm_horizon')
+    rm_flag = False
+    if rm_horizon:
+        rm_flag = True
+    sup_horizon = request.GET.get('supplier_horizon')
+    horizon_date = date.today() + timedelta(days=int(rm_horizon if rm_flag else sup_horizon))
+    return horizon_date
+
+def get_expiditing_rm_supplier_data(horizon_date):
+    result = None
+    if horizon_date:
+        result = OrderData.objects.filter(planned_release_date__lte=horizon_date, planned_release_date__gte=date.today(), is_rm_released=False)
+    return result
+
+def get_prod_overall_bm_report():
+    order_data = None
+    overall_bm_report_order_keys = OverallBMReport.objects.values_list('order_key', flat=True)
+    order_data = OrderData.objects.filter(order_key__in=overall_bm_report_order_keys)
+    return order_data
+
+def get_prod_stpl_and_fullkits():
+    stpl_orders = OrderData.objects.filter(is_rm_released = True)
+    return stpl_orders
 
 def get_date_range_for_proc_day_wise_coverage(request):
     from_date = None
@@ -651,12 +655,19 @@ def get_date_range_for_proc_day_wise_coverage(request):
 
 # Main function to get order data based on page_name
 def get_order_data(page_name, request, release_date=None):
-
+    
     # Fetch colors, s, e values from request
-    colors, s, e = get_colors_and_range(request)
+    if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO:
+        colors, s, e = get_colors_and_range(request)
     
     # Fetch all_orders
-    all_orders_flag = get_all_orders_flag(request)
+    if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT:
+        all_orders_flag = get_all_orders_flag(request)
+
+    # Fetch sup_horizon and rm_horizon
+    get_horizon_flag = None
+    if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS:
+        get_horizon_flag = get_horizon_value(request)
 
     # Initialize date variables for "Proc_Day_Wise_Coverage"
     # filter_for_daywise_coverage, filter_for_order_data = get_date_range_for_proc_day_wise_coverage(request) if page_name == "Proc_Day_Wise_Coverage" else (None, None)
@@ -671,21 +682,26 @@ def get_order_data(page_name, request, release_date=None):
         ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value: lambda: get_orders_for_prod_dynamic_release_management_data(all_orders_flag),
         ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value: lambda: get_orders_for_open_so_details_data(colors, s, e),
         ePageName.PROD_FULLKIT_ASSIGNMENT.value: get_fullkit_assignment_data,
+        ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value: lambda: get_expiditing_rm_supplier_data(get_horizon_flag),
+        ePageName.PROD_OVERALL_BMREPORT.value: get_prod_overall_bm_report,
+        ePageName.PROD_STPL_AND_FULLKITS.value: get_prod_stpl_and_fullkits,
         # ePageName.PROC_DAY_WISE_COVERAGE.value: lambda: get_orders_for_proc_day_wise_coverage_data(filter_for_daywise_coverage, filter_for_order_data)
     }
 
     order_data_func = page_name_func_mapping.get(page_name)
     orders = order_data_func() if order_data_func else OrderData.objects.all()
 
+    order_data =  None
     # Fetch order data fields
     if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
         order_data = orders
         return order_data
     else:
-        order_data = orders.values(
-            'order_id', 'line_id', 'item', 'plant', 'route', 'order_value',
-            'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type',
-            'order_key', 'order_attributes', 'line_order_attributes', 'order_type'
-        )
+        if orders:
+            order_data = orders.values(
+                'order_id', 'line_id', 'item', 'plant', 'route', 'order_value',
+                'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type',
+                'order_key', 'order_attributes', 'line_order_attributes', 'order_type'
+            )
 
     return order_data

@@ -633,6 +633,20 @@ class GetFilterDataView(APIView):
                 type=openapi.TYPE_INTEGER,
                 required=False,
             ),
+            openapi.Parameter(
+                'rm_horizon',
+                openapi.IN_QUERY,
+                description="RM Horizon",
+                type=openapi.TYPE_INTEGER,
+                required=False,
+            ),
+            openapi.Parameter(
+                'supplier_horizon',
+                openapi.IN_QUERY,
+                description="Supplier Horizon",
+                type=openapi.TYPE_INTEGER,
+                required=False,
+            ),
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
@@ -644,7 +658,9 @@ class GetFilterDataView(APIView):
             color = request.GET.get('Color')
             start_range = request.GET.get('S')
             end_range = request.GET.get('E')
-            
+            rm_horizon = request.GET.get('rm_horizon')
+            sup_horizon = request.GET.get('supplier_horizon')
+
             if page_name is None:
                 logger.error("Page name parameter is required")
                 return api_response(error="Page name paramter is required", status_code=status.HTTP_400_BAD_REQUEST)
@@ -668,6 +684,23 @@ class GetFilterDataView(APIView):
                         error="Color, S, and E are required parameters for Material_Coverage_for_Open_Sales_Order",
                         status_code=status.HTTP_400_BAD_REQUEST
                     )
+                
+            # Check for "Proc_Expediting_RM_And_Suppliers" and ensure rm_horizon or sup_horizon is provided
+            if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
+                if not rm_horizon and not sup_horizon:
+                    return api_response(
+                        error="Either rm_horizon or sup_horizon is required for Material_Coverage_for_Open_Sales_Order",
+                        status_code=status.HTTP_400_BAD_REQUEST
+                    )
+                
+            maxAllowedHorizon = 90
+            if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
+                if rm_horizon:
+                    if int(rm_horizon) > maxAllowedHorizon:
+                        return api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
+                if sup_horizon:
+                    if int(sup_horizon) > maxAllowedHorizon:
+                        return api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
             
             #function to filter out order data based on page name
             order_data = get_order_data(page_name, request, release_date=release_date)
