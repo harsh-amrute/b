@@ -116,16 +116,6 @@ def filter_data_by_params(queryset, filters, conditional_operators = conditional
     return queryset
 
 def filter_order_data_by_params(queryset, filters):
-    conditional_operators = {
-        'lt': 'lt',
-        'lte': 'lte',
-        'gt': 'gt',
-        'gte': 'gte',
-        'sw': 'istartswith',
-        'ew': 'iendswith',
-        'et': 'exact',
-        'cn': 'icontains',
-    }
     if filters:
         prod_buff_query = filters.get('pbsz',{})
         proc_buff_query = filters.get('pcbsz',{})
@@ -166,21 +156,11 @@ def filter_order_data_by_params(queryset, filters):
             'item__item_code' : filters.get('ic',[])
         }
     if filters:
-        return filter_data_by_params(queryset, order_filters, conditional_operators)
+        return filter_data_by_params(queryset, order_filters)
     else:
         return queryset
 
 def filter_overall_bm_report_data_by_params(queryset, filters):
-    conditional_operators = {
-        'lt': 'lt',
-        'lte': 'lte',
-        'gt': 'gt',
-        'gte': 'gte',
-        'sw': 'istartswith',
-        'ew': 'iendswith',
-        'et': 'exact',
-        'cn': 'icontains',
-    }
     if filters:
         dept_ids = filters.get('deptid',[])
         dept_code = list(DeptMaster.objects.filter(dept_id__in = dept_ids).values_list('dept_code'))
@@ -224,26 +204,18 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
             'route_name' : filters.get('ro',[]),
         }
     if filters:
-        return filter_data_by_params(queryset, order_filters, conditional_operators)
+        return filter_data_by_params(queryset, order_filters)
     else:
         return queryset
 
 def filer_order_wip_by_params(queryset,filters):
-    conditional_operators = {
-        'lt': 'lt',
-        'lte': 'lte',
-        'gt': 'gt',
-        'gte': 'gte',
-        'et': 'exact',
-        'cn': 'icontains',
-    }
     if filters:
         order_filters = {
             'dept__dept_id': filters.get('deptid',[]),
             'item_code' : filters.get('ic',[]) # Text comparator filter
         }
     if filters:
-        return filter_data_by_params(queryset, order_filters, conditional_operators)
+        return filter_data_by_params(queryset, order_filters)
     else:
         return queryset
 
