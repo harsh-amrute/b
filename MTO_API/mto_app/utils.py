@@ -1,4 +1,4 @@
-from enum import IntEnum, StrEnum
+from enum import Enum, IntEnum, StrEnum
 
 
 class OTIFTags(IntEnum):
@@ -18,4 +18,30 @@ class DBR_Settings(StrEnum):
 class Report_Configurations(StrEnum):
     OT_failed_difference_range = 'OTFailedDifferenceRange',
     IF_failed_difference_range_in_percent = 'IFfailedDifferenceRangeInPercent'
+
+class eVFOrderType(Enum):
+    MTO = 'MTO'
+    MTA = 'MTA'
+
+class eColors(Enum):
+    WHITE = 'White'
+    BLUE = 'Blue'
+    RED = 'Red'
+    BLACK = 'Black'
+    YELLOW = 'YELLOW'
+    GREEN = 'GREEN'
+
+class ePageName(Enum):
+    PROD_DDQ = "Prod_DDQ"
+    PROC_MATERIAL_REQUIREMENT = "Proc_Material_Requirement"
+    PROC_PROCUREMENT_PLANNING = "Proc_Procurement_Planning"
+    PROC_MATERIAL_COVERAGE_FOR_OPENSO = "Proc_Material_Coverage_For_OpenSO"
+    PROC_RM_PM_ORDERWISE = "Proc_RM_PM_OrderWise"
+    PROD_DYNAMIC_RELEASE_MANAGEMENT = "Prod_Dynamic_Release_Management"
+    MATERIAL_COVERAGE_FOR_OPEN_SO = "Material_Coverage_for_Open_Sales_Order"
+    PROC_DAY_WISE_COVERAGE = "Proc_Day_Wise_Coverage"
+    PROD_FULLKIT_ASSIGNMENT = "Prod_FullKit_Assignment"
+    PROC_EXPEDITING_RM_AND_SUPPLIERS = "Proc_Expediting_RM_And_Suppliers"
+    PROD_OVERALL_BMREPORT = "Prod_OverAll_BMReport"
+    PROD_STPL_AND_FULLKITS = "Prod_STPL_And_FullKits"
     
