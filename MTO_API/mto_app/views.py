@@ -32,23 +32,54 @@ class UIReportConfigurationsView(APIView):
                 description="Name of the report",
                 type=openapi.TYPE_STRING,
             ),
+             openapi.Parameter(
+                'group',
+                openapi.IN_QUERY,
+                description="group parameter",
+                type=openapi.TYPE_INTEGER,
+            )
         ],
     )
+    def get_column_details(self,col_details):
+        return {
+            "cc": col_details['col_code'],
+            "cp": col_details['col_position'],
+            "hd": col_details['header'],
+            "v": col_details['visible'],
+            "cla": col_details['cell_alignment'],
+            "scc": col_details['short_col_code'],
+        }
 
     def get(self, request):
         try:
             rep_name = request.GET.get('report_name')
+            group = request.GET.get('group')
+            group_param = bool(int(group)) if group else False
             report_config = UIReportConfigurations.objects.filter(report_name=rep_name).values()
-            if report_config.exists():
+            report_config_map = {data['col_code'] : data for data in report_config}
+            col_codes = [data['col_code'] for data in report_config]
+            if group_param and report_config.exists():
+                attribute_config = AttributeConfiguration.objects.filter(col_code__in=col_codes).values()
+                result = {}                
+                for data in attribute_config:
+                    attr_type = data['attribute_type']
+                    if attr_type not in result:
+                        result[attr_type] = {
+                            "cc" : data['attribute_type'],
+                            "v": data['is_active'],
+                            "ch" : []
+                        }
+                    col_details = report_config_map.get(data['col_code'])
+                    if not col_details:
+                        continue
+                    result[attr_type]['ch'].append(self.get_column_details(col_details))
+                grouped_attribute = []
+                for key in result:
+                    grouped_attribute.append(result[key])
+                return api_response(data=grouped_attribute, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
+            elif not group_param and report_config.exists():
                 result = [
-                    {
-                        "cc":item['col_code'],
-                        "cp":item['col_position'],
-                        "hd":item['header'],
-                        "v":item['visible'],
-                        "cla":item['cell_alignment'],
-                        "scc":item['short_col_code'],
-                    }
+                    self.get_column_details(item)
                     for item in report_config
                 ]
                 return api_response(data=result, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
@@ -59,7 +90,6 @@ class UIReportConfigurationsView(APIView):
 
 
 class CCRMasterView(APIView):
-
     @swagger_auto_schema(
         operation_description="Get records from CCRMaster table",
         responses={
