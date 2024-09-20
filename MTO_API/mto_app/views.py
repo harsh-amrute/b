@@ -647,6 +647,13 @@ class GetFilterDataView(APIView):
                 type=openapi.TYPE_INTEGER,
                 required=False,
             ),
+            openapi.Parameter(
+                'isAssigned',
+                openapi.IN_QUERY,
+                description="Get orders based on POOGI reason assigned or not",
+                type=openapi.TYPE_INTEGER,
+                required=False,
+            ),
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
@@ -660,6 +667,7 @@ class GetFilterDataView(APIView):
             end_range = request.GET.get('E')
             rm_horizon = request.GET.get('rm_horizon')
             sup_horizon = request.GET.get('supplier_horizon')
+            is_assigned = request.GET.get('isAssigned')
 
             if page_name is None:
                 logger.error("Page name parameter is required")
@@ -676,6 +684,10 @@ class GetFilterDataView(APIView):
             # Check for "Prod_Dynamic_Release_Management" and ao
             if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value and not all_orders:
                 return api_response(error="ao is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            # Check for "Poogi_Reason_For_Delayed_Orders" and ao
+            if page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value and not is_assigned:
+                return api_response(error="isAssigned is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
             
             # Check for "Material_Coverage_for_Open_Sales_Order" and ensure Color, S, E are provided
             if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value:
@@ -715,7 +727,7 @@ class GetFilterDataView(APIView):
             logger.info("Fetched SKU descriptions from ItemMaster")
 
             # Get unique plant_ids from mto_data
-            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
+            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value or page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value:
                 plant_ids= set(order['plant'] for order in order_data)
             else:
                 plant_ids = order_data.values_list('plant', flat=True).distinct()
@@ -726,7 +738,7 @@ class GetFilterDataView(APIView):
             plant_info_map = {plant['plant_id']: plant['plant_name'] for plant in plant_data}
 
             # Fetch buffer information from OrderBufferMapping and BufferMaster
-            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
+            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value or page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value:
                 order_keys = set(order['order_key'] for order in order_data)
             else:
                 order_keys = order_data.values_list('order_key', flat=True).distinct()
@@ -748,7 +760,7 @@ class GetFilterDataView(APIView):
             logger.info("Fetched buffer related information from OrderBufferMapping and BufferMaster")
 
             #Get unique route_ids from order_data
-            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
+            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value or page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value:
                 route_ids = set(order['route'] for order in order_data)
             else:
                 route_ids = order_data.values_list('route_id', flat=True).distinct()
@@ -769,7 +781,7 @@ class GetFilterDataView(APIView):
             logger.info("Fetched route, ccr, and ccr_grp details from RouteDetails based on route_ids")
 
             #Fetch customer related information
-            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
+            if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value or page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value:
                 customer_codes = set(order['customer'] for order in order_data)
             else:
                 customer_codes = order_data.values_list('customer', flat=True).distinct()
@@ -937,8 +949,9 @@ class GetFilterDataView(APIView):
             logger.info('All records updated successfully')
             return api_response(msg='All records fetched successfully', data={"customers": customer_transformed_data, "ordLineItems": transformed_data, "ordAttr": order_attributes_data, "mappings": mappings, "ccrs": ccrs, "ccrgroups": ccrgroups, "dept": dept, "mjar": major_reason, "hdrkeymap": hdrkeymap, "system_type": system_type_enum}, status_code=status.HTTP_200_OK)
         except Exception as e:
+            print("Exception: " + str(e))
             logger.error(f"Exception occurred: {str(e)}")
-            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST) 
         
         
 class GetDBRSettingsView(APIView):
