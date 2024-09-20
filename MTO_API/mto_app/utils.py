@@ -44,4 +44,11 @@ class ePageName(Enum):
     PROC_EXPEDITING_RM_AND_SUPPLIERS = "Proc_Expediting_RM_And_Suppliers"
     PROD_OVERALL_BMREPORT = "Prod_OverAll_BMReport"
     PROD_STPL_AND_FULLKITS = "Prod_STPL_And_FullKits"
-    
+    PROD_ORDER_AT_RISK = "Prod_Order_At_Risk"
+    PROD_ORDER_BALANCE = "Prod_Order_Balance"
+    POOGI_REASON_FOR_DELAYED_ORDERS = "Poogi_Reason_For_Delayed_Orders"
+    POOGI_LEAD_TIME = "Poogi_Lead_Time"
+    POOGI_OTIF_ANALYSIS = "Poogi_OTIF_Analysis"
+    POOGI_OTandIF_ANALYSIS = "Poogi_OTandIF_Analysis"
+    PROD_DEPT_WISE_BM_REPORT = "Prod_Dept_Wise_BM_Report"
+

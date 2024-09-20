@@ -478,7 +478,6 @@ def get_daywise_coverage_history_orders_details(daywise_coverage_orders):
 def get_orders_for_prod_ddq_data():
     return OrderData.objects.filter(vf_order_type=eVFOrderType.MTO.value)
 
-
 # Function to handle "Proc_Material_Requirement"
 def get_orders_for_proc_material_requirement_data(release_date):
     result = None
@@ -490,7 +489,7 @@ def get_orders_for_proc_material_requirement_data(release_date):
 def get_orders_for_proc_procurement_planning_data(release_date):
     result = None
     if release_date:
-        result = OrderData.objects.filter(actual_released_date__lte=release_date)
+        result =  OrderData.objects.filter(actual_released_date__lte=release_date)
     return result
 
 # Function to handle "Proc_Material_Coverage_For_OpenSO"
@@ -596,7 +595,19 @@ def get_all_orders_flag(request):
 def get_fullkit_assignment_data():
     return OrderData.objects.filter(is_rm_released=False, route__isnull = False)
 
-def get_horizon_value(request):
+def get_filter_condition_toapply(request):
+    isAssigned = request.GET.get('isAssigned') 
+
+    if not bool(int(isAssigned)):
+        filter_condition = {'major_reason__isnull': True}
+        filter_history_condition = {'major_reason__isnull' : True}
+    else:
+        filter_condition = {} 
+        filter_history_condition = {}
+
+    return filter_condition, filter_history_condition
+
+def get_horizon_date(request):
     rm_horizon = request.GET.get('rm_horizon')
     rm_flag = False
     if rm_horizon:
@@ -621,6 +632,62 @@ def get_prod_stpl_and_fullkits():
     stpl_orders = OrderData.objects.filter(is_rm_released = True)
     return stpl_orders
 
+def get_prod_order_at_risk():
+    order_data = OrderData.objects.filter(color__in = [eColors.RED.value, eColors.BLACK.value]).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True)
+    return order_data
+
+def get_prod_order_balance():
+    order_data = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False)
+    return order_data
+
+def get_poogi_lead_time():
+    closed_orders = None
+    today = date.today()
+    three_months_ago_date = today - relativedelta(months=3)
+    three_months_ago_date = three_months_ago_date.replace(day=1)
+    closed_orders = ClosedOrders.objects.filter(
+        actual_released_date__isnull=False,
+        closure_date__range=[three_months_ago_date, today])
+    return closed_orders
+
+def get_poogi_otif_analysis():
+    closed_orders = None
+    todays_date = datetime.now().date()
+    # Get the first day of the current month
+    first_day_of_current_month = todays_date.replace(day=1)
+    from_date = ''
+    to_date = ''
+    # calculate from which month to which month data need to be collected
+    if first_day_of_current_month == todays_date:
+        from_month = todays_date - relativedelta(months=3)
+        from_date = from_month.replace(day=1)
+        to_date = todays_date + relativedelta(months=-1, day=31)
+    elif todays_date > first_day_of_current_month:
+        from_month = todays_date - relativedelta(months=2)
+        from_date = from_month.replace(day=1)
+        to_date = todays_date
+
+    closed_orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date])
+    return closed_orders
+
+def get_poogi_reason_for_delayed_orders(order_filter_conditions, closed_order_filter_conditions):
+    order_color = [eColors.BLACK.value]
+    order_data  = OrderData.objects.filter(**order_filter_conditions,color__in = order_color).values(
+            'order_id', 'line_id', 'item', 'plant', 'route', 'order_value',
+            'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type',
+            'order_key', 'order_attributes', 'line_order_attributes', 'order_type'
+        )
+    closed_order_data = ClosedOrders.objects.filter(**closed_order_filter_conditions,color__in = order_color).values(
+            'order_id', 'line_id', 'item', 'plant', 'route', 'order_value',
+            'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type',
+            'order_key', 'order_attributes', 'line_order_attributes', 'order_type'
+        )
+    
+    order_data_list = list(order_data)
+    closed_order_data_list = list(closed_order_data)
+    order_data_list.extend(closed_order_data_list)
+    return order_data_list
+    
 def get_date_range_for_proc_day_wise_coverage(request):
     from_date = None
     to_date = None
@@ -655,22 +722,12 @@ def get_date_range_for_proc_day_wise_coverage(request):
 
 # Main function to get order data based on page_name
 def get_order_data(page_name, request, release_date=None):
-    
-    # Fetch colors, s, e values from request
-    if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO:
-        colors, s, e = get_colors_and_range(request)
-    
-    # Fetch all_orders
-    if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT:
-        all_orders_flag = get_all_orders_flag(request)
 
-    # Fetch sup_horizon and rm_horizon
-    get_horizon_flag = None
-    if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS:
-        get_horizon_flag = get_horizon_value(request)
-
-    # Initialize date variables for "Proc_Day_Wise_Coverage"
-    # filter_for_daywise_coverage, filter_for_order_data = get_date_range_for_proc_day_wise_coverage(request) if page_name == "Proc_Day_Wise_Coverage" else (None, None)
+    colors, s, e = None, None, None
+    all_orders_flag = None
+    horizon_date = None
+    order_filter_conditions = None
+    closed_order_filter_conditions = None
 
     # Map page_name to corresponding function
     page_name_func_mapping = {
@@ -682,26 +739,51 @@ def get_order_data(page_name, request, release_date=None):
         ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value: lambda: get_orders_for_prod_dynamic_release_management_data(all_orders_flag),
         ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value: lambda: get_orders_for_open_so_details_data(colors, s, e),
         ePageName.PROD_FULLKIT_ASSIGNMENT.value: get_fullkit_assignment_data,
-        ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value: lambda: get_expiditing_rm_supplier_data(get_horizon_flag),
+        ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value: lambda: get_expiditing_rm_supplier_data(horizon_date),
         ePageName.PROD_OVERALL_BMREPORT.value: get_prod_overall_bm_report,
         ePageName.PROD_STPL_AND_FULLKITS.value: get_prod_stpl_and_fullkits,
+        ePageName.PROD_ORDER_AT_RISK.value: get_prod_order_at_risk,
+        ePageName.PROD_ORDER_BALANCE.value: get_prod_order_balance,
+        ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value: lambda: get_poogi_reason_for_delayed_orders(order_filter_conditions, closed_order_filter_conditions),
+        ePageName.POOGI_LEAD_TIME.value: get_poogi_lead_time,
+        ePageName.POOGI_OTIF_ANALYSIS.value: get_poogi_otif_analysis,
+        ePageName.POOGI_OTandIF_ANALYSIS.value: get_poogi_otif_analysis,
+        ePageName.PROD_DEPT_WISE_BM_REPORT.value: get_prod_overall_bm_report,
         # ePageName.PROC_DAY_WISE_COVERAGE.value: lambda: get_orders_for_proc_day_wise_coverage_data(filter_for_daywise_coverage, filter_for_order_data)
     }
 
+    # Fetch colors, s, e values from request
+    if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO:
+        colors, s, e = get_colors_and_range(request)
+    
+    # Fetch all_orders
+    if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT:
+        all_orders_flag = get_all_orders_flag(request)
+
+    # Fetch sup_horizon and rm_horizon
+    if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS:
+        horizon_date = get_horizon_date(request)
+
+    if page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value:
+        order_filter_conditions, closed_order_filter_conditions = get_filter_condition_toapply(request)
+
+    # Initialize date variables for "Proc_Day_Wise_Coverage"
+    # filter_for_daywise_coverage, filter_for_order_data = get_date_range_for_proc_day_wise_coverage(request) if page_name == "Proc_Day_Wise_Coverage" else (None, None)
+
+    # Fetch the function based on page_name
     order_data_func = page_name_func_mapping.get(page_name)
-    orders = order_data_func() if order_data_func else OrderData.objects.all()
 
-    order_data =  None
-    # Fetch order data fields
-    if page_name == ePageName.PROC_DAY_WISE_COVERAGE.value:
-        order_data = orders
-        return order_data
+    if order_data_func:
+        orders = order_data_func()
     else:
-        if orders:
-            order_data = orders.values(
-                'order_id', 'line_id', 'item', 'plant', 'route', 'order_value',
-                'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type',
-                'order_key', 'order_attributes', 'line_order_attributes', 'order_type'
-            )
+        orders = OrderData.objects.all()
 
-    return order_data
+    # Return data based on page_name
+    if page_name in {ePageName.PROC_DAY_WISE_COVERAGE.value, ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value}:
+        return orders
+
+    return orders.values(
+        'order_id', 'line_id', 'item', 'plant', 'route', 'order_value',
+        'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type',
+        'order_key', 'order_attributes', 'line_order_attributes', 'order_type'
+    )
