@@ -1920,13 +1920,12 @@ class MasterMapper(models.Model):
 # ========================================================
 # MasterDataConfiguration model
 # ========================================================
-class MDMConfiguration(models.Model): #MasterDataManagement
+class MDMConfiguration(models.Model):
     master_mapper = models.ForeignKey(MasterMapper, on_delete=models.RESTRICT, related_name='mdm_configuration_master_mapper')
     display_name = models.CharField(max_length=50, null= True, blank=True)
     col_code = models.CharField(max_length=50, null= True, blank=True)
     table_field = models.CharField(max_length=50, null= True, blank=True)
     col_position = models.IntegerField(null= True, blank=True)
-    #header = models.CharField(max_length=50, null= True, blank=True)
     visible = models.BooleanField()
     cell_alignment = models.CharField(max_length=10, null= True, blank=True)
     is_valid = models.BooleanField()
@@ -1941,10 +1940,10 @@ class MDMConfiguration(models.Model): #MasterDataManagement
 # ========================================================
 # DraftInstances model
 # ========================================================
-class DraftInstances(models.Model): #MasterDataManagement
+class DraftInstances(models.Model):
     draft_id = models.IntegerField(primary_key=True)
     action_type = models.CharField(max_length=50, null= True, blank=True)
-    master_id = models.ForeignKey(MasterMapper, on_delete=models.RESTRICT, related_name='draft_instances_master_mapper')
+    master_mapper = models.ForeignKey(MasterMapper, on_delete=models.RESTRICT, related_name='draft_instances_master_mapper')
     draft_by = models.CharField(max_length=100)
     last_modified_on = models.DateTimeField()
     search_keys = models.CharField(max_length=1000, null= True, blank=True)
@@ -1959,12 +1958,10 @@ class DraftInstances(models.Model): #MasterDataManagement
 # ========================================================
 # BufferMasterDraft model
 # ========================================================
-class BufferMasterDraft(models.Model): #MasterDataManagement
+class BufferMasterDraft(models.Model):
     row_id = models.IntegerField()
     draft_instance = models.ForeignKey(DraftInstances, on_delete=models.RESTRICT, related_name='draft_buffer_master_draft_instances')
     error = models.CharField(max_length=1000, null= True, blank=True)
-    draft_by = models.CharField(max_length=100)
-    draft_on = models.DateTimeField()
     activity_type = models.IntegerField()    
     buffer_id = models.IntegerField(null= True, blank=True)
     buffer_code = models.CharField(max_length=100)
@@ -1980,6 +1977,66 @@ class BufferMasterDraft(models.Model): #MasterDataManagement
 
     def __str__(self):
         return f'{self.draft_instance}'
+
+# ========================================================
+# TaskBufferMaster model
+# ========================================================
+class TaskBufferMaster(models.Model):
+    task_id = models.IntegerField()
+    action_type = models.IntegerField()
+    buffer_code = models.CharField(max_length=100)
+    buffer_desc = models.CharField(max_length=200)
+    buffer_size = models.IntegerField()
+    SLT = models.IntegerField(null= True, blank=True) 
+    MLT = models.IntegerField(null= True, blank=True) 
+    is_blue = models.BooleanField(default=False)
+    buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='task_master_buffer_master_buffer_type')
+    is_approved = models.BooleanField(default=False)
+    is_reverted = models.BooleanField(default=False)    
+
+    class Meta:
+        db_table = 'Task_BufferMaster'
+
+    def __str__(self):
+        return f'{self.task_id}'
+
+# ========================================================
+# TaskBufferMasterHistory model
+# ========================================================
+class TaskBufferMasterHistory(models.Model):
+    task_id = models.IntegerField()
+    action_type = models.IntegerField()
+    buffer_code = models.CharField(max_length=100)
+    buffer_desc = models.CharField(max_length=200)
+    buffer_size = models.IntegerField()
+    SLT = models.IntegerField(null= True, blank=True) 
+    MLT = models.IntegerField(null= True, blank=True) 
+    is_blue = models.BooleanField(default=False)
+    buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='task_history_master_buffer_master_buffer_type')
+    approver_ids = models.CharField(max_length=200)
+    status = models.CharField(max_length=100)
+    comments = models.CharField(max_length=500)
+    approved_by = models.CharField(max_length=100)
+    requested_by = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = 'Task_BufferMasterHistory'
+
+    def __str__(self):
+        return f'{self.task_id}'
+
+# ========================================================
+# TaskActionTypeMaster model
+# ========================================================
+class TaskActionTypeMaster(models.Model):
+    action_type_id = models.IntegerField()
+    action_type_desc = models.CharField(max_length=1000, null= True, blank=True)
+
+    class Meta:
+        db_table = 'Task_ActionTypeMaster'
+
+    def __str__(self):
+        return f'{self.action_type_id}-{self.action_type_desc}'
 
 # =======================================================
 # BOM Tables
