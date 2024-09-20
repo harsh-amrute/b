@@ -572,6 +572,55 @@ class SystemTypeEnum(Enum):
     MTO = "MTO"
     MTA = "MTA"
 
+def is_request_input_valid(page_name, release_date, all_orders, is_assigned, color, start_range, end_range, rm_horizon, sup_horizon):
+    result = api_response(status_code=status.HTTP_200_OK)
+
+    if page_name is None:
+        logger.error("Page name parameter is required")
+        result = api_response(error="Page name paramter is required", status_code=status.HTTP_400_BAD_REQUEST)
+
+    # Check for "Proc_Material_Requirement" and release_date
+    if page_name == ePageName.PROC_MATERIAL_REQUIREMENT.value and not release_date:
+        result =  api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+
+    # Check for "Proc_Procurement_Planning" and release_date
+    if page_name == ePageName.PROC_PROCUREMENT_PLANNING.value and not release_date:
+        result = api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+    
+    # Check for "Prod_Dynamic_Release_Management" and ao
+    if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value and not all_orders:
+        result = api_response(error="ao is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+    
+    # Check for "Poogi_Reason_For_Delayed_Orders" and ao
+    if page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value and not is_assigned:
+        result = api_response(error="isAssigned is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+    
+    # Check for "Material_Coverage_for_Open_Sales_Order" and ensure Color, S, E are provided
+    if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value:
+        if not color or not start_range or not end_range:
+            result = api_response(
+                error="Color, S, and E are required parameters for Material_Coverage_for_Open_Sales_Order",
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+        
+    # Check for "Proc_Expediting_RM_And_Suppliers" and ensure rm_horizon or sup_horizon is provided
+    if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
+        if not rm_horizon and not sup_horizon:
+            result = api_response(
+                error="Either rm_horizon or sup_horizon is required for Material_Coverage_for_Open_Sales_Order",
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+        
+    maxAllowedHorizon = 90
+    if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
+        if rm_horizon:
+            if int(rm_horizon) > maxAllowedHorizon:
+                result = api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
+        if sup_horizon:
+            if int(sup_horizon) > maxAllowedHorizon:
+                result = api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
+    
+    return result
 
 class GetFilterDataView(APIView):
     
@@ -657,6 +706,7 @@ class GetFilterDataView(APIView):
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
+
     def get(self, request, format=None):
         try:
             page_name = request.GET.get('page_name')
@@ -669,50 +719,10 @@ class GetFilterDataView(APIView):
             sup_horizon = request.GET.get('supplier_horizon')
             is_assigned = request.GET.get('isAssigned')
 
-            if page_name is None:
-                logger.error("Page name parameter is required")
-                return api_response(error="Page name paramter is required", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Proc_Material_Requirement" and release_date
-            if page_name == ePageName.PROC_MATERIAL_REQUIREMENT.value and not release_date:
-                return api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Proc_Procurement_Planning" and release_date
-            if page_name == ePageName.PROC_PROCUREMENT_PLANNING.value and not release_date:
-                return api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Prod_Dynamic_Release_Management" and ao
-            if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value and not all_orders:
-                return api_response(error="ao is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Poogi_Reason_For_Delayed_Orders" and ao
-            if page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value and not is_assigned:
-                return api_response(error="isAssigned is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Material_Coverage_for_Open_Sales_Order" and ensure Color, S, E are provided
-            if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value:
-                if not color or not start_range or not end_range:
-                    return api_response(
-                        error="Color, S, and E are required parameters for Material_Coverage_for_Open_Sales_Order",
-                        status_code=status.HTTP_400_BAD_REQUEST
-                    )
-                
-            # Check for "Proc_Expediting_RM_And_Suppliers" and ensure rm_horizon or sup_horizon is provided
-            if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
-                if not rm_horizon and not sup_horizon:
-                    return api_response(
-                        error="Either rm_horizon or sup_horizon is required for Material_Coverage_for_Open_Sales_Order",
-                        status_code=status.HTTP_400_BAD_REQUEST
-                    )
-                
-            maxAllowedHorizon = 90
-            if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
-                if rm_horizon:
-                    if int(rm_horizon) > maxAllowedHorizon:
-                        return api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
-                if sup_horizon:
-                    if int(sup_horizon) > maxAllowedHorizon:
-                        return api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
+            # function to check request input is valid or not
+            result = is_request_input_valid(page_name,release_date, all_orders, is_assigned, color, start_range, end_range, rm_horizon, sup_horizon)
+            if result.status_code != status.HTTP_200_OK:
+                return result
             
             #function to filter out order data based on page name
             order_data = get_order_data(page_name, request, release_date=release_date)
@@ -949,6 +959,7 @@ class GetFilterDataView(APIView):
             logger.info('All records updated successfully')
             return api_response(msg='All records fetched successfully', data={"customers": customer_transformed_data, "ordLineItems": transformed_data, "ordAttr": order_attributes_data, "mappings": mappings, "ccrs": ccrs, "ccrgroups": ccrgroups, "dept": dept, "mjar": major_reason, "hdrkeymap": hdrkeymap, "system_type": system_type_enum}, status_code=status.HTTP_200_OK)
         except Exception as e:
+            print("Exception: " + str(e))
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST) 
         

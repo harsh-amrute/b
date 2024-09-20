@@ -51,4 +51,7 @@ class ePageName(Enum):
     POOGI_OTIF_ANALYSIS = "Poogi_OTIF_Analysis"
     POOGI_OTandIF_ANALYSIS = "Poogi_OTandIF_Analysis"
     PROD_DEPT_WISE_BM_REPORT = "Prod_Dept_Wise_BM_Report"
+    POOGI_TREND_OF_FAILURE_REASONS = "Poogi_Trend_Of_Failure_Reasons"
+    POOGI_TOP_FAILURE_REASONS = "Poogi_Top_Failure_Reasons"
+
 
