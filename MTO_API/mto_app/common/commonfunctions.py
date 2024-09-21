@@ -113,7 +113,7 @@ def filter_data_by_params(queryset, filters, conditional_operators = conditional
             queryset = queryset.filter(**{f'{field_name}__in': filter_data})
         elif isinstance(filter_data, dict) and filter_data:  # Apply conditional operators
             queryset = apply_filter_condition(queryset, field_name, filter_data, conditional_operators)
-    return queryset
+    return queryset 
 
 def filter_order_data_by_params(queryset, filters):
     if filters:
@@ -802,3 +802,49 @@ def get_order_data(page_name, request, release_date=None):
         'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type',
         'order_key', 'order_attributes', 'line_order_attributes', 'order_type'
     )
+
+
+def filter_closed_orders_data_by_params(queryset, filters):
+    if filters:
+        prod_buff_query = filters.get('pbsz',{})
+        proc_buff_query = filters.get('pcbsz',{})
+        orders_based_on_buffers = set()
+        order_buffer_data = OrderBufferMapping.objects.values('order__order_id','buffer','buffer__buffer_size','buffer__buffer_type__buffer_type')
+        
+        if prod_buff_query:
+            prod_buff_op = conditional_operators.get(prod_buff_query.get('op',None),None)
+            prod_val = prod_buff_query.get('val',None)
+            if prod_buff_op:
+                orders_based_on_buffers.update(
+                    data['order__order_id'] 
+                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val}))
+                
+        if proc_buff_query:
+            proc_buff_op = conditional_operators.get(proc_buff_query.get('op',None),None)
+            proc_val = proc_buff_query.get('val',None)
+            if proc_buff_op:
+                orders_based_on_buffers.update(
+                    data['order__order_id'] 
+                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{proc_buff_op}': proc_val}))
+                
+        order_ids = filters.get('id',[])
+        if orders_based_on_buffers:
+            order_ids.extend(orders_based_on_buffers)
+
+        order_filters = {
+            'oid': order_ids,  # List-based filter
+            'lid': filters.get('lid', []),  # List-based filter
+            'ccr': filters.get('ccrid', []),  # List-based filter
+            'cc': filters.get('cc', []),  # List-based filter
+            'cn': filters.get('cn', []),  # List-based filter
+            'plnt': filters.get('pn', []),  # List-based filter
+            'id': filters.get('ide', {}),  # Text comparator filter
+            'dept' : filters.get('deptid',[]),
+            'ov' : filters.get('ov',{}),
+            'ot' : filters.get('ms',[]),
+            'ic' : filters.get('ic',[])
+        }
+    if filters:
+        return filter_data_by_params(queryset, order_filters, conditional_operators)
+    else:
+        return queryset
