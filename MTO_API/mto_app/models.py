@@ -1,5 +1,6 @@
 from decimal import Decimal
 from django.db import models
+from django.contrib.postgres.fields import ArrayField
 
 # Create your models here.
 
@@ -790,7 +791,7 @@ class DDQMultiStage(models.Model):
 # ========================================================
 class DDQChangesLog(models.Model):
 
-    order = models.ForeignKey(OrderData, on_delete=models.RESTRICT, related_name='ddq_changes_log_order_data')
+    order = models.ForeignKey(OrderData, on_delete=models.DO_NOTHING, related_name='ddq_changes_log_order_data')
     org_due_date = models.DateField()
     is_unscheduled = models.BooleanField(default=False)
     is_due_date_changed = models.BooleanField(default=False)
@@ -2509,4 +2510,21 @@ class OrderBatchDetails(models.Model):
     
     def __str__(self):
         return f'{self.order_key} - {self.item_code}'
+
+
+# ========================================================
+# MapReportAttributeType
+# ========================================================
+class MapReportAttributeType(models.Model):
+    report_name = models.CharField(max_length=500)
+    attribute_types = ArrayField(models.CharField(max_length=50))
+
+    class Meta:
+        db_table = 'Map_Report_AttributeType'
+        constraints = [
+            models.UniqueConstraint(fields=['report_name'], name='map_report_attribute_type')
+        ]
+    
+    def __str__(self):
+        return f'{self.report_name}'
     
