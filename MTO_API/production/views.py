@@ -595,7 +595,7 @@ class GetOrdersForDDQView(APIView):
                     'oid': order['order_id'],
                     'ok': order['order_key'],
                     'lid': order['line_id'],
-                    'did' : order['dept_id'],
+                    'did' : order['dept__dept_id'],
                     'dd' : order['due_date'],
                     'ides' : order['item__item_description'],
                     'itemt': order['item__item_type__item_type'],
@@ -2502,7 +2502,6 @@ class GetOrderBalanceView(APIView):
 
 class DeptWiseBMReportView(APIView):
     pagination_class = CustomPagination
-    
     @swagger_auto_schema(
         operation_description='Get department-wise BM report data',
         manual_parameters=[

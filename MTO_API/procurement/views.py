@@ -1135,7 +1135,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                 in_transit=Case(
                     When(type__in=['StockInQC', 'StockInTransit'], then=Sum('quantity')),
                     default=Value(0),
-                    output_field=IntegerField(),
+                    output_field=IntegerField(),                                                       
                 )
             )
 
@@ -1256,10 +1256,8 @@ class GetProdDataForRMPMCoverageView(APIView):
             'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name','order_value','dept__dept_id','dept__dept_name',
             'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_code','item__item_description','line_id','total_qty').order_by('-bpp')
             logger.info('Orders fetched from the orderData')
-            print('orders',orders)
             #Applying filters to the orderData
             orders = filter_order_data_by_params(orders,filter_data)
-            print('orders after process',orders)
 
             order_ids = [order['order_id'] for order in orders]
             item_codes = [ord['item'] for ord in orders]

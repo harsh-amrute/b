@@ -6,7 +6,8 @@ from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMaster
 from .common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data, ePageName
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
-from django.db.models import F
+from django.db.models import F,Max
+from django.db import transaction
 from .models import *
 import logging
 import datetime
@@ -32,15 +33,15 @@ class UIReportConfigurationsView(APIView):
                 description="Name of the report",
                 type=openapi.TYPE_STRING,
             ),
-             openapi.Parameter(
+            openapi.Parameter(
                 'group',
                 openapi.IN_QUERY,
-                description="group parameter",
+                description="Group parameter",
                 type=openapi.TYPE_INTEGER,
-            )
+            ),
         ],
     )
-    def get_column_details(self,col_details):
+    def get_column_details(self, col_details):
         return {
             "cc": col_details['col_code'],
             "cp": col_details['col_position'],
@@ -54,37 +55,55 @@ class UIReportConfigurationsView(APIView):
         try:
             rep_name = request.GET.get('report_name')
             group = request.GET.get('group')
+
+            if not rep_name:
+                return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
+
             group_param = bool(int(group)) if group else False
+
+            # Fetch report configuration based on report name
             report_config = UIReportConfigurations.objects.filter(report_name=rep_name).values()
-            report_config_map = {data['col_code'] : data for data in report_config}
+            if not report_config:
+                return api_response(msg="No records found", status_code=status.HTTP_404_NOT_FOUND)
+
+            report_config_map = {data['col_code']: data for data in report_config}
             col_codes = [data['col_code'] for data in report_config]
-            if group_param and report_config.exists():
+
+            if group_param:
+                # Fetch attribute configurations if group param is True
                 attribute_config = AttributeConfiguration.objects.filter(col_code__in=col_codes).values()
-                result = {}                
+
+                # Exclude col_codes present in attribute_config
+                col_codes_to_exclude = {data['col_code'] for data in attribute_config}
+                remaining_col_codes = [code for code in col_codes if code not in col_codes_to_exclude]
+
+                result = {}
                 for data in attribute_config:
                     attr_type = data['attribute_type']
                     if attr_type not in result:
                         result[attr_type] = {
-                            "cc" : data['attribute_type'],
+                            "cc": data['attribute_type'],
                             "v": data['is_active'],
-                            "ch" : []
+                            "ch": [],
                         }
                     col_details = report_config_map.get(data['col_code'])
-                    if not col_details:
-                        continue
-                    result[attr_type]['ch'].append(self.get_column_details(col_details))
-                grouped_attribute = []
-                for key in result:
-                    grouped_attribute.append(result[key])
+                    if col_details:
+                        result[attr_type]['ch'].append(self.get_column_details(col_details))
+
+                grouped_attribute = list(result.values())
+
+                # Add remaining columns to the result
+                for col_code in remaining_col_codes:
+                    col_details = report_config_map.get(col_code)
+                    if col_details:
+                        grouped_attribute.append(self.get_column_details(col_details))
+
                 return api_response(data=grouped_attribute, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
-            elif not group_param and report_config.exists():
-                result = [
-                    self.get_column_details(item)
-                    for item in report_config
-                ]
-                return api_response(data=result, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
             else:
-                return api_response(msg="No records found", status_code=status.HTTP_200_OK)
+                # Return simple report config if group param is False
+                result = [self.get_column_details(item) for item in report_config]
+                return api_response(data=result, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
+            
         except Exception as e:
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
