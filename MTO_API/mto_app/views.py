@@ -48,7 +48,7 @@ class UIReportConfigurationsView(APIView):
             "hd": col_details['header'],
             "v": col_details['visible'],
             "cla": col_details['cell_alignment'],
-            "scc": col_details['short_col_code'],
+            "scc": col_details['short_col_code']
         }
 
     def get(self, request):
@@ -62,43 +62,29 @@ class UIReportConfigurationsView(APIView):
             group_param = bool(int(group)) if group else False
 
             # Fetch report configuration based on report name
-            report_config = UIReportConfigurations.objects.filter(report_name=rep_name).values()
+            report_config = UIReportConfigurations.objects.filter(report_name=rep_name).values().order_by('col_position')
             if not report_config:
                 return api_response(msg="No records found", status_code=status.HTTP_404_NOT_FOUND)
 
             report_config_map = {data['col_code']: data for data in report_config}
-            col_codes = [data['col_code'] for data in report_config]
 
             if group_param:
-                # Fetch attribute configurations if group param is True
-                attribute_config = AttributeConfiguration.objects.filter(col_code__in=col_codes).values()
-
-                # Exclude col_codes present in attribute_config
-                col_codes_to_exclude = {data['col_code'] for data in attribute_config}
-                remaining_col_codes = [code for code in col_codes if code not in col_codes_to_exclude]
-
                 result = {}
-                for data in attribute_config:
-                    attr_type = data['attribute_type']
-                    if attr_type not in result:
-                        result[attr_type] = {
-                            "cc": data['attribute_type'],
-                            "v": data['is_active'],
+                header_type = None
+                for data in report_config:
+                    if data['header_grouping']:
+                        header_type = data['header_grouping']
+                    if header_type not in result:
+                        result[header_type] = {
+                            "cc": header_type,
                             "ch": [],
                         }
                     col_details = report_config_map.get(data['col_code'])
                     if col_details:
-                        result[attr_type]['ch'].append(self.get_column_details(col_details))
+                        result[header_type]['ch'].append(self.get_column_details(col_details))
 
-                grouped_attribute = list(result.values())
-
-                # Add remaining columns to the result
-                for col_code in remaining_col_codes:
-                    col_details = report_config_map.get(col_code)
-                    if col_details:
-                        grouped_attribute.append(self.get_column_details(col_details))
-
-                return api_response(data=grouped_attribute, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
+                grouped_attributes = list(result.values())
+                return api_response(data=grouped_attributes, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 # Return simple report config if group param is False
                 result = [self.get_column_details(item) for item in report_config]

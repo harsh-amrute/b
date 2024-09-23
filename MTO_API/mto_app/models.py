@@ -1309,6 +1309,7 @@ class UIReportConfigurations(models.Model):
     cell_alignment = models.CharField(max_length=50, blank=True, null=True)
     value = models.CharField(max_length=50, blank=True, null=True)
     short_col_code = models.CharField(max_length=10,null=True)
+    header_grouping = models.CharField(max_length=50, null=True)
    
     class Meta:
         db_table = 'UI_ReportConfigurations'
