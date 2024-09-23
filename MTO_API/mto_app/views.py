@@ -6,7 +6,8 @@ from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMaster
 from .common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data, ePageName
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
-from django.db.models import F
+from django.db.models import F, Max
+from django.db import transaction
 from .models import *
 import logging
 import datetime
@@ -975,6 +976,32 @@ class GetDBRSettingsView(APIView):
             return api_response(data=data,msg='DBR settings has been fetched successfully',status_code=status.HTTP_200_OK)
         except Exception as ex:
             return api_response(msg=f'An exception has occurred in fetching dbr settings due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetBufferTypeMasterView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get Buffer type master',
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self,request):
+        try:
+            buffer_types = BufferTypeMaster.objects.filter(is_valid=True).values('buffer_type_id','buffer_type','buffer_type_desc')
+            print('buffer_types', buffer_types)
+            response_data = []
+            for buffer_type in buffer_types:
+                data = {
+                    'id' : buffer_type['buffer_type_id'],
+                    'nm' : buffer_type['buffer_type'],
+                    'dsc' : buffer_type['buffer_type_desc']
+                }
+                response_data.append(data)
+
+            return api_response(data=response_data,msg='Buffer Type Master has been fetched successfully',status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            return api_response(msg=f'An exception has occurred in fetching Buffer Type Master due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 class AddBufferMasterView(APIView):
 
