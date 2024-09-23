@@ -4,7 +4,7 @@ import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, api_response, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params
+from mto_app.common.commonfunctions import CustomPagination, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
@@ -322,9 +322,18 @@ class GetOTIFAnalysisView(APIView):
         }
     )
     def get(self,request):
-        try:
+        return self.getOTIFAnalysisData(request)
+    
+    def put(self,request):
+        return self.getOTIFAnalysisData(request,method = 'PUT')
 
-            graphflag =request.GET.get('graphflag')
+    def getOTIFAnalysisData(self, request, method = 'GET'):
+        try:
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
+            graphflag = request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
 
             # Get the current date
@@ -332,7 +341,8 @@ class GetOTIFAnalysisView(APIView):
 
             # Get the first day of the current month
             first_day_of_current_month = todays_date.replace(day=1)
-
+            orders = None
+            order_ids = None
             from_date = ''
             to_date = ''
             # calculate from which month to which month data need to be collected
@@ -344,14 +354,17 @@ class GetOTIFAnalysisView(APIView):
                 from_month = todays_date - relativedelta(months=2)
                 from_date = from_month.replace(day=1)
                 to_date = todays_date
-                
-            orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date]).values('bpp').annotate(plnt = F('plant__plant_name'),
+
+            orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date]).values('bpp', 'ccr', 'dept').annotate(plnt = F('plant__plant_name'),
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
-                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'))
+                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ov = F('order_value'))
             logger.info('orders data fetched successfully')
 
+            if filter_data:
+                orders = filter_closed_orders_data_by_params(orders,filter_data)
+            
             order_ids = [order['oid'] for order in orders]
 
             # to get customer requested due date
@@ -440,7 +453,7 @@ class GetOTIFAnalysisView(APIView):
             del first_day_of_all_month[-1]
             
 
-            if graph_data_param:
+            if graph_data_param and grid_orders:
                 for first_date_of_month in first_day_of_all_month:
                     last_date_of_month = datetime(first_date_of_month.year, first_date_of_month.month, calendar.monthrange(first_date_of_month.year, first_date_of_month.month)[1])
                     
@@ -655,8 +668,18 @@ class GetOTandIFAnalysisView(APIView):
         }
     )
     def get(self,request):
+        return self.getOTandIFAnalysisData(request)
+    
+    def put(self,request):
+        return self.getOTandIFAnalysisData(request,method = 'PUT')
+
+    def getOTandIFAnalysisData(self, request, method = 'GET'):
         try:
-            graphflag =request.GET.get('graphflag')
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
+            graphflag = request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
 
             # Get the current date
@@ -683,6 +706,10 @@ class GetOTandIFAnalysisView(APIView):
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
                 pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'))
             logger.info('orders data fetched successfully')
+
+            if filter_data:
+                orders = filter_closed_orders_data_by_params(orders,filter_data)
+
 
             order_ids = [order['oid'] for order in orders]
 
@@ -1219,12 +1246,12 @@ class TopFailureReasonsView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
-    def get(self, request):
-        return self.topFailureReasons(request)
-    
-    def put(self,request):
-        return self.topFailureReasons(request,method = 'PUT')
+    def get(self, request): 
+        return self.topFailureReasons(request) 
 
+    def put(self,request): 
+        return self.topFailureReasons(request,method = 'PUT') 
+         
     def get_major_minor_reasons_for_given_month(self, first_day, last_day, grid_orders, total_records_to_display):
         reasons = {}
         for order in grid_orders:
@@ -1243,20 +1270,28 @@ class TopFailureReasonsView(APIView):
         logger.info('major and minor reasosns based on OT and IF fetched successfully')
         return top_ten_reasons
 
-    def topFailureReasons(self,request,method = 'GET'):
+    def topFailureReasons(self,request,method = 'GET'): 
         try:
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
+
             graphflag = request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             todays_date = datetime.now().date()
 
             total_records_to_display = int(DBRSettings.objects.get(flag="TopFailureReasons").value)
-            filter_data = request.data
-            orders = ClosedOrders.objects.exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
+
+            orders = ClosedOrders.objects.exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp', 'ccr', 'dept').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
                 ot = F('order_type__desc'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), 
-                min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'))
+                min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'), ov = F('order_value'))
             logger.info('orders data fetched successfully')
+
+            if filter_data:
+                orders = filter_closed_orders_data_by_params(orders, filter_data)
             
             grid_orders = []
             tag = 0
@@ -1318,6 +1353,12 @@ class TrendOfFailureReasonsView(APIView):
         }
     )
 
+    def get(self, request): 
+        return self.trendOfFailureReasons(request) 
+
+    def put(self,request): 
+        return self.trendOfFailureReasons(request,method = 'PUT') 
+
     def get_impacted_OTIF_orders_with_reasons(self, first_day, last_day, orders):
         reasons = {}
         for order in orders:
@@ -1354,18 +1395,27 @@ class TrendOfFailureReasonsView(APIView):
                 monthwise_reasons[cdt_key] = monthwise_reason_list
         return monthwise_reasons
 
-    def get(self,request):
+    def trendOfFailureReasons(self,request,method = 'GET'): 
         try:
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
             todays_date = datetime.now().date()
             first_day_of_current_month = todays_date.replace(day=1)
             first_day_of_initial_past_month = first_day_of_current_month - relativedelta(months=4)
             
             last_day_of_past_month = first_day_of_current_month - relativedelta(days=1)
             
-            orders = ClosedOrders.objects.filter(closure_date__range = [first_day_of_initial_past_month, todays_date]).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
-                lid = F('line_id'), pqty = F('pending_qty'), cdt = F('closure_date'), clr = F('color'),
-                mjr = F('major_reason__major_reason_desc'), mnr = F('minor_reason__minor_reason_desc'), dd = F('due_date'))
+            orders = ClosedOrders.objects.filter(closure_date__range = [first_day_of_initial_past_month, todays_date]).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp', 'ccr', 'dept').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
+                lid = F('line_id'), pqty = F('pending_qty'), cdt = F('closure_date'), clr = F('color'), 
+                id = F('item__item_description'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
+                mjr = F('major_reason__major_reason_desc'), mnr = F('minor_reason__minor_reason_desc'), 
+                dd = F('due_date'), ov = F('order_value'), ot = F('order_type__desc'), ic = F('item__item_code'))
             logger.info('orders data fetched successfully')
+
+            if filter_data:
+                orders = filter_closed_orders_data_by_params(orders, filter_data)
 
             flags = [DBR_Settings.unresolved_reason_threshold, DBR_Settings.emergent_reason_threshold]
             dbr_settings = DBRSettings.objects.filter(flag__in = flags).values('flag', 'value')
