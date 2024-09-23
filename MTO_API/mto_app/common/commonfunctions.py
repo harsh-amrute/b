@@ -670,6 +670,19 @@ def get_poogi_otif_analysis():
     closed_orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date])
     return closed_orders
 
+def get_poogi_trend_of_failure_reasons():
+    closed_orders = []
+    todays_date = datetime.now().date()
+    first_day_of_current_month = todays_date.replace(day=1)
+    first_day_of_initial_past_month = first_day_of_current_month - relativedelta(months=4)
+    closed_orders = ClosedOrders.objects.filter(closure_date__range = [first_day_of_initial_past_month, todays_date]).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True)
+    return closed_orders
+
+def get_poogi_top_failure_reasons():
+    closed_orders = []
+    closed_orders = ClosedOrders.objects.exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True)
+    return closed_orders
+
 def get_poogi_reason_for_delayed_orders(order_filter_conditions, closed_order_filter_conditions):
     order_color = [eColors.BLACK.value]
     order_data  = OrderData.objects.filter(**order_filter_conditions,color__in = order_color).values(
@@ -749,19 +762,21 @@ def get_order_data(page_name, request, release_date=None):
         ePageName.POOGI_OTIF_ANALYSIS.value: get_poogi_otif_analysis,
         ePageName.POOGI_OTandIF_ANALYSIS.value: get_poogi_otif_analysis,
         ePageName.PROD_DEPT_WISE_BM_REPORT.value: get_prod_overall_bm_report,
+        ePageName.POOGI_TREND_OF_FAILURE_REASONS.value: get_poogi_trend_of_failure_reasons,
+        ePageName.POOGI_TOP_FAILURE_REASONS.value: get_poogi_top_failure_reasons,
         # ePageName.PROC_DAY_WISE_COVERAGE.value: lambda: get_orders_for_proc_day_wise_coverage_data(filter_for_daywise_coverage, filter_for_order_data)
     }
 
     # Fetch colors, s, e values from request
-    if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO:
+    if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value:
         colors, s, e = get_colors_and_range(request)
     
     # Fetch all_orders
-    if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT:
+    if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value:
         all_orders_flag = get_all_orders_flag(request)
 
     # Fetch sup_horizon and rm_horizon
-    if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS:
+    if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
         horizon_date = get_horizon_date(request)
 
     if page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value:

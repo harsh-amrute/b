@@ -33,15 +33,15 @@ class UIReportConfigurationsView(APIView):
                 description="Name of the report",
                 type=openapi.TYPE_STRING,
             ),
-             openapi.Parameter(
+            openapi.Parameter(
                 'group',
                 openapi.IN_QUERY,
-                description="group parameter",
+                description="Group parameter",
                 type=openapi.TYPE_INTEGER,
-            )
+            ),
         ],
     )
-    def get_column_details(self,col_details):
+    def get_column_details(self, col_details):
         return {
             "cc": col_details['col_code'],
             "cp": col_details['col_position'],
@@ -55,37 +55,55 @@ class UIReportConfigurationsView(APIView):
         try:
             rep_name = request.GET.get('report_name')
             group = request.GET.get('group')
+
+            if not rep_name:
+                return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
+
             group_param = bool(int(group)) if group else False
+
+            # Fetch report configuration based on report name
             report_config = UIReportConfigurations.objects.filter(report_name=rep_name).values()
-            report_config_map = {data['col_code'] : data for data in report_config}
+            if not report_config:
+                return api_response(msg="No records found", status_code=status.HTTP_404_NOT_FOUND)
+
+            report_config_map = {data['col_code']: data for data in report_config}
             col_codes = [data['col_code'] for data in report_config]
-            if group_param and report_config.exists():
+
+            if group_param:
+                # Fetch attribute configurations if group param is True
                 attribute_config = AttributeConfiguration.objects.filter(col_code__in=col_codes).values()
-                result = {}                
+
+                # Exclude col_codes present in attribute_config
+                col_codes_to_exclude = {data['col_code'] for data in attribute_config}
+                remaining_col_codes = [code for code in col_codes if code not in col_codes_to_exclude]
+
+                result = {}
                 for data in attribute_config:
                     attr_type = data['attribute_type']
                     if attr_type not in result:
                         result[attr_type] = {
-                            "cc" : data['attribute_type'],
+                            "cc": data['attribute_type'],
                             "v": data['is_active'],
-                            "ch" : []
+                            "ch": [],
                         }
                     col_details = report_config_map.get(data['col_code'])
-                    if not col_details:
-                        continue
-                    result[attr_type]['ch'].append(self.get_column_details(col_details))
-                grouped_attribute = []
-                for key in result:
-                    grouped_attribute.append(result[key])
+                    if col_details:
+                        result[attr_type]['ch'].append(self.get_column_details(col_details))
+
+                grouped_attribute = list(result.values())
+
+                # Add remaining columns to the result
+                for col_code in remaining_col_codes:
+                    col_details = report_config_map.get(col_code)
+                    if col_details:
+                        grouped_attribute.append(self.get_column_details(col_details))
+
                 return api_response(data=grouped_attribute, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
-            elif not group_param and report_config.exists():
-                result = [
-                    self.get_column_details(item)
-                    for item in report_config
-                ]
-                return api_response(data=result, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
             else:
-                return api_response(msg="No records found", status_code=status.HTTP_200_OK)
+                # Return simple report config if group param is False
+                result = [self.get_column_details(item) for item in report_config]
+                return api_response(data=result, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
+            
         except Exception as e:
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -573,6 +591,55 @@ class SystemTypeEnum(Enum):
     MTO = "MTO"
     MTA = "MTA"
 
+def is_request_input_valid(page_name, release_date, all_orders, is_assigned, color, start_range, end_range, rm_horizon, sup_horizon):
+    result = api_response(status_code=status.HTTP_200_OK)
+
+    if page_name is None:
+        logger.error("Page name parameter is required")
+        result = api_response(error="Page name paramter is required", status_code=status.HTTP_400_BAD_REQUEST)
+
+    # Check for "Proc_Material_Requirement" and release_date
+    if page_name == ePageName.PROC_MATERIAL_REQUIREMENT.value and not release_date:
+        result =  api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+
+    # Check for "Proc_Procurement_Planning" and release_date
+    if page_name == ePageName.PROC_PROCUREMENT_PLANNING.value and not release_date:
+        result = api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+    
+    # Check for "Prod_Dynamic_Release_Management" and ao
+    if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value and not all_orders:
+        result = api_response(error="ao is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+    
+    # Check for "Poogi_Reason_For_Delayed_Orders" and ao
+    if page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value and not is_assigned:
+        result = api_response(error="isAssigned is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
+    
+    # Check for "Material_Coverage_for_Open_Sales_Order" and ensure Color, S, E are provided
+    if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value:
+        if not color or not start_range or not end_range:
+            result = api_response(
+                error="Color, S, and E are required parameters for Material_Coverage_for_Open_Sales_Order",
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+        
+    # Check for "Proc_Expediting_RM_And_Suppliers" and ensure rm_horizon or sup_horizon is provided
+    if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
+        if not rm_horizon and not sup_horizon:
+            result = api_response(
+                error="Either rm_horizon or sup_horizon is required for Material_Coverage_for_Open_Sales_Order",
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+        
+    maxAllowedHorizon = 90
+    if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
+        if rm_horizon:
+            if int(rm_horizon) > maxAllowedHorizon:
+                result = api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
+        if sup_horizon:
+            if int(sup_horizon) > maxAllowedHorizon:
+                result = api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
+    
+    return result
 
 class GetFilterDataView(APIView):
     
@@ -658,6 +725,7 @@ class GetFilterDataView(APIView):
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
+
     def get(self, request, format=None):
         try:
             page_name = request.GET.get('page_name')
@@ -670,50 +738,10 @@ class GetFilterDataView(APIView):
             sup_horizon = request.GET.get('supplier_horizon')
             is_assigned = request.GET.get('isAssigned')
 
-            if page_name is None:
-                logger.error("Page name parameter is required")
-                return api_response(error="Page name paramter is required", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Proc_Material_Requirement" and release_date
-            if page_name == ePageName.PROC_MATERIAL_REQUIREMENT.value and not release_date:
-                return api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Proc_Procurement_Planning" and release_date
-            if page_name == ePageName.PROC_PROCUREMENT_PLANNING.value and not release_date:
-                return api_response(error="release_date is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Prod_Dynamic_Release_Management" and ao
-            if page_name == ePageName.PROD_DYNAMIC_RELEASE_MANAGEMENT.value and not all_orders:
-                return api_response(error="ao is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Poogi_Reason_For_Delayed_Orders" and ao
-            if page_name == ePageName.POOGI_REASON_FOR_DELAYED_ORDERS.value and not is_assigned:
-                return api_response(error="isAssigned is a required parameter", status_code=status.HTTP_400_BAD_REQUEST)
-            
-            # Check for "Material_Coverage_for_Open_Sales_Order" and ensure Color, S, E are provided
-            if page_name == ePageName.MATERIAL_COVERAGE_FOR_OPEN_SO.value:
-                if not color or not start_range or not end_range:
-                    return api_response(
-                        error="Color, S, and E are required parameters for Material_Coverage_for_Open_Sales_Order",
-                        status_code=status.HTTP_400_BAD_REQUEST
-                    )
-                
-            # Check for "Proc_Expediting_RM_And_Suppliers" and ensure rm_horizon or sup_horizon is provided
-            if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
-                if not rm_horizon and not sup_horizon:
-                    return api_response(
-                        error="Either rm_horizon or sup_horizon is required for Material_Coverage_for_Open_Sales_Order",
-                        status_code=status.HTTP_400_BAD_REQUEST
-                    )
-                
-            maxAllowedHorizon = 90
-            if page_name == ePageName.PROC_EXPEDITING_RM_AND_SUPPLIERS.value:
-                if rm_horizon:
-                    if int(rm_horizon) > maxAllowedHorizon:
-                        return api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
-                if sup_horizon:
-                    if int(sup_horizon) > maxAllowedHorizon:
-                        return api_response(msg="Data beyond 90 days cannot be shown", status_code=status.HTTP_400_BAD_REQUEST)
+            # function to check request input is valid or not
+            result = is_request_input_valid(page_name,release_date, all_orders, is_assigned, color, start_range, end_range, rm_horizon, sup_horizon)
+            if result.status_code != status.HTTP_200_OK:
+                return result
             
             #function to filter out order data based on page name
             order_data = get_order_data(page_name, request, release_date=release_date)
@@ -950,6 +978,7 @@ class GetFilterDataView(APIView):
             logger.info('All records updated successfully')
             return api_response(msg='All records fetched successfully', data={"customers": customer_transformed_data, "ordLineItems": transformed_data, "ordAttr": order_attributes_data, "mappings": mappings, "ccrs": ccrs, "ccrgroups": ccrgroups, "dept": dept, "mjar": major_reason, "hdrkeymap": hdrkeymap, "system_type": system_type_enum}, status_code=status.HTTP_200_OK)
         except Exception as e:
+            print("Exception: " + str(e))
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST) 
         
@@ -1200,6 +1229,295 @@ def filter_buffer_data_by_params_master_mgmt(queryset, filters):
         return filter_data_by_params(queryset, buffer_filters)
     else:
         return queryset
+
+class SaveBufferMasterDraftView(APIView):
+    @swagger_auto_schema(
+        operation_description="Save BufferMaster  draft for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'mid': openapi.Schema(type=openapi.TYPE_STRING, description='Master Id'),
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'buffData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'bcd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
+                                'bsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
+                                'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Description'),
+                                'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
+                                'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
+                                'ib': openapi.Schema(type=openapi.TYPE_INTEGER, description='Is Blue Buffer'),
+                                'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id')
+                            },
+                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt']
+                        )
+                    )
+                },
+                required=['mid', 'unm', 'buffData']
+            )
+        ),
+        responses={
+            200: BufferMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def put(self, request):
+        try:
+            # read data sent in parameters
+            for data in request.data:
+                user_name = data.get('unm')
+                param_master_id = data.get('mid')
+                buffers_to_be_added = data.get('buffData', [])
+            logger.info('Read parameters for API')
+         
+            # read MDM confog data
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name')
+            master_mapper_id = master_mapper_data[0]['id']
+            logger.info('Fetched Master Mapper data')
+
+            max_draft_instance_id = DraftInstances.objects.aggregate(Max('id'))['id__max']
+            #create buffer draft instance
+            draft_instance = DraftInstances(draft_id= max_draft_instance_id + 1,
+                                            action_type=1,
+                                            draft_by=user_name,
+                                            last_modified_on=datetime.now(),
+                                            user_name=user_name,
+                                            search_keys = master_mapper_data[0]['display_name'],
+                                            created_on = datetime.now(), 
+                                            master_mapper_id = master_mapper_id
+                                            )
+
+            #create draft buffer data instances
+            row_id = 1
+            buffer_draft_data_instances = []
+            for buffer in buffers_to_be_added:
+                buffer_draft_data_instance = BufferMasterDraft(
+                                            row_id=row_id,
+                                            activity_type=1, #to be done
+                                            buffer_id=row_id,  #column not required in this model
+                                            buffer_code = buffer.bcd,
+                                            buffer_size = buffer.bsz,
+                                            buffer_description = buffer.bd,
+                                            SLT = buffer.slt,
+                                            MLT = buffer.mlt,
+                                            is_blue = buffer.ib,
+                                            buffer_type_id = buffer.bt,
+                                            draft_instance_id = max_draft_instance_id + 1
+                                        )
+                buffer_draft_data_instances.append(buffer_draft_data_instance)
+                row_id +=1
+
+            with transaction.atomic():
+                    DraftInstances.objects.create(draft_instance)
+                    BufferMasterDraft.objects.bulk_create(buffer_draft_data_instances)
+            logger.info('Draft instance and buffer data draft created')
+
+            return api_response(msg='Buffer Draft saved successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Exception occurred SaveBufferMasterDraftView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetDraftInstancesView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description="Get Buffer Draft data for Master Management UI",
+         responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            logger.info("Get Draft Instances for Master Management UI started")    
+          
+            draft_instances = DraftInstances.objects.prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name') ).values('draft_id','action_type','draft_by','last_modified_on','search_keys','created_on','mmid','mid','mnm','dnm')
+
+            #create response data
+            response_data = []
+            for instance in draft_instances:
+                row =   {  
+                            'did': instance.draft_id,
+                            'at': instance.action_type,
+                            'db': instance.draft_by,
+                            'lm': instance.last_modified_on,
+                            'sk': instance.search_keys,
+                            'co': instance.created_on,
+                            'mmid': instance.mmid,
+                            'mid': instance.mid,
+                            'mnm': instance.mnm,
+                            'dnm': instance.dnm
+                        }
+                response_data.append(row)
+            logger.info("Response data created")
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(response_data, request)
+
+            return paginator.get_paginated_response(paginated_response_data, msg="Draft Instances fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetBufferDraftDataView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetBufferDraftDataView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description="Get Buffer Draft data for Master Management UI",
+        manual_parameters=[
+            openapi.Parameter('did', openapi.IN_QUERY, description="Draft Id", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('mid', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER)
+        ],
+         responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            logger.info("Get buffer draft data for Master Management UI started")    
+            buffer_draft_id =  request.GET.get('did')
+
+            #get buffer draft data
+            buffer_draft_data = BufferMasterDraft.objects.filter(draft_id = buffer_draft_id).all()
+            logger.info('Fetched buffer draft data')
+
+            #create response data
+            response_data = []
+            for buffer in buffer_draft_data:
+                row =   {  
+                            'rid': buffer.row_id,
+                            'bcd': buffer.buffer_code,
+                            'bsz': buffer.buffer_size,
+                            'bd': buffer.buffer_desc,
+                            'slt': buffer.SLT,
+                            'mlt': buffer.MLT,
+                            'ib': buffer.is_blue,
+                            'bt': buffer.buffer_type_id,
+                            'did': buffer.draft_instance_id,
+                            'err': buffer.error
+                        }
+                response_data.append(row)
+            logger.info("Response data created")
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(response_data, request)
+
+            return paginator.get_paginated_response(paginated_response_data, msg="Buffer draft data fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetBufferDraftDataView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class SaveBufferMasterTaskView(APIView):
+    @swagger_auto_schema(
+        operation_description="Save BufferMaster task for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'mid': openapi.Schema(type=openapi.TYPE_STRING, description='Master Id'),
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'buffData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'bcd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
+                                'bsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
+                                'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Description'),
+                                'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
+                                'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
+                                'ib': openapi.Schema(type=openapi.TYPE_INTEGER, description='Is Blue Buffer'),
+                                'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id')
+                            },
+                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt']
+                        )
+                    )
+                },
+                required=['mid', 'unm', 'buffData']
+            )
+        ),
+        responses={
+            200: BufferMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def put(self, request):
+        try:
+            # this api will save data in TaskBufferMaster and TaskBufferMasterHistory models
+            # read data sent in parameters
+            for data in request.data:
+                user_name = data.get('unm')
+                param_master_id = data.get('mid')
+                buffers_to_be_added = data.get('buffData', [])
+            logger.info('Read parameters for API')
+         
+            # read MDM confog data
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name')
+            master_mapper_id = master_mapper_data[0]['id']
+            logger.info('Fetched Master Mapper data') 
+
+            new_task_id = master_mapper_id +'_'+ datetime.now().strftime("%Y%m%d%H%M%S")
+            #create draft buffer data instances
+            buffer_task_instances = []
+            buffer_task_history_instances = []
+            for buffer in buffers_to_be_added:
+                buffer_task_instance =  TaskBufferMaster(
+                                            ask_id = new_task_id,
+                                            action_type=1, #to be done
+                                            buffer_code = buffer.bcd,
+                                            buffer_size = buffer.bsz,
+                                            buffer_description = buffer.bd,
+                                            SLT = buffer.slt,
+                                            MLT = buffer.mlt,
+                                            is_blue = buffer.ib,
+                                            buffer_type_id = buffer.bt,
+                                            is_approved = False,
+                                            is_reverted = False
+                                        )
+                buffer_task_instances.append(buffer_task_instance)
+                buffer_task_history_instance =  TaskBufferMasterHistory(
+                                            ask_id = new_task_id,
+                                            action_type=1, #to be done
+                                            buffer_code = buffer.bcd,
+                                            buffer_size = buffer.bsz,
+                                            buffer_description = buffer.bd,
+                                            SLT = buffer.slt,
+                                            MLT = buffer.mlt,
+                                            is_blue = buffer.ib,
+                                            buffer_type_id = buffer.bt,
+                                            approver_ids = 'list of ids', #to be done
+                                            status = False,
+                                            comments = None,
+                                            approved_by = None,
+                                            requested_by = user_name
+                                        )
+                buffer_task_history_instances.append(buffer_task_history_instance)
+
+            with transaction.atomic():
+                    TaskBufferMaster.objects.create(buffer_task_instances)
+                    TaskBufferMasterHistory.objects.bulk_create(buffer_task_history_instances)
+            logger.info('Buffer master tasks saved')
+
+            return api_response(msg='Buffer master tasks saved successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Exception occurred SaveBufferMasterTaskView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
 
 
