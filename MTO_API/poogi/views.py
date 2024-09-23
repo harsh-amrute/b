@@ -364,9 +364,8 @@ class GetOTIFAnalysisView(APIView):
 
             if filter_data:
                 orders = filter_closed_orders_data_by_params(orders,filter_data)
-                order_ids = [order['oid'] for order in orders]
-            elif orders and not filter_data:
-                order_ids = [order['oid'] for order in orders]
+            
+            order_ids = [order['oid'] for order in orders]
 
             # to get customer requested due date
             projection_orders = ProjectionOrder.objects.filter(order_id__in = order_ids).values('order_id', 'customer_expected_date')
@@ -710,9 +709,7 @@ class GetOTandIFAnalysisView(APIView):
 
             if filter_data:
                 orders = filter_closed_orders_data_by_params(orders,filter_data)
-                order_ids = [order['oid'] for order in orders]
-            elif orders and not filter_data:
-                order_ids = [order['oid'] for order in orders]
+
 
             order_ids = [order['oid'] for order in orders]
 
@@ -1437,7 +1434,6 @@ class TrendOfFailureReasonsView(APIView):
             top_ten_unresolved_reasons = {}
             if orders:
                 for order in orders:
-                    print('oid-------------------', order['oid'])
                     tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
                     if tag == OTIFTags.OT_False_IF_False:
                         grid_orders.append({
