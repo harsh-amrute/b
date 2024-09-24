@@ -2529,3 +2529,21 @@ class MapReportAttributeType(models.Model):
     def __str__(self):
         return f'{self.report_name}'
     
+# ========================================================
+# BMReport_Analytics
+# ========================================================
+class BMReportAnalytics(models.Model):
+    type = models.CharField(max_length=100)
+    color = models.CharField(max_length=50)
+    today_count = models.IntegerField(null=True)
+    yesterday_count = models.IntegerField(null=True)
+    
+
+    class Meta:
+        db_table = 'BMReport_Analytics'
+        constraints = [
+            models.UniqueConstraint(fields=['type', 'color'], name='bm_report_analytics_pk')
+        ]
+    
+    def __str__(self):
+        return f'{self.type} - {self.color}'

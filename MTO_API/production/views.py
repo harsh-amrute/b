@@ -7,7 +7,7 @@ from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionCompone
 CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
 DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes,
-ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails)
+ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails,BMReportAnalytics)
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -2506,6 +2506,7 @@ class DeptWiseBMReportView(APIView):
         operation_description='Get department-wise BM report data',
         manual_parameters=[
             openapi.Parameter('avawip', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Order with full WIP', required=True),
+            openapi.Parameter('analytics', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Parameters for analytics'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -2519,12 +2520,56 @@ class DeptWiseBMReportView(APIView):
     def put(self,request):
         return self.getDeptWiseBMreport(request,method = 'PUT')
 
+
+    def getAnalyticsData(self, request):
+        try:
+            analytics_data = BMReportAnalytics.objects.values()
+            analytic_data_map = {}
+            for data in analytics_data:
+                type = data['type']
+                if type not in analytic_data_map:
+                    analytic_data_map[type] = {
+                        'total': {
+                            'tc_total_count': 0,
+                            'yc_total_count': 0,
+                        },
+                    }
+                color = data['color']
+                if color not in analytic_data_map[type]:
+                    analytic_data_map[type][color] = {
+                        'tc': data['today_count'] if data['today_count'] else 0,
+                        'yc': data['yesterday_count'] if data['yesterday_count'] else 0,
+                    }
+                    analytic_data_map[type]['total']['tc_total_count'] += data['today_count'] if data['today_count'] else 0
+                    analytic_data_map[type]['total']['yc_total_count'] += data['yesterday_count'] if data['yesterday_count'] else 0
+
+            for type in analytic_data_map:
+                total_tc = analytic_data_map[type]['total']['tc_total_count']
+                total_yc = analytic_data_map[type]['total']['yc_total_count']
+                for color in list(analytic_data_map[type].keys()):
+                    if color == 'total':
+                        continue
+                    analytic_data_map[type][color]['tcp'] = round((analytic_data_map[type][color]['tc'] / total_tc) * 100, 2) if total_tc != 0 else 0
+                    analytic_data_map[type][color]['ycp'] = round((analytic_data_map[type][color]['yc'] / total_yc) * 100, 2) if total_yc != 0 else 0
+                analytic_data_map[type].pop('total')
+
+            return api_response(data=analytic_data_map, msg='Data has been fetched successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            return api_response(msg=f'An Exception has occurred due to {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+
     def getDeptWiseBMreport(self, request,method = 'GET'):
         try:
             all_data = request.GET.get('alldata')
             all_data_param = bool(int(all_data)) if all_data is not None else None
             wip_available = request.GET.get('avawip')
+            analytics = request.GET.get('analytics')
+            analytics_param = bool(int(analytics)) if analytics is not None else False
             wip_available_param = bool(int(wip_available)) if wip_available else None
+
+            if analytics_param:
+                return self.getAnalyticsData(request)
+
             if method == 'PUT':
                 filter_data = request.data
             else:
@@ -4570,6 +4615,7 @@ class OverAllBMReportView(APIView):
             bm_report_request.GET = request.GET.copy()
             bm_report_request.GET['alldata'] = all_data
             bm_report_request.GET['avawip'] = request.GET.get('avawip')
+            bm_report_request.GET['analytics'] = request.GET.get('analytics')
             bm_report_response = bm_report_view.put(request=bm_report_request)
             if bm_report_response.status_code != status.HTTP_200_OK:
                 raise Exception("BM report data fetching failed")
