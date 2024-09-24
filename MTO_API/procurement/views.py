@@ -43,8 +43,20 @@ class ProcurementPlanningView(APIView):
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
-    def get(self, request, format=None):
+
+    def get(self, request): 
+        return self.procurementPlanningData(request) 
+
+    def put(self,request): 
+        return self.procurementPlanningData(request,method = 'PUT') 
+
+    def procurementPlanningData(self, request, format=None, method = 'GET'):
         try:
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
+
             completely_available = request.GET.get('ca')
             completely_available_param = bool(int(completely_available)) if completely_available else None
             release_date = request.GET.get('releaseDate')
@@ -54,101 +66,113 @@ class ProcurementPlanningView(APIView):
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
+            # Fetch OrderData for filter
+            orders = OrderData.objects.filter(actual_released_date__lte=release_date).values_list('order_id', 'line_id',
+                'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
+                'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code')
+
+            if filter_data:
+                orders = filter_order_data_by_params(orders, filter_data)
+
             # Fetch OrderData
-            order_ids = OrderData.objects.filter(actual_released_date__lte=release_date).values_list('order_id', 'line_id')
+            order_ids = orders.values_list('order_id', 'line_id')
             logger.info("Fetched order_ids")
-            order_data_ids, line_data_ids = zip(*order_ids)
-
-            # Filter ProjectionOrderData based on the extracted order_ids
-            order_related_item_codes = ProjectionOrderDetails.objects.filter(order_id__in=order_data_ids,line_item__in=line_data_ids).values_list('item_code', flat=True)
-            item_codes = list(set(order_related_item_codes))
-            logger.info("Fetched Item codes related to orders")
-
-            # Query BOMHeader to find bom_srl_no where parent_item_code matches item_code
-            bom_entries = BOMHeader.objects.filter(parent_item_code__in=item_codes).values('parent_item_code', 'bom_srl_no')
-            item_code_to_bom_srl_no = {entry['parent_item_code']: entry['bom_srl_no'] for entry in bom_entries}
-            logger.info("Fetched BOM entries")
-
-            # Fetch component_item_code from BOMDetail table based on bom_srl_no
-            bom_details = BOMDetail.objects.filter(bom_srl_no__in=item_code_to_bom_srl_no.values()).values('bom_srl_no_id', 'component_item_code')
-            bom_srl_no_to_component_item_code = {}
-            for detail in bom_details:
-                bom_srl_no_to_component_item_code.setdefault(detail['bom_srl_no_id'], []).append(detail['component_item_code'])
-            logger.info("Fetched BOM details")
-
-            #Create a list to store component_item_codes not present in BOMHeader table
-            final_component_item_codes = self.find_component_item_codes(bom_srl_no_to_component_item_code)
-            logger.info("Fetched Final component item codes")
-
-            # Fetch order_ids from CalculateBOMRequirement table based on final_component_item_codes
-            order_id_mapping = CalculateBOMRequirement.objects.filter(component_item_code__in=final_component_item_codes).values('component_item_code', 'order_id','line_item')
-            component_to_order_map = {}
-            for entry in order_id_mapping:
-                component_to_order_map.setdefault(entry['component_item_code'], []).append((entry['order_id'], entry['line_item']))
-            logger.info("Fetched Component to order map data")
-
-            # fetch children(order) related details
-            all_order_ids = {(order_id, line_id) for order_ids in component_to_order_map.values() for order_id, line_id in order_ids}
-            unique_order_ids = {order_id for order_id, line_id in all_order_ids}
-            
-            mto_orderdata_map = {(mo['order_id'], mo['line_id']): mo for mo in OrderData.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids],
-                                line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color', 'due_date', 'actual_released_date', 'bpp')}
-            
-            projection_order_map = {po['order_id']: po for po in ProjectionOrder.objects.filter(order_id__in=unique_order_ids).values('order_id', 'cust_name', 'cust_code')}
-            
-            all_component_allocations = BatchwiseComponentAllocation.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids], line_item__in= [line_id for order_id, line_id in all_order_ids],item_code__in=final_component_item_codes,order_qty__gt = 0).values('order_id', 'item_code', 'line_item', 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining','srl_no')
-            
-            component_allocation_map = {}
-            for allocation in all_component_allocations:
-                component_allocation_map.setdefault((allocation['order_id'], allocation['line_item'], allocation['item_code']), []).append(allocation)
-            logger.info("Fetched Component allocation map details")
+            order_data_ids =  None
+            line_data_ids = None
+            if order_ids:
+                order_data_ids, line_data_ids = zip(*order_ids)
 
             response_data = []
-            pending_orders_map = {po['item_code']: po['order_qty'] for po in PendingOrder.objects.filter(item_code__in=final_component_item_codes, type="Purchase").values('item_code', 'order_qty')}
-            item_master_map = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=final_component_item_codes).values('item_code', 'item_description')}
-            bomdetail_map = {bd['component_item_code']: bd['component_uom'] for bd in BOMDetail.objects.filter(component_item_code__in=final_component_item_codes).values('component_item_code', 'component_uom')}
-            logger.info("Fetched maps for pending orders, Item master, and BOM details")
+            if order_data_ids and line_data_ids:
+                # Filter ProjectionOrderData based on the extracted order_ids
+                order_related_item_codes = ProjectionOrderDetails.objects.filter(order_id__in=order_data_ids,line_item__in=line_data_ids).values_list('item_code', flat=True)
+                item_codes = list(set(order_related_item_codes))
+                logger.info("Fetched Item codes related to orders")
 
-            for component_item_code, order_ids in component_to_order_map.items():
-                description = item_master_map.get(component_item_code)
-                component_detail = bomdetail_map.get(component_item_code)
-                total_pending_order_qty = pending_orders_map.get(component_item_code, 0)
+                # Query BOMHeader to find bom_srl_no where parent_item_code matches item_code
+                bom_entries = BOMHeader.objects.filter(parent_item_code__in=item_codes).values('parent_item_code', 'bom_srl_no')
+                item_code_to_bom_srl_no = {entry['parent_item_code']: entry['bom_srl_no'] for entry in bom_entries}
+                logger.info("Fetched BOM entries")
 
-                rm_object = {
-                    "cp": [],
-                    "rm": component_item_code,
-                    "rmd": description if description else '',
-                    "nooi": 0,
-                    "uom": component_detail if component_detail else '',
-                    "req": 0,
-                    "gap": 0,
-                    "ppo": total_pending_order_qty,
-                    "eas": 0,
-                    "children": []
-                }
+                # Fetch component_item_code from BOMDetail table based on bom_srl_no
+                bom_details = BOMDetail.objects.filter(bom_srl_no__in=item_code_to_bom_srl_no.values()).values('bom_srl_no_id', 'component_item_code')
+                bom_srl_no_to_component_item_code = {}
+                for detail in bom_details:
+                    bom_srl_no_to_component_item_code.setdefault(detail['bom_srl_no_id'], []).append(detail['component_item_code'])
+                logger.info("Fetched BOM details")
 
-                (rm_object, total_oq, total_soh, total_siqc, total_sit, color_count) = self.process_order_data(order_ids, component_item_code, rm_object, mto_orderdata_map, projection_order_map, component_allocation_map)
+                #Create a list to store component_item_codes not present in BOMHeader table
+                final_component_item_codes = self.find_component_item_codes(bom_srl_no_to_component_item_code)
+                logger.info("Fetched Final component item codes")
 
-                rm_object["req"] = total_oq if total_oq else 0
-                rm_object["soh"] = total_soh if total_soh else 0
-                rm_object["siqc"] = total_siqc if total_siqc else 0
-                rm_object["sit"] = total_sit if total_sit else 0
-                rm_object["tsfs"] = total_soh if total_soh else 0
+                # Fetch order_ids from CalculateBOMRequirement table based on final_component_item_codes
+                order_id_mapping = CalculateBOMRequirement.objects.filter(component_item_code__in=final_component_item_codes).values('component_item_code', 'order_id','line_item')
+                component_to_order_map = {}
+                for entry in order_id_mapping:
+                    component_to_order_map.setdefault(entry['component_item_code'], []).append((entry['order_id'], entry['line_item']))
+                logger.info("Fetched Component to order map data")
 
-                total_orders = sum(color_count.values())
-                if total_orders > 0:
-                    color_percentages = {color: round((count / total_orders) * 100) for color, count in color_count.items()}
-                else:
-                    color_percentages = {color: 0 for color in color_count}
-
-                rm_object["cp"] = [color_percentages]
+                # fetch children(order) related details
+                all_order_ids = {(order_id, line_id) for order_ids in component_to_order_map.values() for order_id, line_id in order_ids}
+                unique_order_ids = {order_id for order_id, line_id in all_order_ids}
                 
-                if completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) == 0:
-                    response_data.append(rm_object)
-                else:
-                    if not completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) != 0:
+                mto_orderdata_map = {(mo['order_id'], mo['line_id']): mo for mo in OrderData.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids],
+                                    line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color', 'due_date', 'actual_released_date', 'bpp')}
+                
+                projection_order_map = {po['order_id']: po for po in ProjectionOrder.objects.filter(order_id__in=unique_order_ids).values('order_id', 'cust_name', 'cust_code')}
+                
+                all_component_allocations = BatchwiseComponentAllocation.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids], line_item__in= [line_id for order_id, line_id in all_order_ids],item_code__in=final_component_item_codes,order_qty__gt = 0).values('order_id', 'item_code', 'line_item', 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining','srl_no')
+                
+                component_allocation_map = {}
+                for allocation in all_component_allocations:
+                    component_allocation_map.setdefault((allocation['order_id'], allocation['line_item'], allocation['item_code']), []).append(allocation)
+                logger.info("Fetched Component allocation map details")
+
+                pending_orders_map = {po['item_code']: po['order_qty'] for po in PendingOrder.objects.filter(item_code__in=final_component_item_codes, type="Purchase").values('item_code', 'order_qty')}
+                item_master_map = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=final_component_item_codes).values('item_code', 'item_description')}
+                bomdetail_map = {bd['component_item_code']: bd['component_uom'] for bd in BOMDetail.objects.filter(component_item_code__in=final_component_item_codes).values('component_item_code', 'component_uom')}
+                logger.info("Fetched maps for pending orders, Item master, and BOM details")
+
+                for component_item_code, order_ids in component_to_order_map.items():
+                    description = item_master_map.get(component_item_code)
+                    component_detail = bomdetail_map.get(component_item_code)
+                    total_pending_order_qty = pending_orders_map.get(component_item_code, 0)
+
+                    rm_object = {
+                        "cp": [],
+                        "rm": component_item_code,
+                        "rmd": description if description else '',
+                        "nooi": 0,
+                        "uom": component_detail if component_detail else '',
+                        "req": 0,
+                        "gap": 0,
+                        "ppo": total_pending_order_qty,
+                        "eas": 0,
+                        "children": []
+                    }
+
+                    (rm_object, total_oq, total_soh, total_siqc, total_sit, color_count) = self.process_order_data(order_ids, component_item_code, rm_object, mto_orderdata_map, projection_order_map, component_allocation_map)
+
+                    rm_object["req"] = total_oq if total_oq else 0
+                    rm_object["soh"] = total_soh if total_soh else 0
+                    rm_object["siqc"] = total_siqc if total_siqc else 0
+                    rm_object["sit"] = total_sit if total_sit else 0
+                    rm_object["tsfs"] = total_soh if total_soh else 0
+
+                    total_orders = sum(color_count.values())
+                    if total_orders > 0:
+                        color_percentages = {color: round((count / total_orders) * 100) for color, count in color_count.items()}
+                    else:
+                        color_percentages = {color: 0 for color in color_count}
+
+                    rm_object["cp"] = [color_percentages]
+                    
+                    if completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) == 0:
                         response_data.append(rm_object)
-            logger.info("Procurement report data prepared successfully")
+                    else:
+                        if not completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) != 0:
+                            response_data.append(rm_object)
+                logger.info("Procurement report data prepared successfully")
 
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(response_data, request)
@@ -526,12 +550,30 @@ class GetOpenSOSummaryDataView(APIView):
     @swagger_auto_schema(
         operation_description="Retrieve summary data for open orders"
     )
-    def get(self, request, format=None):
+
+    def get(self, request): 
+        return self.openSOSummaryData(request) 
+
+    def put(self,request): 
+        return self.openSOSummaryData(request,method = 'PUT') 
+
+    def openSOSummaryData(self, request, format=None, method = 'GET'):
         try:
-            orders = OrderData.objects.exclude(color__isnull=True).values('order_id', 'line_id','color', 'customer','order_value','due_date')
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
+
+            # from ccr_id all params are required for filter api
+            orders = OrderData.objects.exclude(color__isnull=True).values('order_id', 'line_id','color', 'customer','order_value','due_date',
+                'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description', 'dept__dept_id', 
+                'vf_order_type', 'item__item_code')
             order_ids = [order['order_id'] for order in orders]
             distinct_order_ids = set(order_ids)
             logger.info("Fetched no of orders")
+
+            if filter_data:
+                orders = filter_order_data_by_params(orders, filter_data)
 
             projection_orders = ProjectionOrder.objects.filter(order_id__in=distinct_order_ids).prefetch_related('projection_orders').values(
                 'order_id','projection_orders__line_item', 'projection_orders__item_code')
@@ -1103,8 +1145,20 @@ class GetMaterialRequirementDayWiseDataView(APIView):
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
-    def get(self, request, format=None):
+
+    def get(self, request): 
+        return self.materialRequirementDayWiseData(request) 
+
+    def put(self,request): 
+        return self.materialRequirementDayWiseData(request,method = 'PUT') 
+
+    def materialRequirementDayWiseData(self, request, format=None, method = 'GET'):
         try:
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
+
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
 
@@ -1112,9 +1166,15 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            orders = OrderData.objects.filter(planned_release_date = release_date).values('order_id', 'line_id', 'color', 'planned_release_date')
+            # from ccr_id field all are required for filter api
+            orders = OrderData.objects.filter(planned_release_date = release_date).values('order_id', 'line_id', 'color', 'planned_release_date',
+                'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
+                'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code')
             order_color_map = {(order['order_id'], order['line_id']): order['color'] for order in orders}
             logger.info("Fetched no of orders")
+
+            if filter_data:
+                orders = filter_order_data_by_params(orders, filter_data)
 
             # Call the common function to fetch leaf nodes (RM present at leaf node)
             leaf_item_codes = fetch_leaf_nodes()
