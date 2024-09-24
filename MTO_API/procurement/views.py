@@ -1004,8 +1004,20 @@ class GetMaterialRequirementDataView(APIView):
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
-    def get(self, request, format=None):
+
+    def get(self, request): 
+        return self.materialRequirementData(request) 
+
+    def put(self,request): 
+        return self.materialRequirementData(request,method = 'PUT')
+    
+    def materialRequirementData(self, request, format=None, method = 'GET'):
         try:
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
+
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
 
@@ -1013,9 +1025,15 @@ class GetMaterialRequirementDataView(APIView):
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            orders = OrderData.objects.filter(planned_release_date__lte=release_date).values('order_id', 'line_id', 'color', 'planned_release_date')
+            # from ccr_id field all are required for filter api
+            orders = OrderData.objects.filter(planned_release_date__lte=release_date).values('order_id', 'line_id', 'color', 'planned_release_date',
+                'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
+                'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code')
             order_color_map = {(order['order_id'], order['line_id']): order['color'] for order in orders}
             logger.info("Fetched no of orders")
+
+            if filter_data:
+                orders = filter_order_data_by_params(orders, filter_data)
 
             # Call the common function to fetch leaf nodes (RM present at leaf node)
             leaf_item_codes = fetch_leaf_nodes()
