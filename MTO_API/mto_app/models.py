@@ -98,8 +98,8 @@ class BufferMaster(models.Model):
     buffer_code = models.CharField(max_length=100)
     buffer_desc = models.CharField(max_length=200)
     buffer_size = models.IntegerField()
-    SLT = models.IntegerField() 
-    MLT = models.IntegerField() 
+    slt = models.IntegerField() 
+    mlt = models.IntegerField() 
     is_blue = models.BooleanField(default=False)
     buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='master_buffer_master_buffer_type')
     is_valid = models.BooleanField(default=True)
@@ -1012,8 +1012,6 @@ class OrderDataRaw(models.Model):
     item_group = models.CharField(max_length=100, null=True, blank=True)
     route_id = models.IntegerField(null=True, blank=True)
     ccr = models.CharField(max_length=100, null=True, blank=True)
-    proc_rope = models.CharField(max_length=100, null=True, blank=True)
-    prod_buff = models.CharField(max_length=100, null=True, blank=True)
     total_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     pending_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     pending_ccr_qty = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
@@ -1326,7 +1324,7 @@ class UIReportConfigurations(models.Model):
     cell_alignment = models.CharField(max_length=50, blank=True, null=True)
     value = models.CharField(max_length=50, blank=True, null=True)
     short_col_code = models.CharField(max_length=10,null=True)
-    header_grouping = models.ForeignKey(HeaderGroupingMaster, on_delete=models.RESTRICT, related_name='ui_report_config_header_grouping_master')
+    header_grouping = models.ForeignKey(HeaderGroupingMaster, on_delete=models.RESTRICT, related_name='ui_report_config_header_grouping_master', null=True)
    
     class Meta:
         db_table = 'UI_ReportConfigurations'
@@ -1986,8 +1984,8 @@ class BufferMasterDraft(models.Model):
     buffer_code = models.CharField(max_length=100)
     buffer_desc = models.CharField(max_length=200)
     buffer_size = models.IntegerField()
-    SLT = models.IntegerField(null= True, blank=True) 
-    MLT = models.IntegerField(null= True, blank=True) 
+    slt = models.IntegerField(null= True, blank=True) 
+    mlt = models.IntegerField(null= True, blank=True) 
     is_blue = models.BooleanField(default=False)
     buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='draft_master_buffer_master_buffer_type')
 
@@ -2006,8 +2004,8 @@ class TaskBufferMaster(models.Model):
     buffer_code = models.CharField(max_length=100)
     buffer_desc = models.CharField(max_length=200)
     buffer_size = models.IntegerField()
-    SLT = models.IntegerField(null= True, blank=True) 
-    MLT = models.IntegerField(null= True, blank=True) 
+    slt = models.IntegerField(null= True, blank=True) 
+    mlt = models.IntegerField(null= True, blank=True) 
     is_blue = models.BooleanField(default=False)
     buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='task_master_buffer_master_buffer_type')
     is_approved = models.BooleanField(default=False)
@@ -2028,8 +2026,8 @@ class TaskBufferMasterHistory(models.Model):
     buffer_code = models.CharField(max_length=100)
     buffer_desc = models.CharField(max_length=200)
     buffer_size = models.IntegerField()
-    SLT = models.IntegerField(null= True, blank=True) 
-    MLT = models.IntegerField(null= True, blank=True) 
+    slt = models.IntegerField(null= True, blank=True) 
+    mlt = models.IntegerField(null= True, blank=True) 
     is_blue = models.BooleanField(default=False)
     buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='task_history_master_buffer_master_buffer_type')
     approver_ids = models.CharField(max_length=200)
@@ -2297,6 +2295,7 @@ class AttributeConfiguration(models.Model):
     attribute_name = models.CharField(max_length=50)
     filter_sequence = models.IntegerField()
     is_active = models.BooleanField(default=True)
+    is_number = models.BooleanField(default=False)
  
     class Meta:
         db_table = 'Attribute_Config'
@@ -2554,6 +2553,7 @@ class BMReportAnalytics(models.Model):
     color = models.CharField(max_length=50)
     today_count = models.IntegerField(null=True)
     yesterday_count = models.IntegerField(null=True)
+    dept_id = models.IntegerField(null=True)
     
 
     class Meta:
