@@ -35,7 +35,7 @@ class BufferMasterSerializer(serializers.ModelSerializer):
     buffer_type = BufferTypeMasterSerializer(read_only=True)
     class Meta:
         model = BufferMaster    
-        fields = ['buffer_id', 'buffer_code', 'buffer_desc', 'buffer_size', 'SLT', 'MLT', 'is_blue', 'buffer_type', 'is_valid']
+        fields = ['buffer_id', 'buffer_code', 'buffer_desc', 'buffer_size', 'slt', 'mlt', 'is_blue', 'buffer_type', 'is_valid']
 
 class PlantHolidayListSerializer(serializers.ModelSerializer):
     plant_name = serializers.SerializerMethodField()

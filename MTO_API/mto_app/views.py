@@ -1073,8 +1073,8 @@ class AddBufferMasterView(APIView):
                                     buffer_code = buffer['cd'],
                                     buffer_desc = buffer['nm'],
                                     buffer_size = buffer['sz'],
-                                    SLT = 0,
-                                    MLT = 0,
+                                    slt = 0,
+                                    mlt = 0,
                                     is_blue = buffer['ib'],
                                     is_valid = True,
                                     buffer_type_id = buffer_type_instances.filter(buffer_type_id = buffer['tp'])
@@ -1176,7 +1176,7 @@ class GetBufferMasterForMasterMgmtView(APIView):
             #read MDM confog data
             mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
             logger.info('Fetched MDM Config data')
-            buffer_data = BufferMaster.objects.prefetch_related('buffer_type').filter(is_valid = True).values('buffer_id','buffer_code','buffer_desc','buffer_size','SLT','MLT','is_blue','buffer_type_id')
+            buffer_data = BufferMaster.objects.prefetch_related('buffer_type').filter(is_valid = True).values('buffer_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','buffer_type_id')
             logger.info('Fetched buffer master data')
 
             #get filtered buffer data
@@ -1210,8 +1210,8 @@ def filter_buffer_data_by_params_master_mgmt(queryset, filters):
         'buffer_code': filters.get('bcd', {}),
         'buffer_desc': filters.get('bd', {}),
         'buffer_size': filters.get('bsz', {}),
-        'SLT': filters.get('slt', {}),
-        'MLT': filters.get('mlt', {}),
+        'slt': filters.get('slt', {}),
+        'mlt': filters.get('mlt', {}),
         'is_blue': filters.get('ib', {}),
         'buffer_type_id' : filters.get('bt', {}),
     }
@@ -1294,8 +1294,8 @@ class SaveBufferMasterDraftView(APIView):
                                             buffer_code = buffer.bcd,
                                             buffer_size = buffer.bsz,
                                             buffer_description = buffer.bd,
-                                            SLT = buffer.slt,
-                                            MLT = buffer.mlt,
+                                            slt = buffer.slt,
+                                            mlt = buffer.mlt,
                                             is_blue = buffer.ib,
                                             buffer_type_id = buffer.bt,
                                             draft_instance_id = max_draft_instance_id + 1
@@ -1390,8 +1390,8 @@ class GetBufferDraftDataView(APIView):
                             'bcd': buffer.buffer_code,
                             'bsz': buffer.buffer_size,
                             'bd': buffer.buffer_desc,
-                            'slt': buffer.SLT,
-                            'mlt': buffer.MLT,
+                            'slt': buffer.slt,
+                            'mlt': buffer.mlt,
                             'ib': buffer.is_blue,
                             'bt': buffer.buffer_type_id,
                             'did': buffer.draft_instance_id,
@@ -1472,8 +1472,8 @@ class SaveBufferMasterTaskView(APIView):
                                             buffer_code = buffer.bcd,
                                             buffer_size = buffer.bsz,
                                             buffer_description = buffer.bd,
-                                            SLT = buffer.slt,
-                                            MLT = buffer.mlt,
+                                            slt = buffer.slt,
+                                            mlt = buffer.mlt,
                                             is_blue = buffer.ib,
                                             buffer_type_id = buffer.bt,
                                             is_approved = False,
@@ -1486,8 +1486,8 @@ class SaveBufferMasterTaskView(APIView):
                                             buffer_code = buffer.bcd,
                                             buffer_size = buffer.bsz,
                                             buffer_description = buffer.bd,
-                                            SLT = buffer.slt,
-                                            MLT = buffer.mlt,
+                                            slt = buffer.slt,
+                                            mlt = buffer.mlt,
                                             is_blue = buffer.ib,
                                             buffer_type_id = buffer.bt,
                                             approver_ids = 'list of ids', #to be done
