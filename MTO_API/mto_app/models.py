@@ -1298,6 +1298,23 @@ class POOGIReasonPareto(models.Model):
         return f'POOGIReasonPareto {self.pareto_date}-{self.major_reason}-{self.minor_reason}'
 
 # ========================================================
+# HeaderGroupingMaster model
+# ========================================================
+class HeaderGroupingMaster(models.Model):
+    header_name = models.CharField(max_length=50, null=True)
+
+    class Meta:
+        db_table = 'Header_Grouping_Master'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["header_name"], name="Header_Grouping_Master_PK"
+            )
+        ]
+
+    def __str__(self):
+        return f'{self.header_name}'
+
+# ========================================================
 # UIReportConfigurations model
 # ========================================================
 class UIReportConfigurations(models.Model):
@@ -1309,7 +1326,7 @@ class UIReportConfigurations(models.Model):
     cell_alignment = models.CharField(max_length=50, blank=True, null=True)
     value = models.CharField(max_length=50, blank=True, null=True)
     short_col_code = models.CharField(max_length=10,null=True)
-    header_grouping = models.CharField(max_length=50, null=True)
+    header_grouping = models.ForeignKey(HeaderGroupingMaster, on_delete=models.RESTRICT, related_name='ui_report_config_header_grouping_master')
    
     class Meta:
         db_table = 'UI_ReportConfigurations'
