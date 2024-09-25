@@ -53,35 +53,40 @@ class UIReportConfigurationsView(APIView):
 
     def get(self, request):
         try:
-            rep_name = request.GET.get('report_name')
-            group = request.GET.get('group')
+            report_name = request.GET.get('report_name')
+            is_group = request.GET.get('group')
 
-            if not rep_name:
+            if not report_name:
                 return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            group_param = bool(int(group)) if group else False
+            is_group_param = bool(int(is_group)) if is_group else False
 
             # Fetch report configuration based on report name
-            report_config = UIReportConfigurations.objects.filter(report_name=rep_name).values().order_by('col_position')
+            report_config = UIReportConfigurations.objects.filter(report_name = report_name).values('col_code',
+                'col_position', 'header', 'visible', 'cell_alignment', 'short_col_code', 'header_grouping_id',
+                'header_grouping__header_name').order_by('col_position')
+            logger.info("Fetched report configuration from ui report configurations successfully")
             if not report_config:
                 return api_response(msg="No records found", status_code=status.HTTP_404_NOT_FOUND)
 
             report_config_map = {data['col_code']: data for data in report_config}
 
-            if group_param:
+            if is_group_param:
                 result = {}
-                header_type = None
-                for data in report_config:
-                    if data['header_grouping']:
-                        header_type = data['header_grouping']
-                    if header_type not in result:
-                        result[header_type] = {
-                            "cc": header_type,
-                            "ch": [],
+                for data in report_config:   
+                    header_name = None
+                    if data['header_grouping_id']:
+                        header_name = data['header_grouping__header_name']
+                    if header_name not in result and header_name is not None:
+                        result[header_name] = {
+                            "cc": header_name,
+                            "ch": [], 
                         }
-                    col_details = report_config_map.get(data['col_code'])
-                    if col_details:
-                        result[header_type]['ch'].append(self.get_column_details(col_details))
+                    col_details =  None
+                    if data['header_grouping_id']:
+                        col_details = report_config_map.get(data['col_code'])
+                        if col_details:
+                            result[header_name]['ch'].append(self.get_column_details(col_details))
 
                 grouped_attributes = list(result.values())
                 return api_response(data=grouped_attributes, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
@@ -1004,7 +1009,6 @@ class GetBufferTypeMasterView(APIView):
     def get(self,request):
         try:
             buffer_types = BufferTypeMaster.objects.filter(is_valid=True).values('buffer_type_id','buffer_type','buffer_type_desc')
-            print('buffer_types', buffer_types)
             response_data = []
             for buffer_type in buffer_types:
                 data = {
