@@ -15,7 +15,7 @@ from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationVie
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
 
 from .views import (AddBufferMasterView, BufferMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetDraftInstancesView, GetMasterManagementDataView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
-UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView)
+UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView,GetAllReportDataView,DownloadReportFileView)
 
 urlpatterns = [
     path('getUIReportConfiguration/', UIReportConfigurationsView.as_view(), name='Get UIReport Configuration'),
@@ -105,4 +105,6 @@ urlpatterns = [
     path('UpdateBufferMasterDraftView/',UpdateBufferMasterDraftView.as_view(),name='Update Buffer Master Draft'),
     path('GetTasks/',GetTasksView.as_view(),name='Get MDM tasks'),
     path('GetTaskById/',GetTaskByIdView.as_view(),name='Get MDM task by Id'),
+    path('GetAllReportData/',GetAllReportDataView.as_view(),name='Get all report data'),
+    path('DownloadReportData/',DownloadReportFileView.as_view(),name='Download report data file')
 ]

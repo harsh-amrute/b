@@ -12,6 +12,10 @@ from .models import *
 import logging
 import datetime
 from enum import Enum
+import json
+import os
+from django.http import FileResponse
+from rest_framework.response import Response
 
 logger = logging.getLogger(__name__)
 
@@ -1616,6 +1620,8 @@ class GetTasksView(APIView):
             logger.error(f"Exception occurred in GetTasksView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
 
+
+
 class GetTaskByIdView(APIView):
     pagination = CustomPagination
     @swagger_auto_schema(
@@ -1681,3 +1687,73 @@ class GetTaskByIdView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetAllReportDataView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get all report details data",
+        responses={
+            200: openapi.Response(description="ok"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self, request):
+        try:
+            reports_path = "Downloads\ReportPaths.json"
+            with open(reports_path, 'r') as file:
+                json_file = file.read()
+                report_data = json.loads(json_file)
+            if report_data is not None:
+                return api_response(data = report_data,msg="Report data has been fetched successfully",status_code=status.HTTP_200_OK)
+        except Exception as e:
+            return api_response(msg=f'An exception has occurred in getting all report data due to {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+            
+class DownloadReportFileView(APIView):
+    @swagger_auto_schema(
+        operation_description="Download report data",
+        manual_parameters=[
+            openapi.Parameter('report_name', openapi.IN_QUERY, description="Report Name to download file", type=openapi.TYPE_STRING)
+        ],
+        responses={
+            200: openapi.Response(description="File downloaded successfully"),
+            404: openapi.Response(description="File not found"),
+            400: openapi.Response(description="Bad Request")
+        }
+    )
+    def get(self, request):
+        try:
+            report_name = request.GET.get('report_name')
+
+            if not report_name:
+                return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
+
+            reports_path = "Downloads/ReportPaths.json"
+            logger.info("Reports path details loaded")
+
+            with open(reports_path, 'rb') as file:
+                report_data = json.load(file)            
+            if report_data and report_name in report_data:
+                current_report = report_data[report_name]
+                file_name = current_report.get("downloadName")
+                file_path = current_report.get("path")
+
+                if os.path.exists(file_path):
+                    file_bytes = open(file_path, 'rb')
+                    content_type = current_report.get("fileType", 'application/octet-stream')
+                    if file_name.endswith('.zip'):
+                        content_type = 'application/zip'
+                    response = FileResponse(file_bytes, content_type=content_type)
+                    response['Content-Disposition'] = f'attachment; filename="{file_name}"'
+                    logger.info("File has been attached to the headers of the repsonse")
+
+                    return response
+                else:
+                    logger.info("File with the given report name is not found")
+                    return api_response(msg="File not found for the given report name", status_code=status.HTTP_404_NOT_FOUND)
+            else:
+                return api_response(msg = "File not found", status_code=status.HTTP_404_NOT_FOUND)
+
+        except Exception as e:
+            logging.error(f"An exception occurred: {str(e)}")
+            return api_response(msg =f'An exception occurred: {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)
