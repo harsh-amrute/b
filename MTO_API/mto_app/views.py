@@ -1417,8 +1417,9 @@ class SaveBufferMasterTaskView(APIView):
             items=openapi.Schema(
                 type=openapi.TYPE_OBJECT,
                 properties={
-                    'mid': openapi.Schema(type=openapi.TYPE_STRING, description='Master Id'),
+                    'mid': openapi.Schema(type=openapi.TYPE_STRING, description='Master Id'), #501
                     'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User id'),
                     'buffData':  openapi.Schema(
                         type=openapi.TYPE_ARRAY,
                         items=openapi.Schema(
@@ -1451,6 +1452,7 @@ class SaveBufferMasterTaskView(APIView):
             # this api will save data in TaskBufferMaster and TaskBufferMasterHistory models
             # read data sent in parameters
             for data in request.data:
+                user_id = data.get('uid')
                 user_name = data.get('unm')
                 param_master_id = data.get('mid')
                 buffers_to_be_added = data.get('buffData', [])
@@ -1462,6 +1464,19 @@ class SaveBufferMasterTaskView(APIView):
             logger.info('Fetched Master Mapper data') 
 
             new_task_id = master_mapper_id +'_'+ datetime.now().strftime("%Y%m%d%H%M%S")
+            #create buffer draft instance
+            task_instance = TaskInstances(  task_id= new_task_id,
+                                            created_on = datetime.now(),
+                                            task_name='Add_Buffer_Master',
+                                            approver_ids='Approver Id list',
+                                            approver_names='Approver Name List',
+                                            requester_id = 1,
+                                            requester_name = 'shilpa', 
+                                            task_status = 1,
+                                            master_mapper = master_mapper_id,
+                                            action_type = 1
+                                        )
+
             #create draft buffer data instances
             buffer_task_instances = []
             buffer_task_history_instances = []
@@ -1472,42 +1487,197 @@ class SaveBufferMasterTaskView(APIView):
                                             buffer_code = buffer.bcd,
                                             buffer_size = buffer.bsz,
                                             buffer_description = buffer.bd,
-                                            slt = buffer.slt,
-                                            mlt = buffer.mlt,
+                                            SLT = buffer.slt,
+                                            MLT = buffer.mlt,
                                             is_blue = buffer.ib,
                                             buffer_type_id = buffer.bt,
                                             is_approved = False,
                                             is_reverted = False
                                         )
                 buffer_task_instances.append(buffer_task_instance)
-                buffer_task_history_instance =  TaskBufferMasterHistory(
-                                            ask_id = new_task_id,
-                                            action_type=1, #to be done
-                                            buffer_code = buffer.bcd,
-                                            buffer_size = buffer.bsz,
-                                            buffer_description = buffer.bd,
-                                            slt = buffer.slt,
-                                            mlt = buffer.mlt,
-                                            is_blue = buffer.ib,
-                                            buffer_type_id = buffer.bt,
-                                            approver_ids = 'list of ids', #to be done
-                                            status = False,
-                                            comments = None,
-                                            approved_by = None,
-                                            requested_by = user_name
-                                        )
-                buffer_task_history_instances.append(buffer_task_history_instance)
+                # buffer_task_history_instance =  TaskBufferMasterHistory(
+                #                             ask_id = new_task_id,
+                #                             action_type=1, #to be done
+                #                             buffer_code = buffer.bcd,
+                #                             buffer_size = buffer.bsz,
+                #                             buffer_description = buffer.bd,
+                #                             SLT = buffer.slt,
+                #                             MLT = buffer.mlt,
+                #                             is_blue = buffer.ib,
+                #                             buffer_type_id = buffer.bt,
+                #                             approver_ids = 'list of ids', #to be done
+                #                             status = False,
+                #                             comments = None,
+                #                             approved_by = None,
+                #                             requested_by = user_name
+                #                         )
+                # buffer_task_history_instances.append(buffer_task_history_instance)
 
             with transaction.atomic():
-                    TaskBufferMaster.objects.create(buffer_task_instances)
-                    TaskBufferMasterHistory.objects.bulk_create(buffer_task_history_instances)
+                    TaskInstances.objects.create(task_instance)
+                    TaskBufferMaster.objects.bulk_create(buffer_task_instances)
+                    # TaskBufferMasterHistory.objects.bulk_create(buffer_task_history_instances)
             logger.info('Buffer master tasks saved')
 
             return api_response(msg='Buffer master tasks saved successfully', status_code=status.HTTP_200_OK)
 
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetTasksView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class UpdateBufferMasterDraftView(APIView):
+    @swagger_auto_schema(
+        operation_description="Update Buffer Master Draft for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'r_ids': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id in particular instance')
+                        },
+                        required=['rid']
+                    )
+                ),
+                'di_id': openapi.Schema(type=openapi.TYPE_STRING, description='Username')
+            },
+            required=['r_ids', 'di_id']            
+        ),
+        responses={
+            200: BufferMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+        
+    
+    def put(self, request):
+        try:
+            # this api will update buffer draft saved
+            # read data sent in parameters
+            for data in request.data:
+                draft_instance_id = data.get('di_id')
+                row_id_list = data.get('r_ids')
+            logger.info('Read parameters for API')
+         
+            BufferMasterDraft.objects.filter(draft_instance_id=draft_instance_id, row_id__in=row_id_list).delete()
+            logger.info('Buffer master draft updated')
+
+            return api_response(msg='Buffer master draft updated successfully', status_code=status.HTTP_200_OK)
+
         except Exception as e:
-            logger.error(f"Exception occurred SaveBufferMasterTaskView: {str(e)}")
+            logger.error(f"Exception occurred UpdateBufferMasterDraftView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
+class GetTasksView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description="Get Task Instances for Master Management UI",
+         responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
 
+    def get(self, request):
+        try:
+            logger.info("Get Task Instances for Master Management UI started")    
+          
+            task_instances = TaskInstances.objects.prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name') ).values('id','task_id','task_name','approver_ids','approver_names','requester_id','requester_nm','task_status','created_on','mmid','mid','action_type')
 
+            #create response data
+            response_data = []
+            for instance in task_instances:
+                row =   {  
+                            'tid': instance.task_id,
+                            'tnm': instance.task_name,
+                            'a_ids': instance.approver_ids,
+                            'a_nms': instance.approver_names,
+                            'r_id': instance.requester_id,
+                            'r_nm': instance.requester_nm,
+                            'st': instance.task_status,                            
+                            'co': instance.created_on,
+                            'mm_id': instance.mmid,
+                            'mid': instance.mid,
+                            'at': instance.action_type
+                        }
+                response_data.append(row)
+            logger.info("Response data created")
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(response_data, request)
+
+            return paginator.get_paginated_response(paginated_response_data, msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetTasksView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetTaskByIdView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description='Get Task by Id for Master Management UI',
+        manual_parameters=[
+            openapi.Parameter('tid', openapi.IN_QUERY,
+                              type=openapi.TYPE_STRING, description='task id'),
+            openapi.Parameter('mmid', openapi.IN_QUERY,
+                              type=openapi.TYPE_STRING, description='master mapper id'),
+            openapi.Parameter('mid', openapi.IN_QUERY,
+                              type=openapi.TYPE_STRING, description='master id'),
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self, request):
+        try:
+            logger.info("Get Task by id for Master Management UI started")    
+
+            # read data sent in parameters
+            task_id = request.GET.get('tid') # requesterId_datetime
+            master_mapper_id = request.GET.get('mmid')
+            master_id = request.GET.get('mid')
+            logger.info('Read parameters for API')
+
+            task_instance = TaskInstances.objects.filter(task_id = task_id, master_mapper_id = master_mapper_id).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
+            print('task_instances', task_instance)
+
+            master_name = task_instance[0]['master_mapper__display_name']
+
+            response_data = []
+            if 'buff' in master_name.lower():
+                tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance__task_id = task_id).values('task_instance__task_id','action_type','buffer_code','buffer_desc','buffer_size','SLT','MLT','is_blue','is_approved','is_reverted','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
+                print('tasks', tasks)  
+                for task in tasks:
+                    print(task)
+                    row =   {  
+                                'at': task['action_type'],
+                                'bcd': task['buffer_code'],
+                                'bsz': task['buffer_size'],
+                                'bd': task['buffer_desc'],
+                                'slt': task['SLT'],
+                                'mlt': task['MLT'],
+                                'ib': task['is_blue'],
+                                'bt_id': task['buffer_type_id'],
+                                'bt': task['buffer_type__buffer_type'],
+                                'btd': task['buffer_type__buffer_type_desc'],
+                                'tid': task['task_instance__task_id']
+                            }
+                    response_data.append(row)
+            logger.info("Response data created")
+            
+            
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(response_data, request)
+
+            return paginator.get_paginated_response(paginated_response_data, msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)

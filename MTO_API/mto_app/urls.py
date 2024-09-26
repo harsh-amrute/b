@@ -14,7 +14,7 @@ TrendOfFailureReasonsView)
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
 
-from .views import (AddBufferMasterView, BufferMasterView, DeptMasterView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetMasterManagementDataView, OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, 
+from .views import (AddBufferMasterView, BufferMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetDraftInstancesView, GetMasterManagementDataView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView)
 
 urlpatterns = [
@@ -98,4 +98,11 @@ urlpatterns = [
     path('GetMasterManagementData/',GetMasterManagementDataView.as_view(),name='Get Master Management Data'),
     path('GetBufferMasterForMasterMgmt/',GetBufferMasterForMasterMgmtView.as_view(),name='Get Buffer Master data for Master Management'),
     path('GetBufferTypeMaster/',GetBufferTypeMasterView.as_view(),name='Get Buffer Type Master data'),
+    path('SaveBufferMasterDraft/',SaveBufferMasterDraftView.as_view(),name='Save Buffer Master draft'),
+    path('GetDraftInstances/',GetDraftInstancesView.as_view(),name='Get Draft Instances'),
+    path('GetBufferDraftData/',GetBufferDraftDataView.as_view(),name='Get Buffer Draft data'),
+    path('SaveBufferMasterTask/',SaveBufferMasterTaskView.as_view(),name='Save buffer master tasks / master changes for approval'),
+    path('UpdateBufferMasterDraftView/',UpdateBufferMasterDraftView.as_view(),name='Update Buffer Master Draft'),
+    path('GetTasks/',GetTasksView.as_view(),name='Get MDM tasks'),
+    path('GetTaskById/',GetTaskByIdView.as_view(),name='Get MDM task by Id'),
 ]

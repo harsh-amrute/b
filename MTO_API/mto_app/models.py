@@ -1923,8 +1923,9 @@ class MasterMapper(models.Model):
     master_id = models.IntegerField()
     master_name = models.CharField(max_length=100, null= True, blank=True)
     display_name = models.CharField(max_length=100, null= True, blank=True)
-    vf_table_name = models.CharField(max_length=100, null= True, blank=True)
-    draft_table_name = models.CharField(max_length=100, null= True, blank=True)
+    vf_table_name = models.CharField(max_length=200, null= True, blank=True)
+    draft_table_name = models.CharField(max_length=200, null= True, blank=True)
+    task_table_name = models.CharField(max_length=200, null= True, blank=True)
     change_log_tbl_name = models.CharField(max_length=200, null= True, blank=True)
     is_valid = models.BooleanField() 
   
@@ -2054,6 +2055,75 @@ class TaskActionTypeMaster(models.Model):
 
     def __str__(self):
         return f'{self.action_type_id}-{self.action_type_desc}'
+
+# ========================================================
+# TaskActionStatusMaster model
+# ========================================================
+class TaskActionStatusMaster(models.Model):
+    task_status_id = models.IntegerField()
+    task_status_desc = models.CharField(max_length=1000, null= True, blank=True)
+
+    class Meta:
+        db_table = 'Task_ActionStatusMaster'
+
+    def __str__(self):
+        return f'{self.task_status_id}-{self.task_status_desc}'
+
+# ========================================================
+# TaskActionTypeMaster model
+# ========================================================
+class TaskActionTypeMaster(models.Model):
+    action_type_id = models.IntegerField()
+    action_type_desc = models.CharField(max_length=1000, null= True, blank=True)
+
+    class Meta:
+        db_table = 'Task_ActionTypeMaster'
+
+    def __str__(self):
+        return f'{self.action_type_id}-{self.action_type_desc}'
+
+# ========================================================
+# TaskStatus model
+# ========================================================
+class TaskInstances(models.Model):
+    task_id = models.CharField(max_length=200)
+    created_on = models.DateTimeField()
+    task_name = models.CharField(max_length=200)
+    approver_ids = models.CharField(max_length=100)
+    approver_names = models.CharField(max_length=500)
+    requester_id = models.IntegerField() 
+    requester_name = models.CharField(max_length=100)
+    task_status = models.IntegerField()
+    master_mapper = models.ForeignKey(MasterMapper, on_delete=models.RESTRICT, related_name='task_instances_masyter_mapper')
+    action_type = models.BooleanField(default=False)   
+
+    class Meta:
+        db_table = 'Task_Instances'
+
+    def __str__(self):
+        return f'{self.task_id}'
+
+# ========================================================
+# TaskBufferMaster model
+# ========================================================
+class TaskBufferMaster(models.Model):
+    task_instance = models.ForeignKey(TaskInstances, on_delete=models.RESTRICT, related_name='task_master_buffer_task_instances')
+    action_type = models.IntegerField()
+    buffer_code = models.CharField(max_length=100)
+    buffer_desc = models.CharField(max_length=200)
+    buffer_size = models.IntegerField()
+    slt = models.IntegerField(null= True, blank=True) 
+    mlt = models.IntegerField(null= True, blank=True) 
+    is_blue = models.BooleanField(default=False)
+    buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='task_master_buffer_master_buffer_type')
+    is_approved = models.BooleanField(default=False)
+    is_reverted = models.BooleanField(default=False)    
+
+    class Meta:
+        db_table = 'Task_BufferMaster'
+
+    def __str__(self):
+        return f'{self.task_id}'
 
 # =======================================================
 # BOM Tables
