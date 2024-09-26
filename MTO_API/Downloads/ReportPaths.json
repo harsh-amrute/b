@@ -1,0 +1,63 @@
+{
+    "VflowService": {
+      "path": "C:\\Users\\yash.kesharwani\\Downloads\\bmReport_analytics.zip",
+      "downloadName": "VflowService.zip",
+      "reportName": "VFlow Service Report",
+      "fileType":"application/zip"
+    },
+    "NMSAddNewSKULoc": {
+      "path": "F:\\\\Download Reports\\\\UIUploadLogs\\NMSAddNewSKULocLog.zip",
+      "downloadName": "NMSAddNewSKULocLog.zip",
+      "reportName": "UI Upload Logs - Add New SKU-Loc",
+      "fileType": "application/zip"
+    },
+    "NMSModifySKULoc": {
+      "path": "F:\\\\Download Reports\\\\UIUploadLogs\\NMSModifySKULocLog.zip",
+      "downloadName": "NMSModifySKULocLog.zip",
+      "reportName": "UI Upload Logs - Modify SKU-Loc",
+      "fileType": "application/zip"
+    },
+    "NMSRemoveSKULoc": {
+      "path": "F:\\\\Download Reports\\\\UIUploadLogs\\NMSRemoveSKULocLog.zip",
+      "downloadName": "NMSRemoveSKULocLog.zip",
+      "reportName": "UI Upload Logs - Remove SKU-Loc",
+      "fileType": "application/zip"
+    },
+    "NMSSKUMaster": {
+      "path": "F:\\\\Download Reports\\\\UIUploadLogs\\NMSSKUMasterLog.zip",
+      "downloadName": "NMSSKUMasterLog.zip",
+      "reportName": "UI Upload Logs - SKU Master",
+      "fileType": "application/zip"
+    },
+    "NMSLocMaster": {
+      "path": "F:\\\\Download Reports\\\\UIUploadLogs\\NMSLocMasterLog.zip",
+      "downloadName": "NMSLocMasterLog.zip",
+      "reportName": "UI Upload Logs - Location Master",
+      "fileType": "application/zip"
+    },
+    "NMSMOQMaster": {
+      "path": "F:\\\\Download Reports\\\\UIUploadLogs\\NMSMOQMasterLog.zip",
+      "downloadName": "NMSMOQMasterLog.zip",
+      "reportName": "UI Upload Logs - MOQ Master",
+      "fileType": "application/zip"
+    },
+    "NMSSOBMaster": {
+      "path": "F:\\\\Download Reports\\\\UIUploadLogs\\NMSSOBMasterLog.zip",
+      "downloadName": "NMSSOBMasterLog.zip",
+      "reportName": "UI Upload Logs - SOB Master",
+      "fileType": "application/zip"
+    },
+    "ForceNormChangeUpload": {
+      "path": "F:\\\\Download Reports\\\\UIUploadLogs\\ForceNormChangeUploadLog.zip",
+      "downloadName": "ForceNormChangeUploadLog.zip",
+      "reportName": "UI Upload Logs - Force Norm Change",
+      "fileType": "application/zip"
+    },
+    "InputData": {
+      "path": "F:\\\\Download Reports\\InputData.zip",
+      "downloadName": "InputData.zip",
+      "reportName": "Input Data",
+      "fileType": "application/zip"
+    }
+  }
+  
