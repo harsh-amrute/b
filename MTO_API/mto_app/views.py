@@ -1471,22 +1471,26 @@ class SaveBufferMasterTaskView(APIView):
             date_time = datetime.now().strftime("%Y%m%d%H%M%S")
             new_task_id = user_id +'_'+ date_time
             logger.info('current date time is assigned to a variable')
-           
+
+            #get action type instance
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            logger.info('Fetched action type instance')
+
             #create draft buffer data instances
             buffer_task_instances = []         
 
             with transaction.atomic():
                     TaskInstances.objects.create(
                         task_id=new_task_id,
-                        created_on=datetime.now(),  # Use timezone.now() instead of datetime.now()
-                        task_name='Add_Buffer_Master',
+                        created_on=datetime.now(),
+                        task_name='Add - Buffer Master',
                         approver_ids='Approver Id list',
                         approver_names='Approver Name List',
                         requester_id=user_id,
                         requester_name=user_name,
                         task_status=task_status_instance,
                         master_mapper=master_mapper_instance,
-                        action_type=1
+                        action_type=action_type_instance
                     )
                     logger.info('Task Instance created')
                     new_task_instance = TaskInstances.objects.filter(task_id = new_task_id)[0]
@@ -1505,7 +1509,8 @@ class SaveBufferMasterTaskView(APIView):
                                                     buffer_type = buffer_type_instance,
                                                     status = task_status_instance,
                                                     comments = None,
-                                                    approved_by = None,
+                                                    approver_id = None,
+                                                    approver_name = None,
                                                     is_approved = False,
                                                     approved_on = None
                                                 )
@@ -1581,23 +1586,24 @@ class GetTasksView(APIView):
         try:
             logger.info("Get Task Instances for Master Management UI started")    
           
-            task_instances = TaskInstances.objects.prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name') ).values('id','task_id','task_name','approver_ids','approver_names','requester_id','requester_nm','task_status','created_on','mmid','mid','action_type')
-
+            task_instances = TaskInstances.objects.prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('task_status').annotate(tsd=F('task_status__task_status_desc')).values('id','task_id','task_name','approver_ids','approver_names','requester_id','requester_name','task_status','tsd','created_on','mmid','mid','mnm','dnm')
             #create response data
             response_data = []
             for instance in task_instances:
                 row =   {  
-                            'tid': instance.task_id,
-                            'tnm': instance.task_name,
-                            'a_ids': instance.approver_ids,
-                            'a_nms': instance.approver_names,
-                            'r_id': instance.requester_id,
-                            'r_nm': instance.requester_nm,
-                            'st': instance.task_status,                            
-                            'co': instance.created_on,
-                            'mm_id': instance.mmid,
-                            'mid': instance.mid,
-                            'at': instance.action_type
+                            'tid': instance['task_id'],
+                            'tnm': instance['task_name'],
+                            'a_ids': instance['approver_ids'],
+                            'a_nms': instance['approver_names'],
+                            'r_id': instance['requester_id'],
+                            'r_nm': instance['requester_name'],
+                            'st': instance['task_status'],
+                            'std':instance['tsd'],
+                            'co': instance['created_on'],
+                            'mm_id': instance['mmid'],
+                            'mid': instance['mid'],
+                            'mnm': instance['mnm'],
+                            'mdnm': instance['dnm']
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -1610,8 +1616,6 @@ class GetTasksView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in GetTasksView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-
-
 
 class GetTaskByIdView(APIView):
     pagination = CustomPagination

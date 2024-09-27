@@ -2000,7 +2000,7 @@ class BufferMasterDraft(models.Model):
 # TaskActionStatusMaster model
 # ========================================================
 class TaskActionStatusMaster(models.Model):
-    task_status_id = models.IntegerField()
+    task_status_id = models.IntegerField(primary_key=True)
     task_status_desc = models.CharField(max_length=1000, null= True, blank=True)
 
     class Meta:
@@ -2013,7 +2013,7 @@ class TaskActionStatusMaster(models.Model):
 # TaskActionTypeMaster model
 # ========================================================
 class TaskActionTypeMaster(models.Model):
-    action_type_id = models.IntegerField()
+    action_type_id = models.IntegerField(primary_key=True)
     action_type_desc = models.CharField(max_length=1000, null= True, blank=True)
 
     class Meta:
@@ -2035,7 +2035,7 @@ class TaskInstances(models.Model):
     requester_name = models.CharField(max_length=100)
     task_status = models.ForeignKey(TaskActionStatusMaster, on_delete=models.RESTRICT, related_name='task_action_status_master_task_instances')
     master_mapper = models.ForeignKey(MasterMapper, on_delete=models.RESTRICT, related_name='task_instances_masyter_mapper')
-    action_type = models.BooleanField(default=False)   
+    action_type = models.ForeignKey(TaskActionTypeMaster, on_delete=models.RESTRICT, related_name='task_action_type_master_task_instances')   
 
     class Meta:
         db_table = 'Task_Instances'
@@ -2058,7 +2058,8 @@ class TaskBufferMaster(models.Model):
     status = models.ForeignKey(TaskActionStatusMaster, on_delete=models.RESTRICT, related_name='task_action_status_master_task_buffer_master')
     comments = models.CharField(max_length=500, null= True, blank=True)
     is_approved = models.BooleanField(default=False)
-    approved_by = models.CharField(max_length=100, null= True, blank=True)
+    approver_id = models.IntegerField(null= True, blank=True)
+    approver_name = models.CharField(max_length=100, null= True, blank=True)
     approved_on = models.DateTimeField(null= True, blank=True)  
 
     class Meta:
