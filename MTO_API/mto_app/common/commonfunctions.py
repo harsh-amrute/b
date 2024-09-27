@@ -32,10 +32,10 @@ conditional_operators = {
 class CustomPagination(PageNumberPagination):
     page_size = 15
     page_size_query_param = 'page_size'
-    max_page_size = 1000
+    max_page_size = 100000
 
     def get_paginated_response(self, data, msg, status_code):
-        total_pages = math.ceil(self.page.paginator.count / self.page_size)
+        total_pages = math.ceil(self.page.paginator.count / self.page.paginator.per_page)
 
         return api_response(
             data={
@@ -44,7 +44,7 @@ class CustomPagination(PageNumberPagination):
                     'previous': self.get_previous_link()
                 },
                 'count': self.page.paginator.count,
-                'nop': total_pages,
+                'nop': total_pages,  # 'nop' refers to number of pages
                 'results': data
             },
             msg=msg,

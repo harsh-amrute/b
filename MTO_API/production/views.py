@@ -2675,6 +2675,13 @@ class DeptWiseBMReportView(APIView):
                 high_ageing_dept_flag = False
                 if order_batch_details:
                     high_ageing_dept_flag = True
+                order_qty = 0
+                if order.get('allocated_qty') and order.get('pending_qty'):
+                    order_qty = (order.get('allocated_qty',0) + order.get('pending_qty',0))  
+                elif order.get('allocated_qty'):
+                    order_qty = order.get('allocated_qty')
+                else:
+                    order_qty= order.get('pending_qty')
                 combined_data = {
                     'bpp': order['bpp'],
                     'ot': order['order_type'],
@@ -2686,7 +2693,7 @@ class DeptWiseBMReportView(APIView):
                     'ok': order['order_key'],
                     'ic': order['item_code'],
                     'id': order['item_desc'],
-                    'oq': order['allocated_qty'],
+                    'oq': order_qty,
                     'maj' : order['major_r_desc'],
                     'min' : order['minor_r_desc'],
                     'woh': wip.get('woh', 0),
