@@ -10,7 +10,7 @@ from django.db.models import F, Max
 from django.db import transaction
 from .models import *
 import logging
-import datetime
+from datetime import datetime
 from enum import Enum
 import json
 import os
@@ -403,7 +403,7 @@ class UpdateUserwiseUIReportConfigurationView(APIView):
             if existing_record:
                 UserwiseUIReportConfigurations.objects.filter(user_name = user_name, report_name_id = report_name_id).update(columns_settings = column_setting)
             else:
-                UserwiseUIReportConfigurations.objects.create(user_name = user_name, report_name_id = report_name_id, columns_settings = column_setting, updated_on = datetime.datetime.utcnow())
+                UserwiseUIReportConfigurations.objects.create(user_name = user_name, report_name_id = report_name_id, columns_settings = column_setting, updated_on = datetime.now())
             logger.info('All records updated successfully')
             return api_response(msg='All records updated successfully', status_code=status.HTTP_200_OK)
         except Exception as e:
@@ -1417,32 +1417,30 @@ class SaveBufferMasterTaskView(APIView):
     @swagger_auto_schema(
         operation_description="Save BufferMaster task for Master Mgmt UI",
         request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'mid': openapi.Schema(type=openapi.TYPE_STRING, description='Master Id'), #501
-                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
-                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User id'),
-                    'buffData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'bcd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
-                                'bsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
-                                'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Description'),
-                                'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
-                                'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
-                                'ib': openapi.Schema(type=openapi.TYPE_INTEGER, description='Is Blue Buffer'),
-                                'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id')
-                            },
-                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt']
-                        )
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #501
+                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User id'),
+                'buffData':  openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'bcd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
+                            'bsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
+                            'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Description'),
+                            'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
+                            'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
+                            'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
+                            'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id')
+                        },
+                        required=['bcd', 'bsz', 'bd', 'slt', 'mlt', 'ib', 'bt']
                     )
-                },
-                required=['mid', 'unm', 'buffData']
-            )
+                )
+            },
+            required=['mid', 'unm', 'uid', 'buffData']
+
         ),
         responses={
             200: BufferMasterSerializer(many=True),
@@ -1453,80 +1451,73 @@ class SaveBufferMasterTaskView(APIView):
 
     def put(self, request):
         try:
-            # this api will save data in TaskBufferMaster and TaskBufferMasterHistory models
+            # this api will save data in TaskBufferMaster model
             # read data sent in parameters
-            for data in request.data:
-                user_id = data.get('uid')
-                user_name = data.get('unm')
-                param_master_id = data.get('mid')
-                buffers_to_be_added = data.get('buffData', [])
+            user_id = request.data.get('uid')
+            user_name = request.data.get('unm')
+            param_master_id = request.data.get('mid')
+            buffers_to_be_added = request.data.get('buffData', [])
             logger.info('Read parameters for API')
-         
-            # read MDM confog data
-            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name')
-            master_mapper_id = master_mapper_data[0]['id']
-            logger.info('Fetched Master Mapper data') 
 
-            new_task_id = master_mapper_id +'_'+ datetime.now().strftime("%Y%m%d%H%M%S")
-            #create buffer draft instance
-            task_instance = TaskInstances(  task_id= new_task_id,
-                                            created_on = datetime.now(),
-                                            task_name='Add_Buffer_Master',
-                                            approver_ids='Approver Id list',
-                                            approver_names='Approver Name List',
-                                            requester_id = 1,
-                                            requester_name = 'shilpa', 
-                                            task_status = 1,
-                                            master_mapper = master_mapper_id,
-                                            action_type = 1
-                                        )
+            # get master mapper instance
+            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id)[0]
+            logger.info('Fetched Master Mapper instance')
 
+            #get task status instance
+            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc = 'Pending')[0]
+            logger.info('Fetched Task Status instance')
+            
+            #get current date time
+            date_time = datetime.now().strftime("%Y%m%d%H%M%S")
+            new_task_id = user_id +'_'+ date_time
+            logger.info('current date time is assigned to a variable')
+           
             #create draft buffer data instances
-            buffer_task_instances = []
-            buffer_task_history_instances = []
-            for buffer in buffers_to_be_added:
-                buffer_task_instance =  TaskBufferMaster(
-                                            ask_id = new_task_id,
-                                            action_type=1, #to be done
-                                            buffer_code = buffer.bcd,
-                                            buffer_size = buffer.bsz,
-                                            buffer_description = buffer.bd,
-                                            SLT = buffer.slt,
-                                            MLT = buffer.mlt,
-                                            is_blue = buffer.ib,
-                                            buffer_type_id = buffer.bt,
-                                            is_approved = False,
-                                            is_reverted = False
-                                        )
-                buffer_task_instances.append(buffer_task_instance)
-                # buffer_task_history_instance =  TaskBufferMasterHistory(
-                #                             ask_id = new_task_id,
-                #                             action_type=1, #to be done
-                #                             buffer_code = buffer.bcd,
-                #                             buffer_size = buffer.bsz,
-                #                             buffer_description = buffer.bd,
-                #                             SLT = buffer.slt,
-                #                             MLT = buffer.mlt,
-                #                             is_blue = buffer.ib,
-                #                             buffer_type_id = buffer.bt,
-                #                             approver_ids = 'list of ids', #to be done
-                #                             status = False,
-                #                             comments = None,
-                #                             approved_by = None,
-                #                             requested_by = user_name
-                #                         )
-                # buffer_task_history_instances.append(buffer_task_history_instance)
+            buffer_task_instances = []         
 
             with transaction.atomic():
-                    TaskInstances.objects.create(task_instance)
+                    TaskInstances.objects.create(
+                        task_id=new_task_id,
+                        created_on=datetime.now(),  # Use timezone.now() instead of datetime.now()
+                        task_name='Add_Buffer_Master',
+                        approver_ids='Approver Id list',
+                        approver_names='Approver Name List',
+                        requester_id=user_id,
+                        requester_name=user_name,
+                        task_status=task_status_instance,
+                        master_mapper=master_mapper_instance,
+                        action_type=1
+                    )
+                    logger.info('Task Instance created')
+                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id)[0]
+                    logger.info('Fetched new Task Instance')
+
+                    for buffer in buffers_to_be_added:
+                        buffer_type_instance = BufferTypeMaster.objects.filter(buffer_type_id = buffer['bt'], is_valid = True)[0]
+                        buffer_task_instance =  TaskBufferMaster(
+                                                    task_instance = new_task_instance,
+                                                    buffer_code = buffer['bcd'],
+                                                    buffer_size = buffer['bsz'],
+                                                    buffer_desc = buffer['bd'],
+                                                    slt = buffer['slt'],
+                                                    mlt = buffer['mlt'],
+                                                    is_blue = buffer['ib'],
+                                                    buffer_type = buffer_type_instance,
+                                                    status = task_status_instance,
+                                                    comments = None,
+                                                    approved_by = None,
+                                                    is_approved = False,
+                                                    approved_on = None
+                                                )
+                        buffer_task_instances.append(buffer_task_instance)
+
                     TaskBufferMaster.objects.bulk_create(buffer_task_instances)
-                    # TaskBufferMasterHistory.objects.bulk_create(buffer_task_history_instances)
+                    logger.info('Buffer master tasks created')
             logger.info('Buffer master tasks saved')
 
             return api_response(msg='Buffer master tasks saved successfully', status_code=status.HTTP_200_OK)
-
         except Exception as ex:
-            logger.error(f"Exception occurred in GetTasksView: {str(ex)}")
+            logger.error(f"Exception occurred in SaveBufferMasterTaskView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
 
 class UpdateBufferMasterDraftView(APIView):
