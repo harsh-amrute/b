@@ -1584,9 +1584,15 @@ class GetTasksView(APIView):
 
     def get(self, request):
         try:
-            logger.info("Get Task Instances for Master Management UI started")    
+            logger.info("Get Task Instances for Master Management UI started") 
+
+            task_statuses = TaskActionStatusMaster.objects.values('task_status_id','task_status_desc')
+            task_status_list = []
+            for task_status in task_statuses:
+                if 'pending' in task_status['task_status_desc'].lower() or 'partial' in task_status['task_status_desc'].lower():
+                    task_status_list.append(task_status['task_status_desc'])
           
-            task_instances = TaskInstances.objects.prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('task_status').annotate(tsd=F('task_status__task_status_desc')).values('id','task_id','task_name','approver_ids','approver_names','requester_id','requester_name','task_status','tsd','created_on','mmid','mid','mnm','dnm')
+            task_instances = TaskInstances.objects.prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('task_status').annotate(tsd=F('task_status__task_status_desc')).filter(task_status__task_status_desc__in = task_status_list).values('id','task_id','task_name','approver_ids','approver_names','requester_id','requester_name','task_status','tsd','created_on','mmid','mid','mnm','dnm')
             #create response data
             response_data = []
             for instance in task_instances:
@@ -1625,9 +1631,7 @@ class GetTaskByIdView(APIView):
             openapi.Parameter('tid', openapi.IN_QUERY,
                               type=openapi.TYPE_STRING, description='task id'),
             openapi.Parameter('mmid', openapi.IN_QUERY,
-                              type=openapi.TYPE_STRING, description='master mapper id'),
-            openapi.Parameter('mid', openapi.IN_QUERY,
-                              type=openapi.TYPE_STRING, description='master id'),
+                              type=openapi.TYPE_STRING, description='master mapper id')
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -1642,37 +1646,36 @@ class GetTaskByIdView(APIView):
             # read data sent in parameters
             task_id = request.GET.get('tid') # requesterId_datetime
             master_mapper_id = request.GET.get('mmid')
-            master_id = request.GET.get('mid')
             logger.info('Read parameters for API')
 
+            #get task instaces
             task_instance = TaskInstances.objects.filter(task_id = task_id, master_mapper_id = master_mapper_id).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
-            print('task_instances', task_instance)
+            logger.info('Fetched task data based on task id and master mapper id')
 
+            #get master name
             master_name = task_instance[0]['master_mapper__display_name']
+            logger.info('Get master name into master_name')
 
             response_data = []
+            #create response data
             if 'buff' in master_name.lower():
-                tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance__task_id = task_id).values('task_instance__task_id','action_type','buffer_code','buffer_desc','buffer_size','SLT','MLT','is_blue','is_approved','is_reverted','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
-                print('tasks', tasks)  
+                tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance__task_id = task_id).values('task_instance__id','task_instance__task_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
                 for task in tasks:
-                    print(task)
                     row =   {  
-                                'at': task['action_type'],
                                 'bcd': task['buffer_code'],
                                 'bsz': task['buffer_size'],
                                 'bd': task['buffer_desc'],
-                                'slt': task['SLT'],
-                                'mlt': task['MLT'],
+                                'slt': task['slt'],
+                                'mlt': task['mlt'],
                                 'ib': task['is_blue'],
                                 'bt_id': task['buffer_type_id'],
                                 'bt': task['buffer_type__buffer_type'],
                                 'btd': task['buffer_type__buffer_type_desc'],
-                                'tid': task['task_instance__task_id']
+                                'tid': task['task_instance__task_id'],
+                                'mmid': master_mapper_id
                             }
                     response_data.append(row)
             logger.info("Response data created")
-            
-            
 
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(response_data, request)
