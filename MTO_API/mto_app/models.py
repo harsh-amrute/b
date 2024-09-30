@@ -2578,3 +2578,24 @@ class BMReportAnalytics(models.Model):
     
     def __str__(self):
         return f'{self.type} - {self.color}'
+
+# ========================================================
+# RuntimeReports
+# ========================================================
+class RuntimeReports(models.Model):
+    reportName = models.CharField(max_length=50)
+    query = models.CharField(max_length=500)
+    headerList = models.CharField(max_length=500)
+    fileName = models.CharField(max_length=50)
+    destinationFolder = models.CharField(max_length=500)
+    compression = models.BooleanField()
+    extension = models.CharField(max_length=10)
+    delimiter = models.CharField(max_length=10, null=True)  
+    deleteOldFile = models.BooleanField()
+    active = models.BooleanField()
+    lastGeneratedFileName = models.CharField(max_length=50, null=True)  
+
+    class Meta:
+        db_table = 'RuntimeReports'
+
+    

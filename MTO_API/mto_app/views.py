@@ -1027,23 +1027,37 @@ class GetBufferTypeMasterView(APIView):
             return api_response(msg=f'An exception has occurred in fetching Buffer Type Master due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 class AddBufferMasterView(APIView):
-
     @swagger_auto_schema(
         operation_description="Add buffer to buffer master",
         request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY, 
+            type=openapi.TYPE_ARRAY,
             items=openapi.Schema(
-                    type=openapi.TYPE_OBJECT,           
+                type=openapi.TYPE_OBJECT,
                 properties={
-                    'cd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
-                    'nm': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Name'),
-                    'sz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
-                    'tp': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type'),
-                    'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
-                    'st': openapi.Schema(type=openapi.TYPE_BOOLEAN, description="Status - Active/ Inactive")
+                    'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),#requesterId_datetime
+                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'),
+                    'buffData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'bcd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
+                                'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Name'),
+                                'bsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
+                                'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
+                                'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
+                                'bt_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
+                                'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
+                                # 'st': openapi.Schema(type=openapi.TYPE_BOOLEAN, description="Status - Active/ Inactive")
+                            },
+                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt_id'] #,'st'
+                        )
+                    )
                 },
-                required=['cd', 'nm', 'sz', 'tp', 'ib', 'st']
-            )      
+                required=['mid','uid', 'unm','mmid','buffData']
+            )
         ),
         responses={
             200: openapi.Response(description="Successful response"),
@@ -1054,48 +1068,90 @@ class AddBufferMasterView(APIView):
     def put(self, request):
         try:
             logger.info("Add Buffer to Master Processing started")
+            # update task intance   /  task buffer master /  buffer master
 
-            buffer_data = request.data
+            #get current datetime
+            date_time = datetime.now()
+
+            # read data sent in parameters
+            for data in request.data:
+                task_id = data.get('tid')
+                user_id = data.get('uid')
+                user_name = data.get('unm')
+                master_mapper_id = data.get('mmid')
+                buffers_to_be_added = data.get('buffData', [])
             logger.info('Read parameters for API')
 
-            buffer_type_instances = BufferTypeMaster.objects.filter(is_valid = True).values('buffer_type_id')
-            logger.info('fetched buffer type master data')            
+            task_action_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc = 'Approved').first()
+            logger.info('fetched action status instance for action Approved')
+            #update task Instance
+            task_instances = TaskInstances.objects.filter(task_id = task_id, master_mapper_id = master_mapper_id)
+            for task in task_instances:
+                task_instance_id = task.id
+                task.task_status = task_action_status_instance
+            logger.info('Fetched task instance to be updated')
 
+            #update Task_BufferMaster
+            buffer_master_tasks = TaskBufferMaster.objects.filter(task_instance_id = task_instance_id)
+            for task in buffer_master_tasks:
+                task.is_approved = True
+                task.approver_id = user_id
+                task.approver_name =  user_name
+                task.status = task_action_status_instance
+                task.approved_on = date_time
+
+            fields_to_update_buffer_tasks = {   'is_approved',
+                                                'approver_id',
+                                                'approver_name',
+                                                'status',
+                                                'approved_on'
+                                            }
+            
+            #update BufferMaster
+            #no need to send buffer data
+            # get buffer data from buffer task table and insert into buffer master
             max_buffer_id =  BufferMaster.objects.order_by('buffer_id').last().buffer_id
             logger.info('Fetched max buffer id from Buffer Master')
+
             # set new buffer id
             if max_buffer_id:
                 new_buffer_id = max_buffer_id + 1
             else:
                 new_buffer_id = 1
-
+            
             buffers_to_create = []
-            for buffer in buffer_data:
+            for buffer in buffers_to_be_added:
+                print('new_buffer_id',new_buffer_id)
+                buffer_type_instance = BufferTypeMaster.objects.filter(is_valid = True, buffer_type_id = buffer['bt_id']).first()
+                logger.info('fetched buffer type master data')            
                 buffers_to_create.append(
                                 BufferMaster(
                                     buffer_id = new_buffer_id,
-                                    buffer_code = buffer['cd'],
-                                    buffer_desc = buffer['nm'],
-                                    buffer_size = buffer['sz'],
-                                    slt = 0,
-                                    mlt = 0,
+                                    buffer_code = buffer['bcd'],
+                                    buffer_desc = buffer['bd'],
+                                    buffer_size = buffer['bsz'],
+                                    slt = buffer['slt'],
+                                    mlt = buffer['mlt'],
                                     is_blue = buffer['ib'],
                                     is_valid = True,
-                                    buffer_type_id = buffer_type_instances.filter(buffer_type_id = buffer['tp'])
-                                )                                
+                                    buffer_type = buffer_type_instance
+                                )
                         )
-                new_buffer_id += 1 
+                new_buffer_id += 1                      
             logger.info('collected new buffers to be added')
 
-            if buffers_to_create:
+            with transaction.atomic():
+                TaskInstances.objects.bulk_update(task_instances, ['task_status'])
+                TaskBufferMaster.objects.bulk_update(buffer_master_tasks, fields_to_update_buffer_tasks)
                 BufferMaster.objects.bulk_create(buffers_to_create)
+
             logger.info('Added buffers to buffer master')
 
             return api_response(msg='Buffer(s) added successfully', status_code=status.HTTP_200_OK)
            
         except Exception as ex:
-            logger.error(f"Exception occurred while adding buffer: {str(ex)}")
-            return api_response(error=f"Exception occurred while adding buffer : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+            logger.error(f"Exception occurred in AddBufferMasterView: {str(ex)}")
+            return api_response(error=f"Exception occurred in AddBufferMasterView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
 
 class GetMasterManagementDataView(APIView):
 
