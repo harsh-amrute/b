@@ -1152,7 +1152,7 @@ class GetMasterManagementDataView(APIView):
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
             
 class GetBufferMasterForMasterMgmtView(APIView):
-    pagination = CustomPagination
+    #pagination = CustomPagination
     @swagger_auto_schema(
         operation_description="Get BufferMaster data for Master Mgmt UI",
          manual_parameters=[
@@ -1167,7 +1167,6 @@ class GetBufferMasterForMasterMgmtView(APIView):
 
     def put(self, request):
         try:
-            #read master ID sent in parameter
             param_master_id = request.GET.get('masterId')
             logger.info('Read master id sent in parameter')
         
@@ -1199,10 +1198,7 @@ class GetBufferMasterForMasterMgmtView(APIView):
                 col_code_wise_buffer_data.append(new_entry)
             logger.info("created a buffer data collection based on column code")
 
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(col_code_wise_buffer_data, request)
-
-            return paginator.get_paginated_response(paginated_response_data, msg="Master Buffer data fetched successfully", status_code=status.HTTP_200_OK)         
+            return api_response(col_code_wise_buffer_data, msg="Master Buffer data fetched successfully", status_code=status.HTTP_200_OK)         
 
         except Exception as e:
             logger.error(f"Exception occurred GetBufferMasterForMasterMgmtView: {str(e)}")
@@ -1232,8 +1228,9 @@ class SaveBufferMasterDraftView(APIView):
             items=openapi.Schema(
                 type=openapi.TYPE_OBJECT,
                 properties={
-                    'mid': openapi.Schema(type=openapi.TYPE_STRING, description='Master Id'),
+                    'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'),
                     'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
                     'buffData':  openapi.Schema(
                         type=openapi.TYPE_ARRAY,
                         items=openapi.Schema(
@@ -1251,7 +1248,7 @@ class SaveBufferMasterDraftView(APIView):
                         )
                     )
                 },
-                required=['mid', 'unm', 'buffData']
+                required=['mid', 'unm', 'uid', 'buffData']
             )
         ),
         responses={
@@ -1266,49 +1263,58 @@ class SaveBufferMasterDraftView(APIView):
             # read data sent in parameters
             for data in request.data:
                 user_name = data.get('unm')
+                user_id = data.get('uid')
                 param_master_id = data.get('mid')
                 buffers_to_be_added = data.get('buffData', [])
             logger.info('Read parameters for API')
          
             # read MDM confog data
-            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name')
-            master_mapper_id = master_mapper_data[0]['id']
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name').first()
+            # master_mapper_id = master_mapper_data['id']
             logger.info('Fetched Master Mapper data')
 
-            max_draft_instance_id = DraftInstances.objects.aggregate(Max('id'))['id__max']
-            #create buffer draft instance
-            draft_instance = DraftInstances(draft_id= max_draft_instance_id + 1,
-                                            action_type=1,
-                                            draft_by=user_name,
-                                            last_modified_on=datetime.now(),
-                                            user_name=user_name,
-                                            search_keys = master_mapper_data[0]['display_name'],
-                                            created_on = datetime.now(), 
-                                            master_mapper_id = master_mapper_id
-                                            )
+            # get master mapper instance
+            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id)[0]
+            logger.info('Fetched Master Mapper instance')
 
-            #create draft buffer data instances
-            row_id = 1
-            buffer_draft_data_instances = []
-            for buffer in buffers_to_be_added:
-                buffer_draft_data_instance = BufferMasterDraft(
-                                            row_id=row_id,
-                                            activity_type=1, #to be done
-                                            buffer_id=row_id,  #column not required in this model
-                                            buffer_code = buffer.bcd,
-                                            buffer_size = buffer.bsz,
-                                            buffer_description = buffer.bd,
-                                            slt = buffer.slt,
-                                            mlt = buffer.mlt,
-                                            is_blue = buffer.ib,
-                                            buffer_type_id = buffer.bt,
-                                            draft_instance_id = max_draft_instance_id + 1
-                                        )
-                buffer_draft_data_instances.append(buffer_draft_data_instance)
-                row_id +=1
+            #get current date time
+            date_time = datetime.now().strftime("%Y%m%d%H%M%S")
+            new_draft_id = user_id +'_'+ date_time
+            logger.info('current date time is assigned to a variable')
+
+            #get action type instance
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            logger.info('Fetched action type instance')
 
             with transaction.atomic():
-                    DraftInstances.objects.create(draft_instance)
+                    DraftInstances.objects.create(
+                                                    draft_id= new_draft_id, 
+                                                    draft_name = 'Add - Buffer Master',
+                                                    action_type=action_type_instance,
+                                                    user_name= user_name,
+                                                    user_id= user_id,
+                                                    created_on = datetime.now(),
+                                                    last_modified_on=datetime.now(),
+                                                    search_keys = master_mapper_data['display_name'],
+                                                    master_mapper = master_mapper_instance
+                                                    )
+                    #create draft buffer data instances
+                    row_id = 1
+                    buffer_draft_data_instances = []
+                    for buffer in buffers_to_be_added:
+                        buffer_draft_data_instance = BufferMasterDraft(
+                                                    row_id=row_id,
+                                                    buffer_code = buffer['bcd'],
+                                                    buffer_size = buffer['bsz'],
+                                                    buffer_desc = buffer['bd'],
+                                                    slt = buffer['slt'],
+                                                    mlt = buffer['mlt'],
+                                                    is_blue = buffer['ib'],
+                                                    buffer_type_id = buffer['bt'],
+                                                    draft_instance_id = new_draft_id
+                                                )
+                        buffer_draft_data_instances.append(buffer_draft_data_instance)
+                        row_id +=1
                     BufferMasterDraft.objects.bulk_create(buffer_draft_data_instances)
             logger.info('Draft instance and buffer data draft created')
 
@@ -1432,7 +1438,7 @@ class SaveBufferMasterTaskView(APIView):
                             'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Description'),
                             'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
                             'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
-                            'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
+                            'ib': openapi.Schema(type=openapi.TYPE_INTEGER, description='Is Blue Buffer'),
                             'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id')
                         },
                         required=['bcd', 'bsz', 'bd', 'slt', 'mlt', 'ib', 'bt']
@@ -1455,7 +1461,7 @@ class SaveBufferMasterTaskView(APIView):
             # read data sent in parameters
             user_id = request.data.get('uid')
             user_name = request.data.get('unm')
-            param_master_id = request.data.get('mid')
+            param_master_id = request.data.get('mid') #501
             buffers_to_be_added = request.data.get('buffData', [])
             logger.info('Read parameters for API')
 
@@ -1498,6 +1504,9 @@ class SaveBufferMasterTaskView(APIView):
 
                     for buffer in buffers_to_be_added:
                         buffer_type_instance = BufferTypeMaster.objects.filter(buffer_type_id = buffer['bt'], is_valid = True)[0]
+                        isBlueBuffer = False
+                        if buffer['ib'] is True:
+                            isBlueBuffer = True
                         buffer_task_instance =  TaskBufferMaster(
                                                     task_instance = new_task_instance,
                                                     buffer_code = buffer['bcd'],
@@ -1505,7 +1514,7 @@ class SaveBufferMasterTaskView(APIView):
                                                     buffer_desc = buffer['bd'],
                                                     slt = buffer['slt'],
                                                     mlt = buffer['mlt'],
-                                                    is_blue = buffer['ib'],
+                                                    is_blue = isBlueBuffer,
                                                     buffer_type = buffer_type_instance,
                                                     status = task_status_instance,
                                                     comments = None,
@@ -1705,7 +1714,6 @@ class GetAllReportDataView(APIView):
                 return api_response(data = report_data,msg="Report data has been fetched successfully",status_code=status.HTTP_200_OK)
         except Exception as e:
             return api_response(msg=f'An exception has occurred in getting all report data due to {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
-
             
 class DownloadReportFileView(APIView):
     @swagger_auto_schema(
