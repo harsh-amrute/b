@@ -2520,38 +2520,35 @@ class DeptWiseBMReportView(APIView):
     def put(self,request):
         return self.getDeptWiseBMreport(request,method = 'PUT')
 
-
     def getAnalyticsData(self, request):
         try:
+            custom_color_order = ["BLACK", "RED", "YELLOW", "GREEN", "BLUE", "WHITE"]
             analytics_data = BMReportAnalytics.objects.values()
-            analytic_data_map = {}
+            analytic_data_map = defaultdict(lambda: defaultdict(lambda: {'tc': 0, 'yc': 0}))
             for data in analytics_data:
                 type = data['type']
-                if type not in analytic_data_map:
-                    analytic_data_map[type] = {
-                        'total': {
-                            'tc_total_count': 0,
-                            'yc_total_count': 0,
-                        },
-                    }
-                color = data['color']
-                if color not in analytic_data_map[type]:
-                    analytic_data_map[type][color] = {
-                        'tc': data['today_count'] if data['today_count'] else 0,
-                        'yc': data['yesterday_count'] if data['yesterday_count'] else 0,
-                    }
-                    analytic_data_map[type]['total']['tc_total_count'] += data['today_count'] if data['today_count'] else 0
-                    analytic_data_map[type]['total']['yc_total_count'] += data['yesterday_count'] if data['yesterday_count'] else 0
+                color = data['color'].upper()                
+                analytic_data_map[type][color]['tc'] += data.get('today_count', 0)
+                analytic_data_map[type][color]['yc'] += data.get('yesterday_count', 0)                
+                analytic_data_map[type]['total']['tc'] += data.get('today_count', 0)
+                analytic_data_map[type]['total']['yc'] += data.get('yesterday_count', 0)
 
-            for type in analytic_data_map:
-                total_tc = analytic_data_map[type]['total']['tc_total_count']
-                total_yc = analytic_data_map[type]['total']['yc_total_count']
-                for color in list(analytic_data_map[type].keys()):
-                    if color == 'total':
-                        continue
-                    analytic_data_map[type][color]['tcp'] = round((analytic_data_map[type][color]['tc'] / total_tc) * 100, 2) if total_tc != 0 else 0
-                    analytic_data_map[type][color]['ycp'] = round((analytic_data_map[type][color]['yc'] / total_yc) * 100, 2) if total_yc != 0 else 0
-                analytic_data_map[type].pop('total')
+            for type, color_data in analytic_data_map.items():
+                total_tc = color_data['total']['tc']
+                total_yc = color_data['total']['yc']
+                color_data.pop('total')
+                
+                for color in color_data:
+                    color_data[color]['tcp'] = round((color_data[color]['tc'] / total_tc) * 100, 2) if total_tc != 0 else 0
+                    color_data[color]['ycp'] = round((color_data[color]['yc'] / total_yc) * 100, 2) if total_yc != 0 else 0
+                
+                sorted_colors = dict(
+                    sorted(
+                        color_data.items(),
+                        key=lambda item: custom_color_order.index(item[0]) if item[0] in custom_color_order else float('inf')
+                    )
+                )
+                analytic_data_map[type] = sorted_colors
 
             return api_response(data=analytic_data_map, msg='Data has been fetched successfully', status_code=status.HTTP_200_OK)
         except Exception as e:
