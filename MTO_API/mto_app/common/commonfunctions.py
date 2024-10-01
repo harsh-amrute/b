@@ -404,8 +404,7 @@ def get_orders_for_proc_material_coverage_for_openso_data():
 def get_orders_for_proc_rm_pm_orderwise_data():
     return OrderData.objects.filter(
         is_rm_released=False,
-        planned_release_date__lte=date.today() + timedelta(days=90),
-        planned_release_date__gte=date.today()
+        planned_release_date__lte=date.today() + timedelta(days=90)
     )
 
 # Function to handle "Prod_Dynamic_Release_Management"
