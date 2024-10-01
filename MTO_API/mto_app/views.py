@@ -1260,7 +1260,7 @@ class GetBufferMasterForMasterMgmtView(APIView):
             logger.error(f"Exception occurred GetBufferMasterForMasterMgmtView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
-def filter_buffer_data_by_params_master_mgmt(queryset, filters):   
+def filter_buffer_data_by_params_master_mgmt(queryset, filters):
           
     buffer_filters = {
         'buffer_code': filters.get('bcd', {}),
@@ -1344,8 +1344,7 @@ class SaveBufferMasterDraftView(APIView):
 
             with transaction.atomic():
                     DraftInstances.objects.create(
-                                                    draft_id= new_draft_id, 
-                                                    draft_name = 'Add - Buffer Master',
+                                                    draft_id= new_draft_id,
                                                     action_type=action_type_instance,
                                                     user_name= user_name,
                                                     user_id= user_id,
@@ -1384,6 +1383,9 @@ class GetDraftInstancesView(APIView):
     pagination = CustomPagination
     @swagger_auto_schema(
         operation_description="Get Buffer Draft data for Master Management UI",
+        manual_parameters=[
+            openapi.Parameter('uid', openapi.IN_QUERY, description="logged in user id", type=openapi.TYPE_STRING)
+        ],
          responses={
             200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No data Found"),
@@ -1393,24 +1395,31 @@ class GetDraftInstancesView(APIView):
 
     def get(self, request):
         try:
-            logger.info("Get Draft Instances for Master Management UI started")    
+            logger.info("Get Draft Instances for Master Management UI started")
+
+            param_user_id = request.GET.get('uid')
+
+            if not param_user_id:
+                logger.error("User Id parameter is required")
+                return api_response(error="User Id parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
           
-            draft_instances = DraftInstances.objects.prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name') ).values('draft_id','action_type','draft_by','last_modified_on','search_keys','created_on','mmid','mid','mnm','dnm')
+            draft_instances = DraftInstances.objects.filter(user_id = param_user_id).prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('action_type').values('draft_id','draft_name','action_type__action_type_desc','user_id','user_name','last_modified_on','search_keys','created_on','mmid','mid','mnm','dnm')
 
             #create response data
             response_data = []
             for instance in draft_instances:
                 row =   {  
-                            'did': instance.draft_id,
-                            'at': instance.action_type,
-                            'db': instance.draft_by,
-                            'lm': instance.last_modified_on,
-                            'sk': instance.search_keys,
-                            'co': instance.created_on,
-                            'mmid': instance.mmid,
-                            'mid': instance.mid,
-                            'mnm': instance.mnm,
-                            'dnm': instance.dnm
+                            'did': instance['draft_id'],
+                            'at': instance['action_type__action_type_desc'],
+                            'uid': instance['user_id'],
+                            'unm': instance['user_name'],
+                            'lm': instance['last_modified_on'],
+                            'sk': instance['search_keys'],
+                            'co': instance['created_on'],
+                            'mmid': instance['mmid'],
+                            'mid': instance['mid'],
+                            'mnm': instance['mnm'],
+                            'dnm': instance['dnm']
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -1429,7 +1438,7 @@ class GetBufferDraftDataView(APIView):
     @swagger_auto_schema(
         operation_description="Get Buffer Draft data for Master Management UI",
         manual_parameters=[
-            openapi.Parameter('did', openapi.IN_QUERY, description="Draft Id", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('did', openapi.IN_QUERY, description="Draft Id", type=openapi.TYPE_STRING),
             openapi.Parameter('mid', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER)
         ],
          responses={
@@ -1445,23 +1454,23 @@ class GetBufferDraftDataView(APIView):
             buffer_draft_id =  request.GET.get('did')
 
             #get buffer draft data
-            buffer_draft_data = BufferMasterDraft.objects.filter(draft_id = buffer_draft_id).all()
+            buffer_draft_data = BufferMasterDraft.objects.filter(draft_instance_id = buffer_draft_id).prefetch_related('buffer_type').values('row_id','buffer_code','buffer_size','buffer_desc','slt','mlt','is_blue','buffer_type__buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc','draft_instance_id','error')
             logger.info('Fetched buffer draft data')
 
             #create response data
             response_data = []
             for buffer in buffer_draft_data:
                 row =   {  
-                            'rid': buffer.row_id,
-                            'bcd': buffer.buffer_code,
-                            'bsz': buffer.buffer_size,
-                            'bd': buffer.buffer_desc,
-                            'slt': buffer.slt,
-                            'mlt': buffer.mlt,
-                            'ib': buffer.is_blue,
-                            'bt': buffer.buffer_type_id,
-                            'did': buffer.draft_instance_id,
-                            'err': buffer.error
+                            'rid': buffer['row_id'],
+                            'bcd': buffer['buffer_code'],
+                            'bsz': buffer['buffer_size'],
+                            'bd': buffer['buffer_desc'],
+                            'slt': buffer['slt'],
+                            'mlt': buffer['mlt'],
+                            'ib': buffer['is_blue'],
+                            'bt': buffer['buffer_type__buffer_type_desc'],
+                            'did': buffer['draft_instance_id'],
+                            'err': buffer['error']
                         }
                 response_data.append(row)
             logger.info("Response data created")
