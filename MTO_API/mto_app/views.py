@@ -1697,6 +1697,7 @@ class GetTasksView(APIView):
             logger.error(f"Exception occurred in GetTasksView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
 
+
 class GetTaskByIdView(APIView):
     pagination = CustomPagination
     @swagger_auto_schema(
@@ -1719,21 +1720,40 @@ class GetTaskByIdView(APIView):
 
             # read data sent in parameters
             task_id = request.GET.get('tid') # requesterId_datetime
-            master_mapper_id = request.GET.get('mmid')
+            master_mapper_id = request.GET.get('mmid') # 1 for buffer master task
             logger.info('Read parameters for API')
 
+            if not master_mapper_id:
+                logger.error("Master mapper id is required")
+                return api_response(error="Master mapper id is required", status_code=status.HTTP_400_BAD_REQUEST)
+
+            task_status_instances = TaskActionStatusMaster.objects.exclude(task_status_desc='Approved').values('task_status_id')
+            task_status_list = []
+            for task_status_instance in task_status_instances:
+                task_status_list.append(task_status_instance['task_status_id'])
+
+            filter_condition = {}
+            if task_id is None:
+                filter_condition = {'master_mapper_id': master_mapper_id,'task_status__task_status_id__in': task_status_list}
+            else:
+                filter_condition = {'task_id': task_id, 'master_mapper_id': master_mapper_id}
+
             #get task instaces
-            task_instance = TaskInstances.objects.filter(task_id = task_id, master_mapper_id = master_mapper_id).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
+            task_instances = TaskInstances.objects.prefetch_related('master_mapper').prefetch_related('task_status').filter(**filter_condition).values('id','task_id','master_mapper__master_name','master_mapper__display_name')
             logger.info('Fetched task data based on task id and master mapper id')
 
-            #get master name
-            master_name = task_instance[0]['master_mapper__display_name']
-            logger.info('Get master name into master_name')
+            task_id_list = []
+            for task_instance in task_instances:
+                task_id_list.append(task_instance['id'])
 
+            #get master name
+            master_name = task_instances[0]['master_mapper__display_name']
+            logger.info('Get master name into master_name')
+            
             response_data = []
             #create response data
             if 'buff' in master_name.lower():
-                tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance__task_id = task_id).values('task_instance__id','task_instance__task_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
+                tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance_id__in = task_id_list).values('task_instance_id','task_instance__task_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
                 for task in tasks:
                     row =   {  
                                 'bcd': task['buffer_code'],
@@ -1754,12 +1774,12 @@ class GetTaskByIdView(APIView):
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(response_data, request)
 
-            return paginator.get_paginated_response(paginated_response_data, msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
+            return paginator.get_paginated_response(paginated_response_data, msg="Tasks fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-
+            
 class GetAllReportDataView(APIView):
     @swagger_auto_schema(
         operation_description="Get all report details data",
