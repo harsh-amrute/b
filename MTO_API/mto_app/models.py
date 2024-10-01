@@ -1986,7 +1986,6 @@ class TaskActionTypeMaster(models.Model):
 # ========================================================
 class DraftInstances(models.Model):
     draft_id = models.CharField(primary_key=True, max_length=200)
-    draft_name = models.CharField(max_length=200, null=True, blank=True)
     action_type = models.ForeignKey(TaskActionTypeMaster, on_delete=models.RESTRICT, related_name='task_action_type_master_draft_instances')
     user_name = models.CharField(max_length=100)
     user_id =  models.CharField(max_length=100)
