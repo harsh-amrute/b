@@ -1035,14 +1035,16 @@ class AddBufferMasterView(APIView):
                 type=openapi.TYPE_OBJECT,
                 properties={
                     'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),#requesterId_datetime
+                    'ti_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Task Instance Id'), # 1 , 2...
                     'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
                     'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
-                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'),
+                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'), # 1 for Buffer Master
                     'buffData':  openapi.Schema(
                         type=openapi.TYPE_ARRAY,
                         items=openapi.Schema(
                             type=openapi.TYPE_OBJECT,
                             properties={
+                                'tbmId': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Master Task Id'),
                                 'bcd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
                                 'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Name'),
                                 'bsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
@@ -1050,6 +1052,7 @@ class AddBufferMasterView(APIView):
                                 'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
                                 'bt_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
                                 'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
+                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'), # to be done
                                 # 'st': openapi.Schema(type=openapi.TYPE_BOOLEAN, description="Status - Active/ Inactive")
                             },
                             required=['bcd', 'bsz','bd','slt','mlt','ib','bt_id'] #,'st'
@@ -1076,39 +1079,22 @@ class AddBufferMasterView(APIView):
             # read data sent in parameters
             for data in request.data:
                 task_id = data.get('tid')
+                task_instance_id = data.get('ti_id')
                 user_id = data.get('uid')
                 user_name = data.get('unm')
                 master_mapper_id = data.get('mmid')
                 buffers_to_be_added = data.get('buffData', [])
             logger.info('Read parameters for API')
 
-            task_action_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc = 'Approved').first()
-            logger.info('fetched action status instance for action Approved')
-            #update task Instance
-            task_instances = TaskInstances.objects.filter(task_id = task_id, master_mapper_id = master_mapper_id)
-            for task in task_instances:
-                task_instance_id = task.id
-                task.task_status = task_action_status_instance
-            logger.info('Fetched task instance to be updated')
+            task_action_status_instance_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Approved').first() #3
+            task_action_status_instance_Rejected = TaskActionStatusMaster.objects.filter(task_status_desc = 'Rejected').first() #4
+            task_action_status_instance_Partially_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Partially Approved').first() #2
+            logger.info('fetched action status instance for action Approved, Rejected and Partially Approved')
 
-            #update Task_BufferMaster
             buffer_master_tasks = TaskBufferMaster.objects.filter(task_instance_id = task_instance_id)
-            for task in buffer_master_tasks:
-                task.is_approved = True
-                task.approver_id = user_id
-                task.approver_name =  user_name
-                task.status = task_action_status_instance
-                task.approved_on = date_time
-
-            fields_to_update_buffer_tasks = {   'is_approved',
-                                                'approver_id',
-                                                'approver_name',
-                                                'status',
-                                                'approved_on'
-                                            }
-            
+           
             #update BufferMaster
-            #no need to send buffer data
+            # no need to send buffer data
             # get buffer data from buffer task table and insert into buffer master
             max_buffer_id =  BufferMaster.objects.order_by('buffer_id').last().buffer_id
             logger.info('Fetched max buffer id from Buffer Master')
@@ -1121,29 +1107,68 @@ class AddBufferMasterView(APIView):
             
             buffers_to_create = []
             for buffer in buffers_to_be_added:
-                print('new_buffer_id',new_buffer_id)
-                buffer_type_instance = BufferTypeMaster.objects.filter(is_valid = True, buffer_type_id = buffer['bt_id']).first()
-                logger.info('fetched buffer type master data')            
-                buffers_to_create.append(
-                                BufferMaster(
-                                    buffer_id = new_buffer_id,
-                                    buffer_code = buffer['bcd'],
-                                    buffer_desc = buffer['bd'],
-                                    buffer_size = buffer['bsz'],
-                                    slt = buffer['slt'],
-                                    mlt = buffer['mlt'],
-                                    is_blue = buffer['ib'],
-                                    is_valid = True,
-                                    buffer_type = buffer_type_instance
-                                )
-                        )
-                new_buffer_id += 1                      
+                tbmId = buffer['tbmId'] #task buffer master id
+                buffer_master_task = buffer_master_tasks.filter(id = tbmId)
+                if buffer['ia'] is True:
+                    buffer_type_instance = BufferTypeMaster.objects.filter(is_valid = True, buffer_type_id = buffer['bt_id']).first()
+                    logger.info('fetched buffer type master data')
+                   
+                    buffers_to_create.append(
+                                    BufferMaster(
+                                        buffer_id = new_buffer_id,
+                                        buffer_code = buffer['bcd'],
+                                        buffer_desc = buffer['bd'],
+                                        buffer_size = buffer['bsz'],
+                                        slt = buffer['slt'],
+                                        mlt = buffer['mlt'],
+                                        is_blue = buffer['ib'],
+                                        is_valid = True,
+                                        buffer_type = buffer_type_instance
+                                    )
+                            )
+                    new_buffer_id += 1
+
+                    for task in buffer_master_tasks:
+                        if task.id == tbmId:
+                            task.is_approved = True
+                            task.approver_id = user_id
+                            task.approver_name =  user_name
+                            task.status = task_action_status_instance_Approved
+                            task.approved_on = date_time                    
+                else:
+                    for task in buffer_master_tasks:
+                        if task.id == tbmId:
+                            task.is_approved = False
+                            task.approver_id = user_id
+                            task.approver_name =  user_name
+                            task.status = task_action_status_instance_Rejected
+                            task.approved_on = date_time
+
+            fields_to_update_buffer_tasks = {   'is_approved',
+                                                'approver_id',
+                                                'approver_name',
+                                                'status',
+                                                'approved_on'
+                                            }
             logger.info('collected new buffers to be added')
+
+            #update task Instance
+            task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
+            for task in task_instances:
+                if len(buffers_to_create) == len(buffers_to_be_added):
+                    task.task_status = task_action_status_instance_Approved
+                elif len(buffers_to_create) == 0:
+                    task.task_status = task_action_status_instance_Rejected
+                else:
+                    task.task_status = task_action_status_instance_Partially_Approved           
+
+            logger.info('Fetched task instance to be updated and assigned task status')
 
             with transaction.atomic():
                 TaskInstances.objects.bulk_update(task_instances, ['task_status'])
                 TaskBufferMaster.objects.bulk_update(buffer_master_tasks, fields_to_update_buffer_tasks)
-                BufferMaster.objects.bulk_create(buffers_to_create)
+                if len(buffers_to_create) > 0:
+                    BufferMaster.objects.bulk_create(buffers_to_create)
 
             logger.info('Added buffers to buffer master')
 
@@ -1720,42 +1745,24 @@ class GetTaskByIdView(APIView):
 
             # read data sent in parameters
             task_id = request.GET.get('tid') # requesterId_datetime
-            master_mapper_id = request.GET.get('mmid') # 1 for buffer master task
+            master_mapper_id = request.GET.get('mmid')
             logger.info('Read parameters for API')
 
-            if not master_mapper_id:
-                logger.error("Master mapper id is required")
-                return api_response(error="Master mapper id is required", status_code=status.HTTP_400_BAD_REQUEST)
-
-            task_status_instances = TaskActionStatusMaster.objects.exclude(task_status_desc='Approved').values('task_status_id')
-            task_status_list = []
-            for task_status_instance in task_status_instances:
-                task_status_list.append(task_status_instance['task_status_id'])
-
-            filter_condition = {}
-            if task_id is None:
-                filter_condition = {'master_mapper_id': master_mapper_id,'task_status__task_status_id__in': task_status_list}
-            else:
-                filter_condition = {'task_id': task_id, 'master_mapper_id': master_mapper_id}
-
             #get task instaces
-            task_instances = TaskInstances.objects.prefetch_related('master_mapper').prefetch_related('task_status').filter(**filter_condition).values('id','task_id','master_mapper__master_name','master_mapper__display_name')
+            task_instance = TaskInstances.objects.filter(task_id = task_id, master_mapper_id = master_mapper_id).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
             logger.info('Fetched task data based on task id and master mapper id')
 
-            task_id_list = []
-            for task_instance in task_instances:
-                task_id_list.append(task_instance['id'])
-
             #get master name
-            master_name = task_instances[0]['master_mapper__display_name']
+            master_name = task_instance[0]['master_mapper__display_name']
             logger.info('Get master name into master_name')
-            
+
             response_data = []
             #create response data
             if 'buff' in master_name.lower():
-                tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance_id__in = task_id_list).values('task_instance_id','task_instance__task_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
+                tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance__task_id = task_id).values('id','task_instance__id','task_instance__task_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
                 for task in tasks:
-                    row =   {  
+                    row =   {
+                                'tbmId': task['id'],  
                                 'bcd': task['buffer_code'],
                                 'bsz': task['buffer_size'],
                                 'bd': task['buffer_desc'],
@@ -1766,6 +1773,7 @@ class GetTaskByIdView(APIView):
                                 'bt': task['buffer_type__buffer_type'],
                                 'btd': task['buffer_type__buffer_type_desc'],
                                 'tid': task['task_instance__task_id'],
+                                'ti_id': task['task_instance__id'],
                                 'mmid': master_mapper_id
                             }
                     response_data.append(row)
@@ -1774,12 +1782,12 @@ class GetTaskByIdView(APIView):
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(response_data, request)
 
-            return paginator.get_paginated_response(paginated_response_data, msg="Tasks fetched successfully", status_code=status.HTTP_200_OK)
+            return paginator.get_paginated_response(paginated_response_data, msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-            
+                        
 class GetAllReportDataView(APIView):
     @swagger_auto_schema(
         operation_description="Get all report details data",
