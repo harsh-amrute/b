@@ -2067,6 +2067,80 @@ class TaskBufferMaster(models.Model):
     def __str__(self):
         return f'{self.buffer_code}'
 
+# ========================================================
+# TaskCCRMaster model
+# ======================================================== 
+class TaskCCRMaster(models.Model):
+    task_instance = models.ForeignKey(TaskInstances, on_delete=models.RESTRICT, related_name='task_ccr_master_task_instances')
+    ccr_code = models.CharField(max_length=100)
+    ccr_name = models.CharField(max_length=200)    
+    capacity_per_day = models.DecimalField(max_digits=13, decimal_places=2)
+    working_hrs_per_day = models.DecimalField(max_digits=13, decimal_places=2)
+    scheduling_horizon = models.IntegerField()
+    fol_horizon = models.IntegerField()
+    residual_buffer = models.DecimalField(max_digits=13, decimal_places=2) 
+    ccr_attr1 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr2 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr3 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr4 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr5 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr6 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr7 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr8 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr9 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr10 = models.CharField(max_length=200, null= True, blank= True)
+    is_valid = models.BooleanField(default=True)
+    ccr_group = models.ForeignKey(CCRGroupMaster, on_delete=models.RESTRICT, related_name='ccr_task_master_ccr_group_master')
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='ccr_task_master_plant_master')
+    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='ccr_task_master_dept_master')
+    cumulative_wip_limit = models.IntegerField(null=True, blank=True)
+    status = models.ForeignKey(TaskActionStatusMaster, on_delete=models.RESTRICT, related_name='task_action_status_master_task_ccr_master')
+    comments = models.CharField(max_length=500, null= True, blank=True)
+    is_approved = models.BooleanField(default=False)
+    approver_id = models.IntegerField(null= True, blank=True)
+    approver_name = models.CharField(max_length=100, null= True, blank=True)
+    approved_on = models.DateTimeField(null= True, blank=True)
+
+    class Meta:
+        db_table = 'Task_CCRMaster'
+
+    def __str__(self):
+        return f'{self.task_instance}'
+
+# ========================================================
+# CCRMasterDraft model
+# ========================================================
+class CCRMasterDraft(models.Model):
+    row_id = models.IntegerField()
+    draft_instance = models.ForeignKey(DraftInstances, on_delete=models.RESTRICT, related_name='draft_ccr_master_draft_instances')
+    error = models.CharField(max_length=1000, null= True, blank=True)
+    ccr_code = models.CharField(max_length=100)
+    ccr_name = models.CharField(max_length=200)    
+    capacity_per_day = models.DecimalField(max_digits=13, decimal_places=2)
+    working_hrs_per_day = models.DecimalField(max_digits=13, decimal_places=2)
+    scheduling_horizon = models.IntegerField()
+    fol_horizon = models.IntegerField()
+    residual_buffer = models.DecimalField(max_digits=13, decimal_places=2) 
+    ccr_attr1 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr2 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr3 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr4 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr5 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr6 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr7 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr8 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr9 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_attr10 = models.CharField(max_length=200, null= True, blank= True)
+    ccr_group = models.ForeignKey(CCRGroupMaster, on_delete=models.RESTRICT, related_name='ccr_draft_master_ccr_group_master')
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='ccr_draft_master_plant_master')
+    dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='ccr_draft_master_dept_master')
+    cumulative_wip_limit = models.IntegerField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'Draft_CCRMaster'
+
+    def __str__(self):
+        return f'{self.draft_instance}'
 
 # =======================================================
 # BOM Tables

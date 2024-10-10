@@ -1092,9 +1092,9 @@ class AddBufferMasterView(APIView):
             logger.info('fetched action status instance for action Approved, Rejected and Partially Approved')
 
             buffer_master_tasks = TaskBufferMaster.objects.filter(task_instance_id = task_instance_id)
-           
-            #update BufferMaster
-            # no need to send buffer data
+            logger.info('Fetched task from TaskBufferMaster model')
+
+            #update BufferMaster # sending buffer data should not be required
             # get buffer data from buffer task table and insert into buffer master
             max_buffer_id =  BufferMaster.objects.order_by('buffer_id').last().buffer_id
             logger.info('Fetched max buffer id from Buffer Master')
@@ -1108,7 +1108,7 @@ class AddBufferMasterView(APIView):
             buffers_to_create = []
             for buffer in buffers_to_be_added:
                 tbmId = buffer['tbmId'] #task buffer master id
-                buffer_master_task = buffer_master_tasks.filter(id = tbmId)
+                # buffer_master_task = buffer_master_tasks.filter(id = tbmId) # check if required
                 if buffer['ia'] is True:
                     buffer_type_instance = BufferTypeMaster.objects.filter(is_valid = True, buffer_type_id = buffer['bt_id']).first()
                     logger.info('fetched buffer type master data')
@@ -1254,7 +1254,7 @@ class GetBufferMasterForMasterMgmtView(APIView):
             filter_data = request.data
              #read MDM confog data
             master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id')
-            master_mapper_id = master_mapper_data[0]['id']
+            master_mapper_id = master_mapper_data[0]['id'] #1
             logger.info('Fetched Master Mapper Id')
 
             #read MDM confog data
@@ -1309,7 +1309,7 @@ class SaveBufferMasterDraftView(APIView):
             items=openapi.Schema(
                 type=openapi.TYPE_OBJECT,
                 properties={
-                    'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'),
+                    'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #501
                     'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
                     'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
                     'buffData':  openapi.Schema(
@@ -1349,9 +1349,8 @@ class SaveBufferMasterDraftView(APIView):
                 buffers_to_be_added = data.get('buffData', [])
             logger.info('Read parameters for API')
          
-            # read MDM confog data
+            # read MDM config data
             master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name').first()
-            # master_mapper_id = master_mapper_data['id']
             logger.info('Fetched Master Mapper data')
 
             # get master mapper instance
@@ -1423,12 +1422,13 @@ class GetDraftInstancesView(APIView):
             logger.info("Get Draft Instances for Master Management UI started")
 
             param_user_id = request.GET.get('uid')
+            logger.info('Read user Id parameter from Input')
 
             if not param_user_id:
                 logger.error("User Id parameter is required")
                 return api_response(error="User Id parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
           
-            draft_instances = DraftInstances.objects.filter(user_id = param_user_id).prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('action_type').values('draft_id','draft_name','action_type__action_type_desc','user_id','user_name','last_modified_on','search_keys','created_on','mmid','mid','mnm','dnm')
+            draft_instances = DraftInstances.objects.filter(user_id = param_user_id).prefetch_related('master_mapper').annotate(mmid = F('master_mapper__id'), mid= F('master_mapper__master_id'), mnm = F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('action_type').values('draft_id','action_type__action_type_desc','user_id','user_name','last_modified_on','search_keys','created_on','mmid','mid','mnm','dnm')
 
             #create response data
             response_data = []
@@ -1455,7 +1455,7 @@ class GetDraftInstancesView(APIView):
             return paginator.get_paginated_response(paginated_response_data, msg="Draft Instances fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
-            logger.error(f"Exception occurred in GetBufferDraftDataView: {str(ex)}")
+            logger.error(f"Exception occurred in GetDraftInstancesView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
 
 class GetBufferDraftDataView(APIView):
@@ -1477,6 +1477,7 @@ class GetBufferDraftDataView(APIView):
         try:
             logger.info("Get buffer draft data for Master Management UI started")    
             buffer_draft_id =  request.GET.get('did')
+            logger.info('Read Draft id from parameter')
 
             #get buffer draft data
             buffer_draft_data = BufferMasterDraft.objects.filter(draft_instance_id = buffer_draft_id).prefetch_related('buffer_type').values('row_id','buffer_code','buffer_size','buffer_desc','slt','mlt','is_blue','buffer_type__buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc','draft_instance_id','error')
@@ -1493,7 +1494,9 @@ class GetBufferDraftDataView(APIView):
                             'slt': buffer['slt'],
                             'mlt': buffer['mlt'],
                             'ib': buffer['is_blue'],
-                            'bt': buffer['buffer_type__buffer_type_desc'],
+                            'btid': buffer['buffer_type__buffer_type_id'],
+                            'bt': buffer['buffer_type__buffer_type'],
+                            'btd': buffer['buffer_type__buffer_type_desc'],
                             'did': buffer['draft_instance_id'],
                             'err': buffer['error']
                         }
@@ -1547,7 +1550,7 @@ class SaveBufferMasterTaskView(APIView):
 
     def put(self, request):
         try:
-            # this api will save data in TaskBufferMaster model
+            # this api will save data in TaskInstances and TaskBufferMaster model
             # read data sent in parameters
             user_id = request.data.get('uid')
             user_name = request.data.get('unm')
@@ -1617,7 +1620,7 @@ class SaveBufferMasterTaskView(APIView):
 
                     TaskBufferMaster.objects.bulk_create(buffer_task_instances)
                     logger.info('Buffer master tasks created')
-            logger.info('Buffer master tasks saved')
+            logger.info('Buffer master task Instance and Tasks saved')
 
             return api_response(msg='Buffer master tasks saved successfully', status_code=status.HTTP_200_OK)
         except Exception as ex:
@@ -1635,7 +1638,7 @@ class UpdateBufferMasterDraftView(APIView):
                     items=openapi.Schema(
                         type=openapi.TYPE_OBJECT,
                         properties={
-                            'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id in particular instance')
+                            'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id of particular instance')
                         },
                         required=['rid']
                     )
@@ -1722,72 +1725,6 @@ class GetTasksView(APIView):
             logger.error(f"Exception occurred in GetTasksView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
 
-
-class GetTaskByIdView(APIView):
-    pagination = CustomPagination
-    @swagger_auto_schema(
-        operation_description='Get Task by Id for Master Management UI',
-        manual_parameters=[
-            openapi.Parameter('tid', openapi.IN_QUERY,
-                              type=openapi.TYPE_STRING, description='task id'),
-            openapi.Parameter('mmid', openapi.IN_QUERY,
-                              type=openapi.TYPE_STRING, description='master mapper id')
-        ],
-        responses={
-            200: openapi.Response(description="Successful response"),
-            404: openapi.Response(description="No Record Found"),
-            400: openapi.Response(description="Bad Request"),
-        }
-    )
-    def get(self, request):
-        try:
-            logger.info("Get Task by id for Master Management UI started")    
-
-            # read data sent in parameters
-            task_id = request.GET.get('tid') # requesterId_datetime
-            master_mapper_id = request.GET.get('mmid')
-            logger.info('Read parameters for API')
-
-            #get task instaces
-            task_instance = TaskInstances.objects.filter(task_id = task_id, master_mapper_id = master_mapper_id).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
-            logger.info('Fetched task data based on task id and master mapper id')
-
-            #get master name
-            master_name = task_instance[0]['master_mapper__display_name']
-            logger.info('Get master name into master_name')
-
-            response_data = []
-            #create response data
-            if 'buff' in master_name.lower():
-                tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance__task_id = task_id).values('id','task_instance__id','task_instance__task_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
-                for task in tasks:
-                    row =   {
-                                'tbmId': task['id'],  
-                                'bcd': task['buffer_code'],
-                                'bsz': task['buffer_size'],
-                                'bd': task['buffer_desc'],
-                                'slt': task['slt'],
-                                'mlt': task['mlt'],
-                                'ib': task['is_blue'],
-                                'bt_id': task['buffer_type_id'],
-                                'bt': task['buffer_type__buffer_type'],
-                                'btd': task['buffer_type__buffer_type_desc'],
-                                'tid': task['task_instance__task_id'],
-                                'ti_id': task['task_instance__id'],
-                                'mmid': master_mapper_id
-                            }
-                    response_data.append(row)
-            logger.info("Response data created")
-
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(response_data, request)
-
-            return paginator.get_paginated_response(paginated_response_data, msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
-
-        except Exception as ex:
-            logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
-            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-                        
 class GetAllReportDataView(APIView):
     @swagger_auto_schema(
         operation_description="Get all report details data",
@@ -1856,3 +1793,842 @@ class DownloadReportFileView(APIView):
         except Exception as e:
             logging.error(f"An exception occurred: {str(e)}")
             return api_response(msg =f'An exception occurred: {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetCCRMasterForMasterMgmtView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get CCR Master data for Master Mgmt UI",
+         manual_parameters=[
+            openapi.Parameter('masterId', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER), #502
+        ],
+        responses={
+            200: BufferMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def put(self, request):
+        try:
+            param_master_id = request.GET.get('masterId')
+            logger.info('Read master id sent in parameter')
+        
+            filter_data = request.data
+            logger.info('Fetched Filter data')
+             #read MDM confog data
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id')
+            master_mapper_id = master_mapper_data[0]['id']
+            logger.info('Fetched Master Mapper Id')
+
+            #read MDM confog data
+            mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
+            logger.info('Fetched MDM Config data')
+            ccr_data = CCRMaster.objects.filter(is_valid = True).prefetch_related('ccr_group').prefetch_related('plant').prefetch_related('dept').values('ccr_id','ccr_code','ccr_name','capacity_per_day','working_hours_per_day','schedule_horizon','fol_horizon','residual_buffer','ccr_attr1','ccr_attr2','ccr_attr3','ccr_attr4','ccr_attr5','ccr_attr6','ccr_attr7','ccr_attr8','ccr_attr9','ccr_attr10','ccr_group','plant','dept','cumulative_wip_limit')
+            logger.info('Fetched ccr master data')
+
+    
+           #get filtered buffer data
+            filtered_ccr_data = filter_buffer_data_by_params_master_mgmt(ccr_data, filter_data)
+            logger.info('Fetched filtered buffer data')
+
+            # map table fields and get data according to col_code for each field 
+            field_to_code_mapping = {entry['table_field']: entry['col_code'] for entry in mdm_config_data}
+            col_code_wise_ccr_data = []
+            for ccr_entry in filtered_ccr_data:
+                new_entry = {}
+                for key, value in ccr_entry.items():
+                    # If the key matches a table_field, replace it with col_code
+                    new_key = field_to_code_mapping.get(key, key)
+                    new_entry[new_key] = value
+                col_code_wise_ccr_data.append(new_entry)
+            logger.info("created a buffer data collection based on column code")
+
+            return api_response(col_code_wise_ccr_data, msg="Master CCR data fetched successfully", status_code=status.HTTP_200_OK)         
+
+        except Exception as e:
+            logger.error(f"Exception occurred GetCCRMasterForMasterMgmtView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+def filter_ccr_data_by_params_master_mgmt(queryset, filters):
+
+    ccr_filters = {
+        'ccr_code': filters.get('ccd', {}),
+        'ccr_name': filters.get('cnm', {}),
+        'capacity_per_day': filters.get('cpd', {}),
+        'working_hrs_per_day': filters.get('whpd', {}),
+        'scheduling_horizon': filters.get('sh', {}),
+        'fol_horizon': filters.get('fh', {}),
+        'residual_buffer' : filters.get('rb', {}),
+        'ccr_attr1' : filters.get('ca1', {}),
+        'ccr_attr2' : filters.get('ca2', {}),
+        'ccr_attr3' : filters.get('ca3', {}),
+        'ccr_attr4' : filters.get('ca4', {}),
+        'ccr_attr5' : filters.get('ca5', {}),
+        'ccr_attr6' : filters.get('ca6', {}),
+        'ccr_attr7' : filters.get('ca7', {}),
+        'ccr_attr8' : filters.get('ca8', {}),
+        'ccr_attr9' : filters.get('ca9', {}),
+        'ccr_attr10' : filters.get('ca10', {}),
+        'plant' : filters.get('pl', {}),
+        'dept' : filters.get('dp', {}),
+        'ccr_group' : filters.get('cg', {}),
+        'cumulative_wip_limit' : filters.get('cwl',{})
+    }
+    if ccr_filters:
+        return filter_data_by_params(queryset, ccr_filters)
+    else:
+        return queryset
+
+class SaveCCRMasterTaskView(APIView):
+    @swagger_auto_schema(
+        operation_description="Save CCR Master task for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), # 502
+                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User id'),
+                'ccrData':  openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'ccd': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Code'),
+                            'cnm': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Name'),
+                            'cpd': openapi.Schema(type=openapi.TYPE_STRING, description='Capacity per day'),
+                            'whpd': openapi.Schema(type=openapi.TYPE_STRING, description='Working hrs per day'),
+                            'sh': openapi.Schema(type=openapi.TYPE_INTEGER, description='Scheduling Horizon'),
+                            'fh': openapi.Schema(type=openapi.TYPE_INTEGER, description='FOL Horizon'),
+                            'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Residual Buffer'),
+                            'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant'),
+                            'dp': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department'),
+                            'cg': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
+                            'a1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
+                            'a2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
+                            'a3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
+                            'a4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
+                            'a5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
+                            'a6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
+                            'a7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
+                            'a8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
+                            'a9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
+                            'a10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
+                            'cwl': openapi.Schema(type=openapi.TYPE_STRING, description='Cumulative WIP Limit'),
+                        },
+                        required=['ccd', 'cnm', 'cpd', 'whpd', 'sh', 'fh', 'rb', 'pl',
+                                  'dp', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10','cwl']
+                    )
+                )
+            },
+            required=['mid', 'unm', 'uid', 'ccrData']
+
+        ),
+        responses={
+            200: BufferMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    
+
+    def put(self, request):
+        try:
+            # this api will save data in TaskInstances and TaskCCRMaster model
+            # read data sent in parameters
+            user_id = request.data.get('uid')
+            user_name = request.data.get('unm')
+            param_master_id = request.data.get('mid')  # 502
+            ccrs_to_be_added = request.data.get('ccrData', [])
+            logger.info('Read parameters for API')
+
+            # get master mapper instance
+            master_mapper_instance = MasterMapper.objects.filter(is_valid=True, master_id=param_master_id)[0]
+            logger.info('Fetched Master Mapper instance')
+
+            # get task status instance
+            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc='Pending')[0]
+            logger.info('Fetched Task Status instance')
+
+            # get current date time
+            date_time = datetime.now().strftime("%Y%m%d%H%M%S")
+            new_task_id = user_id + '_' + date_time
+            logger.info('current date time is assigned to a variable')
+
+            # get action type instance
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            logger.info('Fetched action type instance')
+
+            # create draft buffer data instances
+            ccr_task_instances = []
+            
+            with transaction.atomic():
+                    TaskInstances.objects.create(
+                        task_id=new_task_id,
+                        created_on=datetime.now(),
+                        task_name='Add - CCR Master',
+                        approver_ids='Approver Id list',
+                        approver_names='Approver Name List',
+                        requester_id=user_id,
+                        requester_name=user_name,
+                        task_status=task_status_instance,
+                        master_mapper=master_mapper_instance,
+                        action_type=action_type_instance
+                    )
+                    logger.info('Task Instance created')
+                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id)[0]
+                    logger.info('Fetched new Task Instance')
+
+                    for ccr in ccrs_to_be_added:
+                        ccr_grp_instance = CCRGroupMaster.objects.filter(ccr_group_id = ccr['cg'], is_valid = True)[0]
+                        logger.info('Fetched CCR Group instance')
+                        plant_instance = PlantMaster.objects.filter(plant_id = ccr['pl'], is_valid = True)[0]
+                        logger.info('Fetched plant instance')
+                        dept_instance = DeptMaster.objects.filter(dept_id = ccr['dp'], is_valid = True)[0]
+                        logger.info('Fetched department instance')
+                        ccr_task_instance =  TaskCCRMaster(
+                                                    task_instance = new_task_instance,
+                                                    ccr_code = ccr['ccd'],
+                                                    ccr_name = ccr['cnm'],
+                                                    capacity_per_day = ccr['cpd'],
+                                                    working_hrs_per_day = ccr['whpd'],
+                                                    scheduling_horizon = ccr['sh'],
+                                                    fol_horizon = ccr['fh'],
+                                                    residual_buffer = ccr['rb'],
+                                                    plant = plant_instance,
+                                                    dept = dept_instance,
+                                                    ccr_group = ccr_grp_instance,
+                                                    ccr_attr1 = ccr['a1'],
+                                                    ccr_attr2 = ccr['a2'],
+                                                    ccr_attr3 = ccr['a3'],
+                                                    ccr_attr4 = ccr['a4'],
+                                                    ccr_attr5 = ccr['a5'],
+                                                    ccr_attr6 = ccr['a6'],
+                                                    ccr_attr7 = ccr['a7'],
+                                                    ccr_attr8 = ccr['a8'],
+                                                    ccr_attr9 = ccr['a9'],
+                                                    ccr_attr10 = ccr['a10'],
+                                                    cumulative_wip_limit = ccr['cwl'],
+                                                    status = task_status_instance,
+                                                    comments = None,
+                                                    approver_id = None,
+                                                    approver_name = None,
+                                                    is_approved = False,
+                                                    approved_on = None
+                                                )
+                        ccr_task_instances.append(ccr_task_instance)
+                    
+                    TaskCCRMaster.objects.bulk_create(ccr_task_instances)
+                    logger.info('CCR master tasks created')
+            logger.info('CCR master tasks saved')
+
+            return api_response(msg='CCR master tasks saved successfully', status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            transaction.rollback()
+            logger.error(f"Exception occurred in SaveCCRMasterTaskView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetTaskByIdView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description='Get Task by Id for Master Management UI',
+        manual_parameters=[
+            openapi.Parameter('tid', openapi.IN_QUERY,
+                              type=openapi.TYPE_STRING, description='task id'),
+            openapi.Parameter('mmid', openapi.IN_QUERY,
+                              type=openapi.TYPE_STRING, description='master mapper id')
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self, request):
+        try:
+            logger.info("Get Task by id for Master Management UI started")    
+
+            # read data sent in parameters
+            task_id = request.GET.get('tid') # requesterId_datetime
+            master_mapper_id = request.GET.get('mmid')
+            logger.info('Read parameters for API')
+
+            #get task instaces
+            task_instance = TaskInstances.objects.filter(task_id = task_id, master_mapper_id = master_mapper_id).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
+            logger.info('Fetched task data based on task id and master mapper id')
+
+            #get master name
+            master_name = task_instance[0]['master_mapper__display_name']
+            logger.info('Get master name into master_name')
+
+            response_data = []
+            #create response data
+            if 'buff' in master_name.lower():
+                buffer_task_view = GetBufferTaskByIdView()
+                buffer_task_request = request
+                buffer_task_request.GET = request.GET.copy()
+                buffer_task_request.GET['taskId'] = task_id
+                task_data_response = buffer_task_view.get(request=buffer_task_request)
+                if task_data_response.status_code != status.HTTP_200_OK:
+                    raise Exception("Buffer task data fetching failed")
+            if 'ccr' in master_name.lower():
+                ccr_task_view = GetCCRTaskByIdView()
+                ccr_task_request = request
+                ccr_task_request.GET = request.GET.copy()
+                ccr_task_request.GET['taskId'] = task_id
+                task_data_response = ccr_task_view.get(request=ccr_task_request)
+                if task_data_response.status_code != status.HTTP_200_OK:
+                    raise Exception("CCR task data fetching failed")
+
+            logger.info("Response data created")
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(task_data_response.data.get('data'), request)
+
+            return paginator.get_paginated_response(paginated_response_data, msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetBufferTaskByIdView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get Buffer Task by Id for Master Management UI',
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self, request):
+        try:
+            logger.info("Get Buffer Task by id for Master Management UI started")    
+
+            # read data sent in parameters
+            task_id = request.GET.get('taskId') # requesterId_datetime
+            logger.info('Read parameters for API')
+
+            response_data = []
+            #create response data            
+            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance__task_id = task_id).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
+            for task in tasks:
+                row =   {
+                            'tbmId': task['id'],  
+                            'bcd': task['buffer_code'],
+                            'bsz': task['buffer_size'],
+                            'bd': task['buffer_desc'],
+                            'slt': task['slt'],
+                            'mlt': task['mlt'],
+                            'ib': task['is_blue'],
+                            'bt_id': task['buffer_type_id'],
+                            'bt': task['buffer_type__buffer_type'],
+                            'btd': task['buffer_type__buffer_type_desc'],
+                            'tid': task['task_instance__task_id'],
+                            'ti_id': task['task_instance__id'],
+                            'mmid': task['task_instance__master_mapper_id']
+                        }
+                response_data.append(row)
+            logger.info("Response data created")
+
+            return api_response(data = response_data, msg="Buffer task data fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetCCRTaskByIdView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description='Get CCR Task by Id for Master Management UI',
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self, request):
+        try:
+            logger.info("Get CCR Task by id for Master Management UI started")    
+
+            # read data sent in parameters
+            task_id = request.GET.get('taskId') # requesterId_datetime
+            logger.info('Read parameters for API')
+
+            response_data = []
+            #create response data            
+            tasks = TaskCCRMaster.objects.prefetch_related('ccr_group').prefetch_related('task_instance').filter(task_instance__task_id=task_id).prefetch_related('plant').prefetch_related('dept').values('id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hrs_per_day', 'scheduling_horizon', 'fol_horizon',
+                                                                                                                                                                                                           'residual_buffer', 'ccr_attr1', 'ccr_attr2', 'ccr_attr3', 'ccr_attr4', 'ccr_attr5', 'ccr_attr6', 'ccr_attr7', 'ccr_attr8', 'ccr_attr9', 'ccr_attr10', 'cumulative_wip_limit', 
+                                                                                                                                                                                                           'ccr_group__ccr_group_id', 'ccr_group__ccr_group_code', 'ccr_group__ccr_group_name', 'plant__plant_id', 'plant__plant_code', 'plant__plant_name', 'dept__dept_id', 'dept__dept_code', 'dept__dept_name')
+            for task in tasks:
+                row =   {
+                            'tcmId': task['id'],  
+                            'ccd': task['ccr_code'],
+                            'cnm': task['ccr_name'],
+                            'cpd': task['capacity_per_day'],
+                            'whpd': task['working_hrs_per_day'],
+                            'sh': task['scheduling_horizon'],
+                            'fh': task['fol_horizon'],
+                            'rb': task['residual_buffer'],
+                            'ca1': task['ccr_attr1'],
+                            'ca2': task['ccr_attr2'],
+                            'ca3': task['ccr_attr3'],
+                            'ca4': task['ccr_attr4'],
+                            'ca5': task['ccr_attr5'],
+                            'ca6': task['ccr_attr6'],
+                            'ca7': task['ccr_attr7'],
+                            'ca8': task['ccr_attr8'],
+                            'ca9': task['ccr_attr9'],
+                            'ca10': task['ccr_attr10'],
+                            'cwl' : task['cumulative_wip_limit'],
+                            'cgid': task['ccr_group__ccr_group_id'],
+                            'cgcd': task['ccr_group__ccr_group_code'],
+                            'cgnm': task['ccr_group__ccr_group_name'],
+                            'plid': task['plant__plant_id'],
+                            'plcd': task['plant__plant_code'],
+                            'plnm': task['plant__plant_name'],
+                            'dpid': task['dept__dept_id'],
+                            'dpcd': task['dept__dept_code'],
+                            'dpnm': task['dept__dept_name'],
+                            'tid': task['task_instance__task_id'],
+                            'ti_id': task['task_instance__id'],
+                            'mmid': task['task_instance__master_mapper_id']
+                        }
+                response_data.append(row)
+            logger.info("Response data created")
+
+            return api_response(data = response_data, msg="CCR Task data fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetCCRTaskByIdView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class AddCCRMasterView(APIView):
+    @swagger_auto_schema(
+        operation_description="Add CCRs to ccr master",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),#requesterId_datetime
+                    'ti_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Task Instance Id'), # 1 , 2...
+                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'), # 1 for Buffer Master
+                    'ccrData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'tcmId': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Master Task Id'),
+                                'ccd': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Code'),
+                                'cnm': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Name'),
+                                'cpd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Capacity Per day'),
+                                'whpd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Working hrs per day'),
+                                'sh': openapi.Schema(type=openapi.TYPE_INTEGER, description='Scheduling Horizon'),
+                                'fh': openapi.Schema(type=openapi.TYPE_INTEGER, description='FOL Horizon'),
+                                'rb': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Resodual Buffer'),
+                                'ca1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
+                                'ca2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
+                                'ca3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
+                                'ca4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
+                                'ca5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
+                                'ca6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
+                                'ca7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
+                                'ca8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
+                                'ca9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
+                                'ca10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
+                                'cgid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
+                                'plid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                                'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
+                                'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
+                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
+                            },
+                            required=['tcmId', 'ccd','cnm','cpd','whpd','sh','fh','rb','ca1','ca2','ca3','ca4','ca5','ca6','ca7','ca8','ca9','ca10','cgid','plid','dpid','cwl','ia'] #,'st'
+                        )
+                    )
+                },
+                required=['mid','uid', 'unm','mmid','ccrData']
+            )
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def put(self, request):
+        try:
+            logger.info("Add CCR to Master Processing started")
+            # update task intance   /  task ccr master /  ccr master
+
+            #get current datetime
+            date_time = datetime.now()
+
+            # read data sent in parameters
+            for data in request.data:
+                task_id = data.get('tid')
+                task_instance_id = data.get('ti_id')
+                user_id = data.get('uid')
+                user_name = data.get('unm')
+                master_mapper_id = data.get('mmid')
+                ccrs_to_be_added = data.get('ccrData', [])
+            logger.info('Read parameters for API')
+
+            task_action_status_instance_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Approved').first() #3
+            task_action_status_instance_Rejected = TaskActionStatusMaster.objects.filter(task_status_desc = 'Rejected').first() #4
+            task_action_status_instance_Partially_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Partially Approved').first() #2
+            logger.info('fetched action status instance for action Approved, Rejected and Partially Approved')
+
+            ccr_master_tasks = TaskCCRMaster.objects.filter(task_instance_id = task_instance_id)
+           
+            #update CCRMaster # no need to send ccr data
+            # get ccr data from buffer task table and insert into ccr master
+            max_ccr_id =  CCRMaster.objects.order_by('ccr_id').last().ccr_id
+            logger.info('Fetched max ccr id from CCR Master')
+
+            # set new buffer id
+            if max_ccr_id:
+                new_ccr_id = max_ccr_id + 1
+            else:
+                new_ccr_id = 1
+            
+            ccrs_to_create = []
+            for ccr in ccrs_to_be_added:
+                tcmId = ccr['tcmId'] #task buffer master id
+                # ccr_master_task = ccr_master_tasks.filter(id = tcmId)
+                if ccr['ia'] is True:
+                    ccr_group_instance = CCRGroupMaster.objects.filter(is_valid = True, ccr_group_id = ccr['cgid']).first()
+                    plant_instance = PlantMaster.objects.filter(is_valid = True, plant_id = ccr['plid']).first()
+                    dept_instance = DeptMaster.objects.filter(is_valid = True, dept_id = ccr['dpid']).first()
+                    ccrs_to_create.append(
+                                    CCRMaster(
+                                        ccr_id = new_ccr_id, 
+                                        ccr_code = ccr['ccd'],
+                                        ccr_name = ccr['cnm'],
+                                        capacity_per_day = ccr['cpd'],
+                                        working_hours_per_day = ccr['whpd'],
+                                        schedule_horizon = ccr['sh'],
+                                        fol_horizon = ccr['fh'],
+                                        residual_buffer = ccr['rb'],
+                                        ccr_attr1 = ccr['ca1'],
+                                        ccr_attr2 = ccr['ca2'],
+                                        ccr_attr3 = ccr['ca3'],
+                                        ccr_attr4 = ccr['ca4'],
+                                        ccr_attr5 = ccr['ca5'],
+                                        ccr_attr6 = ccr['ca6'],
+                                        ccr_attr7 = ccr['ca7'],
+                                        ccr_attr8 = ccr['ca8'],
+                                        ccr_attr9 = ccr['ca9'],
+                                        ccr_attr10 = ccr['ca10'],
+                                        is_valid = True,
+                                        ccr_group = ccr_group_instance,
+                                        plant = plant_instance,
+                                        dept = dept_instance,
+                                        cumulative_wip_limit = ccr['cwl']
+                                    )
+                            )
+                    new_ccr_id += 1
+
+                    for task in ccr_master_tasks:
+                        if task.id == tcmId:
+                            task.is_approved = True
+                            task.approver_id = user_id
+                            task.approver_name =  user_name
+                            task.status = task_action_status_instance_Approved
+                            task.approved_on = date_time                    
+                else:
+                    for task in ccr_master_tasks:
+                        if task.id == tcmId:
+                            task.is_approved = False
+                            task.approver_id = user_id
+                            task.approver_name =  user_name
+                            task.status = task_action_status_instance_Rejected
+                            task.approved_on = date_time
+
+            fields_to_update_ccr_tasks = {  'is_approved',
+                                            'approver_id',
+                                            'approver_name',
+                                            'status',
+                                            'approved_on'
+                                        }
+            logger.info('collected new buffers to be added')
+
+            #update task Instance
+            task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
+            for task in task_instances:
+                if len(ccrs_to_create) == len(ccrs_to_be_added):
+                    task.task_status = task_action_status_instance_Approved
+                elif len(ccrs_to_create) == 0:
+                    task.task_status = task_action_status_instance_Rejected
+                else:
+                    task.task_status = task_action_status_instance_Partially_Approved           
+
+            logger.info('Fetched task instance to be updated and assigned task status')
+
+            with transaction.atomic():
+                TaskInstances.objects.bulk_update(task_instances, ['task_status'])
+                TaskCCRMaster.objects.bulk_update(ccr_master_tasks, fields_to_update_ccr_tasks)
+                if len(ccrs_to_create) > 0:
+                    CCRMaster.objects.bulk_create(ccrs_to_create)
+
+            logger.info('Added ccrs to ccr master')
+
+            return api_response(msg='CCR(s) added successfully', status_code=status.HTTP_200_OK)
+           
+        except Exception as ex:
+            logger.error(f"Exception occurred in AddCCRMasterView: {str(ex)}")
+            return api_response(error=f"Exception occurred in AddCCRMasterView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class SaveCCRMasterDraftView(APIView):
+    @swagger_auto_schema(
+        operation_description="Save CCR Master  draft for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #502
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'ccrData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'ccd': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Code'),
+                                'cnm': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Name'),
+                                'cpd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Capacity Per day'),
+                                'whpd': openapi.Schema(type=openapi.TYPE_NUMBER, description='Working hrs per day'),
+                                'sh': openapi.Schema(type=openapi.TYPE_INTEGER, description='Scheduling Horizon'),
+                                'fh': openapi.Schema(type=openapi.TYPE_INTEGER, description='FOL Horizon'),
+                                'rb': openapi.Schema(type=openapi.TYPE_NUMBER, description='Resodual Buffer'),
+                                'ca1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
+                                'ca2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
+                                'ca3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
+                                'ca4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
+                                'ca5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
+                                'ca6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
+                                'ca7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
+                                'ca8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
+                                'ca9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
+                                'ca10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
+                                'cgid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
+                                'plid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                                'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
+                                'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit')
+                            },
+                            required=['ccd','cnm','cpd','whpd','sh','fh','rb','ca1','ca2','ca3','ca4','ca5','ca6','ca7','ca8','ca9','ca10','cgid','plid','dpid','cwl']
+                        )
+                    )
+                },
+                required=['mid', 'unm', 'uid', 'ccrData']
+            )
+        ),
+        responses={
+            200: BufferMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def put(self, request):
+        try:
+            # read data sent in parameters
+            for data in request.data:
+                user_name = data.get('unm')
+                user_id = data.get('uid')
+                param_master_id = data.get('mid')
+                ccrs_to_be_added = data.get('ccrData', [])
+            logger.info('Read parameters for API')
+         
+            # read MDM confog data
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name').first()
+            # master_mapper_id = master_mapper_data['id']
+            logger.info('Fetched Master Mapper data')
+
+            # get master mapper instance
+            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id)[0]
+            logger.info('Fetched Master Mapper instance')
+
+            #get current date time
+            date_time = datetime.now().strftime("%Y%m%d%H%M%S")
+            new_draft_id = user_id +'_'+ date_time
+            logger.info('current date time is assigned to a variable')
+
+            #get action type instance
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            logger.info('Fetched action type instance')
+
+            with transaction.atomic():
+                    DraftInstances.objects.create(
+                                                    draft_id= new_draft_id,
+                                                    action_type=action_type_instance,
+                                                    user_name= user_name,
+                                                    user_id= user_id,
+                                                    created_on = datetime.now(),
+                                                    last_modified_on=datetime.now(),
+                                                    search_keys = master_mapper_data['display_name'],
+                                                    master_mapper = master_mapper_instance
+                                                    )
+                    #create draft buffer data instances
+                    row_id = 1
+                    ccr_draft_data_instances = []
+                    for ccr in ccrs_to_be_added:
+                        ccr_group_instance = CCRGroupMaster.objects.filter(ccr_group_id = ccr['cgid']).first()
+                        plant_instance = PlantMaster.objects.filter(plant_id = ccr['plid']).first()
+                        dept_instance = DeptMaster.objects.filter(dept_id = ccr['dpid']).first()
+                        ccr_draft_data_instance = CCRMasterDraft(
+                                                    row_id=row_id,
+                                                    ccr_code = ccr['ccd'],
+                                                    ccr_name = ccr['cnm'],
+                                                    capacity_per_day = ccr['cpd'],
+                                                    working_hrs_per_day = ccr['whpd'],
+                                                    scheduling_horizon = ccr['sh'],
+                                                    fol_horizon = ccr['fh'],
+                                                    residual_buffer = ccr['rb'],
+                                                    ccr_attr1 = ccr['ca1'],
+                                                    ccr_attr2 = ccr['ca2'],
+                                                    ccr_attr3 = ccr['ca3'],
+                                                    ccr_attr4 = ccr['ca4'],
+                                                    ccr_attr5 = ccr['ca5'],
+                                                    ccr_attr6 = ccr['ca6'],
+                                                    ccr_attr7 = ccr['ca7'],
+                                                    ccr_attr8 = ccr['ca8'],
+                                                    ccr_attr9 = ccr['ca9'],
+                                                    ccr_attr10 = ccr['ca10'],
+                                                    ccr_group = ccr_group_instance,
+                                                    plant = plant_instance,
+                                                    dept = dept_instance,
+                                                    cumulative_wip_limit = ccr['cwl'],
+                                                    draft_instance_id = new_draft_id
+                                                )
+                        ccr_draft_data_instances.append(ccr_draft_data_instance)
+                        row_id +=1
+                    CCRMasterDraft.objects.bulk_create(ccr_draft_data_instances)
+            logger.info('Draft instance and ccr data draft created')
+
+            return api_response(msg='CCR Draft saved successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Exception occurred SaveCCRMasterDraftView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetCCRDraftDataView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description="Get CCR Draft data for Master Management UI",
+        manual_parameters=[
+            openapi.Parameter('did', openapi.IN_QUERY, description="Draft Id", type=openapi.TYPE_STRING),
+            openapi.Parameter('mid', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER) #2
+        ],
+         responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            logger.info("Get CCR draft data for Master Management UI started")    
+            ccr_draft_id =  request.GET.get('did')
+
+            #get buffer draft data
+            ccr_draft_data = CCRMasterDraft.objects.filter(draft_instance_id=ccr_draft_id).prefetch_related('ccr_group').values(
+                'row_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hrs_per_day', 'scheduling_horizon', 'fol_horizon', 'residual_buffer', 
+                'ccr_attr1', 'ccr_attr2','ccr_attr3','ccr_attr4','ccr_attr5','ccr_attr6','ccr_attr7','ccr_attr8','ccr_attr9','ccr_attr10','cumulative_wip_limit',
+                'ccr_group__ccr_group_id','ccr_group__ccr_group_code','ccr_group__ccr_group_name','plant__plant_id','plant__plant_code','plant__plant_name',
+                'dept__dept_id','dept__dept_code','dept__dept_name','draft_instance_id', 'error')
+            logger.info('Fetched buffer draft data')
+
+            #create response data
+            response_data = []
+            for ccr in ccr_draft_data:
+                row =   {  
+                            'rid': ccr['row_id'],
+                            'ccd': ccr['ccr_code'],
+                            'cnm': ccr['ccr_name'],
+                            'cpd': ccr['capacity_per_day'],
+                            'whpd': ccr['working_hrs_per_day'],
+                            'sh': ccr['scheduling_horizon'],
+                            'fh': ccr['fol_horizon'],
+                            'rb': ccr['residual_buffer'],
+                            'ca1': ccr['ccr_attr1'],
+                            'ca2': ccr['ccr_attr2'],
+                            'ca3': ccr['ccr_attr3'],
+                            'ca4': ccr['ccr_attr4'],
+                            'ca5': ccr['ccr_attr5'],
+                            'ca6': ccr['ccr_attr6'],
+                            'ca7': ccr['ccr_attr7'],
+                            'ca8': ccr['ccr_attr8'],
+                            'ca9': ccr['ccr_attr9'],
+                            'ca10': ccr['ccr_attr10'],
+                            'cwl': ccr['cumulative_wip_limit'],
+                            'cgid': ccr['ccr_group__ccr_group_id'],
+                            'cgcd': ccr['ccr_group__ccr_group_code'],
+                            'cgnm': ccr['ccr_group__ccr_group_name'],
+                            'plid': ccr['plant__plant_id'],
+                            'plcd': ccr['plant__plant_code'],
+                            'plnm': ccr['plant__plant_name'],
+                            'dpid': ccr['dept__dept_id'],
+                            'dpcd': ccr['dept__dept_code'],
+                            'dpnm': ccr['dept__dept_name'],
+                            'did': ccr['draft_instance_id'],
+                            'err': ccr['error']
+                        }
+                response_data.append(row)
+            logger.info("Response data created")
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(response_data, request)
+
+            return paginator.get_paginated_response(paginated_response_data, msg="CCR draft data fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetCCRDraftDataView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class UpdateCCRMasterDraftView(APIView):
+    @swagger_auto_schema(
+        operation_description="Update CCR Master Draft for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'r_ids': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id in particular instance')
+                        },
+                        required=['rid']
+                    )
+                ),
+                'di_id': openapi.Schema(type=openapi.TYPE_STRING, description='Username')
+            },
+            required=['r_ids', 'di_id']            
+        ),
+        responses={
+            200: BufferMasterSerializer(many=True),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+        
+    
+    def put(self, request):
+        try:
+            # this api will update buffer draft saved
+            # read data sent in parameters
+            for data in request.data:
+                draft_instance_id = data.get('di_id')
+                row_id_list = data.get('r_ids')
+            logger.info('Read parameters for API')
+         
+            CCRMasterDraft.objects.filter(draft_instance_id=draft_instance_id, row_id__in=row_id_list).delete()
+            logger.info('CCR master draft updated')
+
+            return api_response(msg='CCR master draft updated successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Exception occurred UpdateCCRMasterDraftView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
