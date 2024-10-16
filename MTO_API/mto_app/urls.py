@@ -1,6 +1,6 @@
 from django.urls import path
 
-from production.views import (EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,
+from production.views import (UpdateBMReportOrdersView, EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,
 GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,
 DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView,
 DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,UpdateFOLandSTPL,GetFullKitAssignmentDataWithGraphView,ResetOrderView,
@@ -14,7 +14,7 @@ TrendOfFailureReasonsView)
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
 
-from .views import (AddBufferMasterView, AddCCRMasterView, BufferMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView, GetCCRTaskByIdView, GetDraftInstancesView, GetMasterManagementDataView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, SaveCCRMasterDraftView, SaveCCRMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateCCRMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
+from .views import (AddBufferMasterView, AddCCRMasterView, BufferMasterView, CloseTypeMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView, GetCCRTaskByIdView, GetDraftInstancesView, GetMasterManagementDataView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, SaveCCRMasterDraftView, SaveCCRMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateCCRMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView,GetAllReportDataView,DownloadReportFileView)
 
 urlpatterns = [
@@ -114,4 +114,6 @@ urlpatterns = [
     path('SaveCCRMasterDraft/',SaveCCRMasterDraftView.as_view(),name='Save CCR Master draft'),
     path('GetCCRDraftData/',GetCCRDraftDataView.as_view(),name='Get CCR Draft data'),
     path('UpdateCCRMasterDraftView/',UpdateCCRMasterDraftView.as_view(),name='Update CCR Master Draft'),
+    path('getCloseTypeMasterdata/', CloseTypeMasterView.as_view(),name='Get close type data from close type master'),
+    path('updateBMReportOrders/',UpdateBMReportOrdersView.as_view(),name='mark BM report orders closed or open'),
 ]
