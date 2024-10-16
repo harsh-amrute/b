@@ -13,7 +13,8 @@ class DBR_Settings(StrEnum):
     mfg_tolerance = 'MfgTolerance',
     unit_of_measurement = 'UnitOfMeasurement',
     unresolved_reason_threshold = 'UnresolvedReasonThreshold',
-    emergent_reason_threshold = 'EmergentReasonThreshold'
+    emergent_reason_threshold = 'EmergentReasonThreshold',
+    close_orders_from_ui  = 'CloseOrdersFromUI'
 
 class Report_Configurations(StrEnum):
     OT_failed_difference_range = 'OTFailedDifferenceRange',

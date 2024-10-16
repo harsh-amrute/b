@@ -1161,6 +1161,8 @@ class ClosedOrders(models.Model):
     customer_attributes = models.JSONField(null=True)
     item_attributes = models.JSONField(null=True)
     order_type = models.ForeignKey(OrderTypeMaster, on_delete=models.RESTRICT, related_name='closed_orders_master_order_type', null=True, blank=True) # As of now it is nullable, in future it may change to not null based on discussion
+    ot_tag = models.BooleanField(null=True)
+    if_tag = models.BooleanField(null=True)
 
     class Meta:
         db_table = 'ClosedOrders'
@@ -1379,6 +1381,25 @@ class MarkToBeDeleted(models.Model):
         return {self.order_id}
 
 # ========================================================
+# CloseTypeMaster model
+# ========================================================
+class CloseTypeMaster(models.Model):
+    close_type = models.CharField(max_length=100)
+    close_type_code = models.CharField(max_length=100) #is it necessary? : future scopes
+    is_valid = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = 'Master_Close_Type'   
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["close_type"], name="master_close_type_PK"
+            )
+        ]
+    def __str__(self):
+        return f'{self.close_type}'
+
+# ========================================================
 # OverallBMReport model
 # ========================================================
 class OverallBMReport(models.Model):
@@ -1424,6 +1445,7 @@ class OverallBMReport(models.Model):
     line_order_attributes = models.JSONField(null=True)
     item_attributes = models.JSONField(null=True, blank=True)
     customer_attributes = models.JSONField(null=True, blank=True)
+    close_type = models.ForeignKey(CloseTypeMaster, on_delete=models.RESTRICT, related_name='overall_bm_report_master_close_type', null=True, blank=True)
     oc01 = models.CharField(max_length=200, null=True, blank=True)
     oc02 = models.CharField(max_length=200, null=True, blank=True)
     oc03 = models.CharField(max_length=200, null=True, blank=True)
@@ -2669,6 +2691,5 @@ class RuntimeReports(models.Model):
     lastGeneratedFileName = models.CharField(max_length=50, null=True)  
 
     class Meta:
-        db_table = 'RuntimeReports'
-
-    
+            db_table = 'RuntimeReports'
+            

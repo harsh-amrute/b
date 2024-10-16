@@ -2632,3 +2632,27 @@ class UpdateCCRMasterDraftView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred UpdateCCRMasterDraftView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+            
+
+class CloseTypeMasterView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get records from CloseTypeMaster table",
+        responses={
+            200: openapi.Response(description="Successfully fetched all records"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            close_type_data = CloseTypeMaster.objects.filter(is_valid = True).values()
+            print()
+            if close_type_data:
+                logger.info("Fetched close type data from close type master")
+                return api_response(data=close_type_data, msg="close type master data fetched successfully", status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg="No records found", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Exception occurred at close type master: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)

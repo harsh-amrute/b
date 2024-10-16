@@ -1326,7 +1326,8 @@ class TopFailureReasonsView(APIView):
 
                 # for second past month
                 last_range_day_of_second_month = get_past_month_date(last_range_day_of_first_month)
-                reasons_for_second_past_month = self.get_major_minor_reasons_for_given_month(last_range_day_of_first_month, last_range_day_of_second_month, grid_orders, total_records_to_display)
+                first_range_day_of_first_month = last_range_day_of_first_month + timedelta(days=1)
+                reasons_for_second_past_month = self.get_major_minor_reasons_for_given_month(first_range_day_of_first_month, last_range_day_of_second_month, grid_orders, total_records_to_display)
                 
                 OTIF_reasons = {
                     'm1': reasons_for_first_past_month,
@@ -1474,20 +1475,21 @@ class TrendOfFailureReasonsView(APIView):
                 average_oc_of_current_month = current_month_oc / (no_days_in_current_month if no_days_in_current_month else 1)
                 expected_increased_oc =average_oc_of_past_four_months + (average_oc_of_past_four_months * emergent_reason_threshold_value)
                 # Check if the increased 'oc' value matches the 'oc' value in current_month_reasons
-                if round(expected_increased_oc,2) < round(average_oc_of_current_month,2):
-                    # Insert new key 'e' with value 'true' in both dictionaries
-                    past_four_month_OTIF_reasons[key]['e'] = True
-                    current_month_OTIF_reasons[key]['e'] = True
-                elif round(expected_increased_oc,2) > round(average_oc_of_current_month,2):
-                    # Insert new key 'dt' with value 'true' in both dictionaries
-                    past_four_month_OTIF_reasons[key]['dt'] = True
-                    if current_month_OTIF_reasons:
-                        current_month_OTIF_reasons[key]['dt'] = True
-                if key in top_ten_unresolved_reasons:
-                    # Insert new key 'ur' with value 'true' in both dictionaries
-                    past_four_month_OTIF_reasons[key]['ur'] = True
-                    if key in current_month_OTIF_reasons:
-                        current_month_OTIF_reasons[key]['ur'] = True
+                if key in current_month_OTIF_reasons:
+                    if round(expected_increased_oc,2) < round(average_oc_of_current_month,2):
+                        # Insert new key 'e' with value 'true' in both dictionaries
+                        past_four_month_OTIF_reasons[key]['e'] = True
+                        current_month_OTIF_reasons[key]['e'] = True
+                    elif round(expected_increased_oc,2) > round(average_oc_of_current_month,2):
+                        # Insert new key 'dt' with value 'true' in both dictionaries
+                        past_four_month_OTIF_reasons[key]['dt'] = True
+                        if current_month_OTIF_reasons:
+                            current_month_OTIF_reasons[key]['dt'] = True
+                    if key in top_ten_unresolved_reasons:
+                        # Insert new key 'ur' with value 'true' in both dictionaries
+                        past_four_month_OTIF_reasons[key]['ur'] = True
+                        if key in current_month_OTIF_reasons:
+                            current_month_OTIF_reasons[key]['ur'] = True
             logger.info('emergent unresolved, downtrend reasons marked successfully')
             
             emergent_and_unresolved_issues = {key: value for key, value in past_four_month_OTIF_reasons.items() if value.get('e') and value.get('ur')}

@@ -4,7 +4,7 @@ from functools import reduce
 import math
 from operator import and_, or_,itemgetter
 from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionComponentAllocation, BatchwiseProductionOrderAllocation, BatchwiseProductionSimulationComponentAllocation, 
-CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
+CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, CloseTypeMaster, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
 DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes,
 ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails,BMReportAnalytics)
@@ -21,7 +21,7 @@ from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_
 from collections import defaultdict
 from dateutil.relativedelta import relativedelta
 import numpy as np
-from mto_app.utils import OTIFTags
+from mto_app.utils import OTIFTags, DBR_Settings
 from django.db.models.functions import Coalesce
 
 #Create your views here.
@@ -2581,7 +2581,7 @@ class DeptWiseBMReportView(APIView):
                         'pending_qty','allocated_qty', 'route_name',  'ccr_name',  'expected_due_date',  
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
-                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing'
+                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type'
             ).annotate(
                     in_batchwise_allocation=Exists(
                         BatchwiseComponentAllocation.objects.filter(
@@ -2709,6 +2709,7 @@ class DeptWiseBMReportView(APIView):
                     'da': order['dept_ageing'],
                     'r' : order_remarks.get('r',None),
                     'lr' : order_remarks.get('lr',None),
+                    'ct' : order['close_type'],
                     'rm': []
                 }
                 line_attribute = order['line_order_attributes']
@@ -4724,3 +4725,63 @@ class DeptHighAgeingView(APIView):
         except Exception as ex:
             logger.info(f'An Exception has occurred in high ageing data api due to {str(ex)}')
             return api_response(msg=f'An Exception has occurred in high ageing data API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+class UpdateBMReportOrdersView(APIView):
+
+    def get_orders_to_update(self, orders, is_finished, close_type):
+        orders_to_update = []
+        for order in orders:
+            order.is_finished = is_finished
+            order.close_type = close_type
+            orders_to_update.append(order)
+        return orders_to_update
+
+    @swagger_auto_schema(
+        operation_description='mark bm report orders closed',
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'close_type': openapi.Schema(type=openapi.TYPE_STRING, description="string value (short close or complete close)"),
+                'order_ids': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_STRING
+                    )
+                )
+            }
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def put(self,request):
+        try:
+            input_params = request.data
+            close_type_param = input_params.get('close_type')
+            order_ids = input_params.get('order_ids')
+            is_closed_orders_from_ui = DBRSettings.objects.filter(flag = DBR_Settings.close_orders_from_ui).values_list('value', flat=True).first()
+            logger.info("close orders from ui value has been fetched")
+            if is_closed_orders_from_ui:
+                close_type = None
+                overall_bm_report_orders = OverallBMReport.objects.filter(order_id__in = order_ids).all()
+                if close_type_param:
+                    close_type = CloseTypeMaster.objects.get(close_type = close_type_param)
+                    orders_to_update = self.get_orders_to_update(overall_bm_report_orders, True, close_type)
+                else:
+                    orders_to_update = self.get_orders_to_update(overall_bm_report_orders, False, close_type)
+
+                fields_to_update = {
+                    'is_finished',
+                    'close_type_id'
+                }
+                with transaction.atomic():
+                    OverallBMReport.objects.bulk_update(orders_to_update, fields_to_update)
+                    logger.info("orders details updated successfully")
+                    return api_response(msg='orders from ui closed successfully',status_code=status.HTTP_200_OK)
+            else:
+                return api_response(msg='Close orders from UI is not enabled',status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An Exception has occurred in close bm report order due to {str(ex)}')
+            return api_response(msg=f'An Exception has occurred in close bm report order API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
