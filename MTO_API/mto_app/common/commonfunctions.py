@@ -13,6 +13,10 @@ import numpy as np
 from django.db.models import Q
 from dateutil.relativedelta import relativedelta
 from django.core.exceptions import FieldError
+import pandas as pd
+from io import BytesIO
+from django.http import FileResponse
+
 
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
 
@@ -751,3 +755,20 @@ def filter_closed_orders_data_by_params(queryset, filters):
         return filter_data_by_params(queryset, order_filters, conditional_operators)
     else:
         return queryset
+
+def ExcelExportData(data, report_name, headers=None):
+    engine_value = 'xlsxwriter'
+    df = pd.DataFrame()
+    if headers:
+        for header in headers:
+            scc = header['scc']
+            hd = header['hd']
+            df[hd] = [row_data.get(scc, "") for row_data in data]
+    output = BytesIO()
+    writer = pd.ExcelWriter(output, engine = engine_value)
+    df.to_excel(writer, sheet_name=report_name, index=False)
+    writer.close()
+    output.seek(0)
+    response = FileResponse(output, as_attachment=True, filename=f"{report_name}.xlsx")
+    
+    return response
