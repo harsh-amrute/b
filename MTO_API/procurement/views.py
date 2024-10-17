@@ -7,7 +7,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -790,14 +790,29 @@ class GetOpenSODetailsView(APIView):
             openapi.Parameter('KitStatus', openapi.IN_QUERY, description="Status of the kit", type=openapi.TYPE_STRING),
             openapi.Parameter('S', openapi.IN_QUERY, description="Start date", type=openapi.TYPE_INTEGER),
             openapi.Parameter('E', openapi.IN_QUERY, description="End date", type=openapi.TYPE_INTEGER),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
             400: "Bad Request: Error retrieving data"
         }
     )
-    def get(self, request, format=None):
+    def put(self,request):
+        return self.getOpenSoDetailsData(request,method = 'PUT')
+    
+    def  get(self,request):
+        return self.getOpenSoDetailsData(request)
+
+    def getOpenSoDetailsData(self, request, method = 'GET'):
         try:
+            if method == 'PUT':
+                data = request.data
+            else:
+                data = None 
+            headers = data.get('headers',{}) if data else None
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
             colors =request.GET.get('Color').split(',')
             kit_status = request.GET.get('KitStatus')
             s = int(request.GET.get('S'))
@@ -977,7 +992,8 @@ class GetOpenSODetailsView(APIView):
             filtered_data.sort(key=lambda x: color_order.get(x["cp"], float('inf')))
             for item in filtered_data:
                 del item["kit_value"]
-            
+            if export is not None:
+                return ExcelExportData(filtered_data,report_name,headers)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(filtered_data, request)
 
