@@ -2046,6 +2046,8 @@ class GetTaskByIdView(APIView):
     )
     def get(self, request):
         try:
+            # this api will return no.of records against particular task instance. 
+            # If task instance is not provided the this api will return all task data of provided master (mmid)
             logger.info("Get Task by id for Master Management UI started")    
 
             # read data sent in parameters
@@ -2054,7 +2056,10 @@ class GetTaskByIdView(APIView):
             logger.info('Read parameters for API')
 
             #get task instaces
-            task_instance = TaskInstances.objects.filter(task_id = task_id, master_mapper_id = master_mapper_id).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
+            filter_condition = {}
+            if task_id is not None:
+                filter_condition = {'task_id' : task_id}
+            task_instance = TaskInstances.objects.filter(master_mapper_id = master_mapper_id, **filter_condition).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
             logger.info('Fetched task data based on task id and master mapper id')
 
             #get master name
@@ -2111,15 +2116,19 @@ class GetBufferTaskByIdView(APIView):
     )
     def get(self, request):
         try:
-            logger.info("Get Buffer Task by id for Master Management UI started")    
+            logger.info('Get Buffer Task by id for Master Management UI started')    
 
             # read data sent in parameters
-            task_id = request.GET.get('taskId') # requesterId_datetime
+            task_id = request.GET.get('taskId') # requesterId_datetime            
             logger.info('Read parameters for API')
+
+            filter_condition = {}
+            if task_id is not None:
+                filter_condition = {'task_instance__task_id' : task_id}
 
             response_data = []
             #create response data            
-            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(task_instance__task_id = task_id).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
+            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(**filter_condition).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc')
             for task in tasks:
                 row =   {
                             'tbmId': task['id'],  
@@ -2163,9 +2172,13 @@ class GetCCRTaskByIdView(APIView):
             task_id = request.GET.get('taskId') # requesterId_datetime
             logger.info('Read parameters for API')
 
+            filter_condition = {}
+            if task_id is not None:
+                filter_condition = {'task_instance__task_id' : task_id}
+
             response_data = []
             #create response data            
-            tasks = TaskCCRMaster.objects.prefetch_related('ccr_group').prefetch_related('task_instance').filter(task_instance__task_id=task_id).prefetch_related('plant').prefetch_related('dept').values('id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hrs_per_day', 'scheduling_horizon', 'fol_horizon',
+            tasks = TaskCCRMaster.objects.prefetch_related('ccr_group').prefetch_related('task_instance').filter(**filter_condition).prefetch_related('plant').prefetch_related('dept').values('id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hrs_per_day', 'scheduling_horizon', 'fol_horizon',
                                                                                                                                                                                                            'residual_buffer', 'ccr_attr1', 'ccr_attr2', 'ccr_attr3', 'ccr_attr4', 'ccr_attr5', 'ccr_attr6', 'ccr_attr7', 'ccr_attr8', 'ccr_attr9', 'ccr_attr10', 'cumulative_wip_limit', 
                                                                                                                                                                                                            'ccr_group__ccr_group_id', 'ccr_group__ccr_group_code', 'ccr_group__ccr_group_name', 'plant__plant_id', 'plant__plant_code', 'plant__plant_name', 'dept__dept_id', 'dept__dept_code', 'dept__dept_name')
             for task in tasks:
@@ -2894,9 +2907,13 @@ class GetPoogiReasonMasterTaskByIdView(APIView):
             task_id = request.GET.get('taskId') # requesterId_datetime
             logger.info('Read parameters for API')
 
+            filter_condition = {}
+            if task_id is not None:
+                filter_condition = {'task_instance__task_id' : task_id}
+
             response_data = []
             #create response data            
-            tasks = TaskPoogiMajorReason.objects.prefetch_related('plant').prefetch_related('task_instance').filter(task_instance__task_id=task_id).prefetch_related('status').values('id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id',
+            tasks = TaskPoogiMajorReason.objects.prefetch_related('plant').prefetch_related('task_instance').filter(**filter_condition).prefetch_related('status').values('id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id',
                                                                                                                                                                                       'major_reason_code', 'major_reason_desc', 'plant_id', 'plant__plant_code', 'plant__plant_name', 'status__task_status_id', 'status__task_status_desc', 'comments', 'is_approved', 'approver_id', 'approver_name', 'approved_on')
             for task in tasks:
                 row =   {
