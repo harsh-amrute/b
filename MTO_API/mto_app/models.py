@@ -2164,6 +2164,80 @@ class CCRMasterDraft(models.Model):
     def __str__(self):
         return f'{self.draft_instance}'
 
+
+# ========================================================
+# TaskPOOGIMajorReason model
+# ========================================================
+class TaskPoogiMajorReason(models.Model):
+    task_instance = models.ForeignKey(TaskInstances, on_delete=models.RESTRICT, related_name='task_poogi_major_reason_task_instances')
+    major_reason_code = models.CharField(max_length=50)
+    major_reason_desc = models.CharField(max_length=200)
+    plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='task_poogi_major_reason_master_plant', null=True, blank= True)
+    status = models.ForeignKey(TaskActionStatusMaster, on_delete=models.RESTRICT, related_name='task_action_status_master_task_poogi_major_reason')
+    comments = models.CharField(max_length=500, null= True, blank=True)
+    is_approved = models.BooleanField(default=False)
+    approver_id = models.IntegerField(null= True, blank=True)
+    approver_name = models.CharField(max_length=100, null= True, blank=True)
+    approved_on = models.DateTimeField(null= True, blank=True)
+
+    class Meta:
+        db_table = 'Task_PoogiMajorReason'
+         
+    def __str__(self):
+        return f'TaskPoogiMajorReason {self.major_reason_desc}'
+
+# ========================================================
+# TaskPOOGIMinorReason model
+# ========================================================
+class TaskPoogiMinorReason(models.Model):
+    task_major_reason = models.ForeignKey(TaskPoogiMajorReason, on_delete=models.RESTRICT, related_name='task_poogi_minor_reason_task_poogi_major_reason')
+    minor_reason_code = models.CharField(max_length=50)
+    minor_reason_desc = models.CharField(max_length=200)
+    status = models.ForeignKey(TaskActionStatusMaster, on_delete=models.RESTRICT, related_name='task_action_status_master_task_poogi_minor_reason')
+    comments = models.CharField(max_length=500, null= True, blank=True)
+    is_approved = models.BooleanField(default=False)
+    approver_id = models.IntegerField(null= True, blank=True)
+    approver_name = models.CharField(max_length=100, null= True, blank=True)
+    approved_on = models.DateTimeField(null= True, blank=True)
+    class Meta:
+        db_table = 'Task_PoogiMinorReason'
+ 
+    def __str__(self):
+        return f'TaskPoogiMinorReason {self.minor_reason_desc}'
+
+# ========================================================
+# PoogiMajorReasonDraft model
+# ========================================================
+class PoogiMajorReasonDraft(models.Model):
+    row_id = models.IntegerField()
+    draft_instance = models.ForeignKey(DraftInstances, on_delete=models.RESTRICT, related_name='draft_poogi_major_reason_draft_instances')
+    error = models.CharField(max_length=1000, null= True, blank=True)
+    major_reason_code = models.CharField(max_length=50)
+    major_reason_desc = models.CharField(max_length=200)
+    plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='draft_poogi_major_reason_master_plant', null=True, blank= True)
+    
+    class Meta:
+        db_table = 'Draft_PoogiMajorReason'
+
+    def __str__(self):
+        return f'{self.draft_instance}'
+
+# ========================================================
+# PoogiMinorReasonDraft model
+# ========================================================
+class PoogiMinorReasonDraft(models.Model):
+    row_id = models.IntegerField()
+    major_reason_draft = models.ForeignKey(PoogiMajorReasonDraft, on_delete=models.RESTRICT, related_name='draft_poogi_minor_reason_draft_poogi_major_reason')
+    error = models.CharField(max_length=1000, null= True, blank=True)
+    minor_reason_code = models.CharField(max_length=50)
+    minor_reason_desc = models.CharField(max_length=200)
+    
+    class Meta:
+        db_table = 'Draft_PoogiMinorReason'
+
+    def __str__(self):
+        return f'{self.major_reason_draft}'
+
 # =======================================================
 # BOM Tables
 # ======================================================== 

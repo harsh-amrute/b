@@ -1240,7 +1240,7 @@ class GetBufferMasterForMasterMgmtView(APIView):
             openapi.Parameter('masterId', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER),
         ],
         responses={
-            200: BufferMasterSerializer(many=True),
+            200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
             400: openapi.Response(description="Bad Request"),
         }
@@ -1323,7 +1323,8 @@ class SaveBufferMasterDraftView(APIView):
                                 'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
                                 'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
                                 'ib': openapi.Schema(type=openapi.TYPE_INTEGER, description='Is Blue Buffer'),
-                                'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id')
+                                'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
+                                'err': openapi.Schema(type=openapi.TYPE_STRING, description='Error'), 
                             },
                             required=['bcd', 'bsz','bd','slt','mlt','ib','bt']
                         )
@@ -1333,7 +1334,7 @@ class SaveBufferMasterDraftView(APIView):
             )
         ),
         responses={
-            200: BufferMasterSerializer(many=True),
+            200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
             400: openapi.Response(description="Bad Request"),
         }
@@ -1390,7 +1391,8 @@ class SaveBufferMasterDraftView(APIView):
                                                     mlt = buffer['mlt'],
                                                     is_blue = buffer['ib'],
                                                     buffer_type_id = buffer['bt'],
-                                                    draft_instance_id = new_draft_id
+                                                    draft_instance_id = new_draft_id,
+                                                    error = buffer['err']
                                                 )
                         buffer_draft_data_instances.append(buffer_draft_data_instance)
                         row_id +=1
@@ -1542,7 +1544,7 @@ class SaveBufferMasterTaskView(APIView):
 
         ),
         responses={
-            200: BufferMasterSerializer(many=True),
+            200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
             400: openapi.Response(description="Bad Request"),
         }
@@ -1648,7 +1650,7 @@ class UpdateBufferMasterDraftView(APIView):
             required=['r_ids', 'di_id']            
         ),
         responses={
-            200: BufferMasterSerializer(many=True),
+            200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
             400: openapi.Response(description="Bad Request"),
         }
@@ -1801,7 +1803,7 @@ class GetCCRMasterForMasterMgmtView(APIView):
             openapi.Parameter('masterId', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER), #502
         ],
         responses={
-            200: BufferMasterSerializer(many=True),
+            200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
             400: openapi.Response(description="Bad Request"),
         }
@@ -1923,7 +1925,7 @@ class SaveCCRMasterTaskView(APIView):
 
         ),
         responses={
-            200: BufferMasterSerializer(many=True),
+            200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
             400: openapi.Response(description="Bad Request"),
         }
@@ -2032,9 +2034,9 @@ class GetTaskByIdView(APIView):
         operation_description='Get Task by Id for Master Management UI',
         manual_parameters=[
             openapi.Parameter('tid', openapi.IN_QUERY,
-                              type=openapi.TYPE_STRING, description='task id'),
+                              type=openapi.TYPE_STRING, description='task id'), # requesterId_datetime
             openapi.Parameter('mmid', openapi.IN_QUERY,
-                              type=openapi.TYPE_STRING, description='master mapper id')
+                              type=openapi.TYPE_STRING, description='master mapper id') #1/2/3....
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -2077,6 +2079,15 @@ class GetTaskByIdView(APIView):
                 task_data_response = ccr_task_view.get(request=ccr_task_request)
                 if task_data_response.status_code != status.HTTP_200_OK:
                     raise Exception("CCR task data fetching failed")
+            if 'poogi' in master_name.lower():
+                poogi_reason_task_view = GetPoogiReasonMasterTaskByIdView()
+                poogi_reason_task_request = request
+                poogi_reason_task_request.GET = request.GET.copy()
+                poogi_reason_task_request.GET['taskId'] = task_id
+                task_data_response = poogi_reason_task_view.get(request=poogi_reason_task_request)
+                if task_data_response.status_code != status.HTTP_200_OK:
+                    raise Exception("Poogi Reason task data fetching failed")
+            
 
             logger.info("Response data created")
 
@@ -2414,7 +2425,8 @@ class SaveCCRMasterDraftView(APIView):
                                 'cgid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
                                 'plid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                                 'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
-                                'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit')
+                                'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
+                                'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
                             },
                             required=['ccd','cnm','cpd','whpd','sh','fh','rb','ca1','ca2','ca3','ca4','ca5','ca6','ca7','ca8','ca9','ca10','cgid','plid','dpid','cwl']
                         )
@@ -2424,7 +2436,7 @@ class SaveCCRMasterDraftView(APIView):
             )
         ),
         responses={
-            200: BufferMasterSerializer(many=True),
+            200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
             400: openapi.Response(description="Bad Request"),
         }
@@ -2499,7 +2511,8 @@ class SaveCCRMasterDraftView(APIView):
                                                     plant = plant_instance,
                                                     dept = dept_instance,
                                                     cumulative_wip_limit = ccr['cwl'],
-                                                    draft_instance_id = new_draft_id
+                                                    draft_instance_id = new_draft_id,
+                                                    error = ccr['err'],
                                                 )
                         ccr_draft_data_instances.append(ccr_draft_data_instance)
                         row_id +=1
@@ -2608,7 +2621,7 @@ class UpdateCCRMasterDraftView(APIView):
             required=['r_ids', 'di_id']            
         ),
         responses={
-            200: BufferMasterSerializer(many=True),
+            200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
             400: openapi.Response(description="Bad Request"),
         }
@@ -2632,7 +2645,7 @@ class UpdateCCRMasterDraftView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred UpdateCCRMasterDraftView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
-            
+
 
 class CloseTypeMasterView(APIView):
     @swagger_auto_schema(
@@ -2656,3 +2669,690 @@ class CloseTypeMasterView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred at close type master: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetPoogiReasonMasterForMasterMgmtView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get Poogi Reason Master data for Master Mgmt UI",
+         manual_parameters=[
+            openapi.Parameter('masterId', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER), #503
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def put(self, request):
+        try:
+            param_master_id = request.GET.get('masterId')
+            logger.info('Read master id sent in parameter')
+        
+            filter_data = request.data
+            logger.info('Fetched Filter data')
+             #read MDM confog data
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id')
+            master_mapper_id = master_mapper_data[0]['id']
+            logger.info('Fetched Master Mapper Id')
+
+            #read MDM confog data
+            mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
+            logger.info('Fetched MDM Config data')
+           
+            poogi_major_reason_data = POOGIMajorReason.objects.filter(is_valid = True).prefetch_related('plant').annotate(plcd= F('plant__plant_code'),plnm=F('plant__plant_name')).values('major_reason_id','major_reason_code','major_reason_desc','plant_id','plcd','plnm')
+            logger.info('Fetched Poogi Major reasons')
+
+            poogi_minor_reason_data = POOGIMinorReason.objects.filter(is_valid = True).values('minor_reason_id','minor_reason_code','minor_reason_desc','major_reason_id')
+            logger.info('Fetched poogi minor reasons')
+            for majReason in poogi_major_reason_data:
+                majId = majReason['major_reason_id']
+                minor_reasons = [item for item in poogi_minor_reason_data if item['major_reason_id'] == majId]
+                majReason['minData']= minor_reasons
+
+           # get filtered buffer data
+            filtered_poogi_reason_data = filter_poogi_reason_data_by_params_master_mgmt(poogi_major_reason_data, filter_data)
+            logger.info('Fetched filtered poogi reason data')
+
+            # map table fields and get data according to col_code for each field 
+            field_to_code_mapping = {entry['table_field']: entry['col_code'] for entry in mdm_config_data}
+            col_code_wise_reason_data = []
+            for reason_entry in filtered_poogi_reason_data:
+                new_entry = {}
+                for key, value in reason_entry.items():
+                    # If the key matches a table_field, replace it with col_code
+                    new_key = field_to_code_mapping.get(key, key)
+                    new_entry[new_key] = value
+                    col_code_wise_min_reason_data = []
+                    new_min_entry = {}
+                    if 'minData' == key:
+                        for dict in value:
+                            for key, value in dict.items():
+                            # If the key matches a table_field, replace it with col_code
+                                new_min_key = field_to_code_mapping.get(key, key)
+                                new_min_entry[new_min_key] = value
+                                col_code_wise_min_reason_data.append(new_min_entry)
+                    new_entry['minData'] = col_code_wise_min_reason_data
+                col_code_wise_reason_data.append(new_entry)
+            logger.info("created a poogi reason data collection based on column code")
+
+            return api_response(col_code_wise_reason_data, msg="Master Poogi Reason data fetched successfully", status_code=status.HTTP_200_OK)         
+
+        except Exception as e:
+            logger.error(f"Exception occurred GetPoogiReasonMasterForMasterMgmtView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+def filter_poogi_reason_data_by_params_master_mgmt(queryset, filters):
+          
+    poogi_reason_filters = {
+        'major_reason_code': filters.get('majcd', {}),
+        'major_reason_desc': filters.get('majdsc', {}),
+        'plant_id': filters.get('pl', {})
+    }
+    if poogi_reason_filters:
+        return filter_data_by_params(queryset, poogi_reason_filters)
+    else:
+        return queryset
+
+class SavePoogiReasonMasterTaskView(APIView):
+    @swagger_auto_schema(
+        operation_description="Save Poogi Reason master task for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties= {             
+                'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'),# 503
+                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User id'),
+                'reasonData':  openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'majcd': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Code'),
+                            'majdsc': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Description'),
+                            'pl': openapi.Schema(type=openapi.TYPE_STRING, description='Plant Id'),
+                            'minData':  openapi.Schema(
+                                type=openapi.TYPE_ARRAY,
+                                items=openapi.Schema(type=openapi.TYPE_OBJECT,
+                                    properties={
+                                        'mincd': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Code'),
+                                        'mindsc': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Description'),
+                                    },
+                                )
+                            )
+                        },
+                    )
+                )
+            },
+            required=['mid', 'unm', 'uid', 'reasonData']
+
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def put(self, request):
+        try:
+            # this api will save data in TaskInstances and TaskPoogiMajorReason and TaskPoogiMinorReason model
+            # read data sent in parameters
+            user_id = request.data.get('uid')
+            user_name = request.data.get('unm')
+            param_master_id = request.data.get('mid') #503
+            reasons_to_be_added = request.data.get('reasonData', [])
+            logger.info('Read parameters for API')
+
+            # get master mapper instance
+            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id)[0]
+            logger.info('Fetched Master Mapper instance')
+
+            #get task status instance
+            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc = 'Pending')[0]
+            logger.info('Fetched Task Status instance')
+            
+            #get current date time
+            date_time = datetime.now().strftime("%Y%m%d%H%M%S")
+            new_task_id = user_id +'_'+ date_time
+            logger.info('current date time is assigned to a variable')
+
+            #get action type instance
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            logger.info('Fetched action type instance')
+
+            #create task buffer data instances
+            with transaction.atomic():
+                    TaskInstances.objects.create(
+                        task_id=new_task_id,
+                        created_on=datetime.now(),
+                        task_name='Add - Poogi Reason Master',
+                        approver_ids='Approver Id list',
+                        approver_names='Approver Name List',
+                        requester_id=user_id,
+                        requester_name=user_name,
+                        task_status=task_status_instance,
+                        master_mapper=master_mapper_instance,
+                        action_type=action_type_instance
+                    )
+                    logger.info('Task Instance created')
+                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id)[0]
+                    logger.info('Fetched new Task Instance')
+                    
+                    for major_reason in reasons_to_be_added:                        
+                        plant_instance = PlantMaster.objects.filter(plant_id = major_reason['pl'])[0]
+                        TaskPoogiMajorReason.objects.create(
+                                                    task_instance = new_task_instance,
+                                                    major_reason_code = major_reason['majcd'],
+                                                    major_reason_desc = major_reason['majdsc'],
+                                                    plant = plant_instance,
+                                                    status = task_status_instance,
+                                                    comments = None,
+                                                    approver_id = None,
+                                                    approver_name = None,
+                                                    is_approved = False,
+                                                    approved_on = None
+                                                )
+                        new_major_reason_instance = TaskPoogiMajorReason.objects.order_by('id').last()
+                        poogi_minor_reason_task_instances = []
+                        for minor_reason in major_reason['minData']:
+                            poogi_minor_reason_task_instance = TaskPoogiMinorReason(
+                                                        task_major_reason = new_major_reason_instance,
+                                                        minor_reason_code = minor_reason['mincd'],
+                                                        minor_reason_desc = minor_reason['mindsc'],
+                                                        status = task_status_instance,
+                                                        comments = None,
+                                                        approver_id = None,
+                                                        approver_name = None,
+                                                        is_approved = False,
+                                                        approved_on = None
+                                                    )
+                            poogi_minor_reason_task_instances.append(poogi_minor_reason_task_instance)
+                        TaskPoogiMinorReason.objects.bulk_create(poogi_minor_reason_task_instances)
+
+                    logger.info('Poogi Reason master tasks created')
+            logger.info('Poogi Reason master task Instance and Tasks saved')
+
+            return api_response(msg='Poogi Reason master tasks saved successfully', status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.error(f"Exception occurred in SavePoogiReasonMasterTaskView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetPoogiReasonMasterTaskByIdView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get Poogi Reason Task by Id for Master Management UI',
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self, request):
+        try:
+            logger.info("Get Poogi Reason Task by id for Master Management UI started")    
+
+            # read data sent in parameters
+            task_id = request.GET.get('taskId') # requesterId_datetime
+            logger.info('Read parameters for API')
+
+            response_data = []
+            #create response data            
+            tasks = TaskPoogiMajorReason.objects.prefetch_related('plant').prefetch_related('task_instance').filter(task_instance__task_id=task_id).prefetch_related('status').values('id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id',
+                                                                                                                                                                                      'major_reason_code', 'major_reason_desc', 'plant_id', 'plant__plant_code', 'plant__plant_name', 'status__task_status_id', 'status__task_status_desc', 'comments', 'is_approved', 'approver_id', 'approver_name', 'approved_on')
+            for task in tasks:
+                row =   {
+                            'tbrId': task['id'],  
+                            'majcd': task['major_reason_code'],
+                            'majdsc': task['major_reason_desc'],
+                            'pl': task['plant_id'],
+                            'plcd': task['plant__plant_code'],
+                            'plnm': task['plant__plant_name'],
+                            'st': task['status__task_status_id'],
+                            'stnm': task['status__task_status_desc'],
+                            'cm': task['comments'],
+                            'ia': task['is_approved'],
+                            'aid': task['approver_id'],
+                            'anm': task['approver_name'],
+                            'aon': task['approved_on'],
+                            'tid': task['task_instance__task_id'],
+                            'ti_id': task['task_instance__id'],
+                            'mmid': task['task_instance__master_mapper_id'],
+                            'minData':[]
+                        }
+                minor_reason_tasks = TaskPoogiMinorReason.objects.filter(task_major_reason_id=task['id']).prefetch_related('status').values(
+                    'id','minor_reason_code', 'minor_reason_desc', 'status__task_status_id', 'status__task_status_desc', 'comments', 'is_approved', 'approver_id','approver_name', 'approved_on')
+                minData = []
+                for min_task in minor_reason_tasks:
+                    minor_reason = {
+                                        'minid': min_task['id'],
+                                        'mincd': min_task['minor_reason_code'],
+                                        'mindsc': min_task['minor_reason_desc'],
+                                        'st': min_task['status__task_status_id'],
+                                        'stnm': min_task['status__task_status_desc'],
+                                        'cm': min_task['comments'],
+                                        'ia': min_task['is_approved'],
+                                        'aid': min_task['approver_id'],
+                                        'anm': min_task['approver_name'],
+                                        'aon': min_task['approved_on']
+                                    }
+                    minData.append(minor_reason)
+                row['minData'] = minData
+                
+                response_data.append(row)
+            logger.info("Response data created")
+
+            return api_response(data = response_data, msg="Buffer task data fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class AddPOOGIReasonMasterView(APIView):
+    @swagger_auto_schema(
+        operation_description="Add POOGI Reason",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),# requesterId_datetime                    
+                    'ti_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Task Instance Id'),# 1 , 2...
+                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),# 1 for Buffer Master                    
+                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'),
+                    'reasonData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'trmId': openapi.Schema(type=openapi.TYPE_STRING, description='Poogi major reason Master Task Id'),
+                                'majcd': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Code'),
+                                'majdsc': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Description'),
+                                'pl': openapi.Schema(type=openapi.TYPE_STRING, description='Plant Id'),
+                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
+                                'minData':  openapi.Schema(
+                                    type=openapi.TYPE_ARRAY,
+                                    items=openapi.Schema(
+                                        type=openapi.TYPE_OBJECT,
+                                        properties={
+                                            'minid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Min reason task id'),
+                                            'mincd': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Code'),
+                                            'mindsc': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Description'),
+                                            'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
+                                        },
+                                        required=['mincd','mindsc','ia']
+                                    )
+                                )
+                            },
+                        )
+                    )
+                },
+                required=['maj_cd', 'maj_desc', 'pl','ia','minData']
+            )
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def put(self, request):
+        try:
+            logger.info("Add POOGI Reason Processing started")
+            # update task intance   /  task POOGI master /  Major MInor reason Master tables
+
+            #get current datetime
+            date_time = datetime.now()
+
+            # read data sent in parameters
+            for data in request.data:
+                task_id = data.get('tid')
+                task_instance_id = data.get('ti_id')
+                user_id = data.get('uid')   
+                user_name = data.get('unm')
+                master_mapper_id = data.get('mmid')
+                reasons_to_be_added = data.get('reasonData', [])
+            logger.info('Read parameters for API')
+
+            task_action_status_instance_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Approved').first() #3
+            task_action_status_instance_Rejected = TaskActionStatusMaster.objects.filter(task_status_desc = 'Rejected').first() #4
+            task_action_status_instance_Partially_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Partially Approved').first() #2
+            logger.info('Fetched action status instance for action Approved, Rejected and Partially Approved')
+
+            poogi_major_reason_master_tasks = TaskPoogiMajorReason.objects.filter(task_instance_id = task_instance_id) # all major reasons against this tasks
+           
+            #update CCRMaster # no need to send ccr data # get ccr data from buffer task table and insert into ccr master
+            max_maj_r_id =  POOGIMajorReason.objects.order_by('major_reason_id').last().major_reason_id
+            logger.info('Fetched max major reason id from POOGIMajorReason Master')
+
+            # set new buffer id
+            if max_maj_r_id:
+                new_maj_r_id = max_maj_r_id + 1
+            else:
+                new_maj_r_id = 1
+
+            fields_to_update_poogi_reason_tasks = {'is_approved',
+                                                   'approver_id',
+                                                   'approver_name',
+                                                   'status',
+                                                   'approved_on'
+                                                   }
+            
+            major_reason_created_cnt = 0
+            with transaction.atomic():
+                for reason in reasons_to_be_added:
+                    trmId = reason['trmId'] #task poogi major reason master id
+                    approved_min_r_cnt = 0
+                    if reason['ia'] is True:
+                        plant_instance = PlantMaster.objects.filter(is_valid = True, plant_id = reason['pl']).first()
+                        POOGIMajorReason.objects.create(
+                                            major_reason_id = new_maj_r_id, 
+                                            major_reason_code = reason['majcd'],
+                                            major_reason_desc = reason['majdsc'],
+                                            plant = plant_instance
+                        )
+                        logger.info('major reason created')
+                        major_reason_created_cnt += 1
+                        major_reason_instance = POOGIMajorReason.objects.filter(major_reason_id = new_maj_r_id)[0]
+                        min_reasons_to_create = []
+                        for minR in reason['minData']: # add minor reasons
+                            if minR['ia'] is True:
+                                min_reason_to_create = POOGIMinorReason(
+                                            minor_reason_code = minR['mincd'],
+                                            minor_reason_desc = minR['mindsc'],
+                                            major_reason = major_reason_instance
+                                )
+
+                                minor_reason_task = TaskPoogiMinorReason.objects.filter(id = minR['minid']).first()
+                                
+                                if minor_reason_task is not None:
+                                    minor_reason_task.is_approved = True
+                                    minor_reason_task.approver_id = user_id
+                                    minor_reason_task.approver_name =  user_name
+                                    minor_reason_task.status = task_action_status_instance_Approved
+                                    minor_reason_task.approved_on = date_time
+                                    minor_reason_task.save()
+                                    approved_min_r_cnt +=1
+                            min_reasons_to_create.append(min_reason_to_create)
+                        new_maj_r_id += 1
+                        POOGIMinorReason.objects.bulk_create(min_reasons_to_create)
+                        logger.info('Minor reasons created')                        
+
+                        #update tasks in TaskPoogiMajorReason
+                        #print('poogi_major_reason_master_tasks', poogi_major_reason_master_tasks)
+                        for major_task in poogi_major_reason_master_tasks:
+                            if major_task.id == int(trmId):
+                                approved_min_r_cnt = 0
+                                minor_reason_tasks = TaskPoogiMinorReason.objects.filter(task_major_reason_id = major_task.id) #get minor tasks for major task
+                                if len(minor_reason_tasks) == approved_min_r_cnt:
+                                    major_task.is_approved = True
+                                    major_task.approver_id = user_id
+                                    major_task.approver_name =  user_name
+                                    major_task.status = task_action_status_instance_Approved
+                                    major_task.approved_on = date_time
+                                else:
+                                    major_task.is_approved = False
+                                    major_task.approver_id = user_id
+                                    major_task.approver_name =  user_name
+                                    major_task.status = task_action_status_instance_Partially_Approved
+                                    major_task.approved_on = date_time
+
+                        TaskPoogiMajorReason.objects.bulk_update(poogi_major_reason_master_tasks, fields_to_update_poogi_reason_tasks)
+                        print('for loop ended')
+
+                
+                logger.info('collected new reasons to be added')
+                
+
+                #update task Instance
+                task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
+                logger.info('Fetched task instance to be updated and assigned task status')
+                for major_task in task_instances:
+                    if major_reason_created_cnt == len(reasons_to_be_added):
+                        major_task.task_status = task_action_status_instance_Approved
+                    elif major_reason_created_cnt == 0:
+                        major_task.task_status = task_action_status_instance_Rejected
+                    else:
+                        major_task.task_status = task_action_status_instance_Partially_Approved  
+                TaskInstances.objects.bulk_update(task_instances, ['task_status'])
+                logger.info('Task Instance updated')
+
+            logger.info('Added poogi reasons to major reason master and minor reason master')
+
+            return api_response(msg='Reasons(s) added successfully', status_code=status.HTTP_200_OK)
+           
+        except Exception as ex:
+            logger.error(f"Exception occurred in AddPOOGIReasonMasterView: {str(ex)}")
+            return api_response(error=f"Exception occurred in AddPOOGIReasonMasterView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class SavePoogiReasonDraftView(APIView):
+    @swagger_auto_schema(
+        operation_description="Save Poogi Reason draft for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'),# 503
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'reasonData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'majcd': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Code'),
+                                'majdsc': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Description'),
+                                'pl': openapi.Schema(type=openapi.TYPE_STRING, description='Plant Id'),
+                                'err': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Error'),
+                                'minData':  openapi.Schema(
+                                    type=openapi.TYPE_ARRAY,
+                                    items=openapi.Schema(type=openapi.TYPE_OBJECT,
+                                                         properties={
+                                                             'mincd': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Code'),
+                                                             'mindsc': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Description'),
+                                                             'err': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Error'),
+                                                         },
+                                                         )
+                                )
+                            },
+                        )
+                    )
+                },
+                required=['mid', 'unm', 'uid', 'reasonData']
+            )
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def put(self, request):
+        try:
+            # read data sent in parameters
+            for data in request.data:
+                user_name = data.get('unm')
+                user_id = data.get('uid')
+                param_master_id = data.get('mid')
+                reasons_to_be_added = data.get('reasonData', [])
+            logger.info('Read parameters for API')
+         
+            # read MDM config data
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name').first()
+            logger.info('Fetched Master Mapper data')
+
+            # get master mapper instance
+            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id)[0]
+            logger.info('Fetched Master Mapper instance')
+
+            #get current date time
+            date_time = datetime.now().strftime("%Y%m%d%H%M%S")
+            new_draft_id = user_id +'_'+ date_time
+            logger.info('current date time is assigned to a variable')
+
+            #get action type instance
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            logger.info('Fetched action type instance')
+
+            with transaction.atomic():
+                    DraftInstances.objects.create(
+                                                    draft_id= new_draft_id,
+                                                    action_type=action_type_instance,
+                                                    user_name= user_name,
+                                                    user_id= user_id,
+                                                    created_on = datetime.now(),
+                                                    last_modified_on=datetime.now(),
+                                                    search_keys = master_mapper_data['display_name'],
+                                                    master_mapper = master_mapper_instance
+                                                    )
+                    #create draft buffer data instances
+                    row_id = 1
+                    
+                    for major_reason in reasons_to_be_added:
+                        plant_instance = PlantMaster.objects.filter(plant_id = major_reason['pl']).first()
+                        PoogiMajorReasonDraft.objects.create(
+                                                    row_id=row_id,
+                                                    major_reason_code = major_reason['majcd'],
+                                                    major_reason_desc = major_reason['majdsc'],
+                                                    plant = plant_instance,
+                                                    draft_instance_id = new_draft_id,
+                                                    error = major_reason['err'],
+                                                )
+                        row_id +=1
+
+                        major_reason_draft_instance = PoogiMajorReasonDraft.objects.filter(draft_instance_id = new_draft_id).first()
+                        
+                        minor_reason_draft_data_instances = []
+                        min_res_row_id = 1
+                        for min_res in major_reason['minData']:
+                            minor_reason_draft_data_instance = PoogiMinorReasonDraft(
+                                row_id = min_res_row_id,
+                                minor_reason_code = min_res['mincd'],
+                                minor_reason_desc = min_res['mindsc'],
+                                major_reason_draft = major_reason_draft_instance,
+                                error = min_res['err'],
+                            )
+                            min_res_row_id +=1
+                            minor_reason_draft_data_instances.append(minor_reason_draft_data_instance)
+                        PoogiMinorReasonDraft.objects.bulk_create(minor_reason_draft_data_instances)
+            logger.info('Draft instance and poogi reason draft created')
+
+            return api_response(msg='Poogi Reason Draft saved successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Exception occurred SavePoogiReasonDraftView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class UpdatePoogiReasonDraftView(APIView):
+    @swagger_auto_schema(
+        operation_description="Update Poogi Reason Draft for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'r_ids': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id of particular instance')
+                        },
+                        required=['rid']
+                    )
+                ),
+                'di_id': openapi.Schema(type=openapi.TYPE_STRING, description='Draft instance id')
+            },
+            required=['r_ids', 'di_id']            
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+        
+    
+    def put(self, request):
+        try:
+            # this api will update buffer draft saved
+            # read data sent in parameters
+            for data in request.data:
+                draft_instance_id = data.get('di_id')
+                row_id_list = data.get('r_ids')
+            logger.info('Read parameters for API')
+
+            PoogiMinorReasonDraft.objects.prefetch_related('major_reason_draft_instance').filter(major_reason_draft_instance__row_id__in = row_id_list).delete()
+            logger.info('Poogi Minor Reason draft updated')
+            PoogiMajorReasonDraft.objects.filter(draft_instance_id=draft_instance_id, row_id__in=row_id_list).delete()
+            logger.info('Poogi Major Reason draft updated')
+
+            return api_response(msg='Poogi Reason draft updated successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Exception occurred UpdatePoogiReasonDraftView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetPoogiReasonDraftDataView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description="Get Poogi Reason Draft data for Master Management UI",
+        manual_parameters=[
+            openapi.Parameter('did', openapi.IN_QUERY, description="Draft Id", type=openapi.TYPE_STRING), # Draft Instance Id
+            openapi.Parameter('mid', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER) #3
+        ],
+         responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            logger.info("Get Poogi Reason draft data for Master Management UI started")    
+            poogi_reason_draft_id =  request.GET.get('did')
+
+            #get buffer draft data
+            poogi_major_reason_draft_data = PoogiMajorReasonDraft.objects.filter(draft_instance_id=poogi_reason_draft_id).prefetch_related('plant').values(
+                'id','row_id', 'major_reason_code', 'major_reason_desc','plant__plant_id','plant__plant_code','plant__plant_name','draft_instance_id', 'error')
+            logger.info('Fetched buffer draft data')
+
+            #create response data
+            response_data = []
+            for major_reason in poogi_major_reason_draft_data:
+                row =   {  
+                            'rid': major_reason['row_id'],
+                            'majcd': major_reason['major_reason_code'],
+                            'majdsc': major_reason['major_reason_desc'],
+                            'plid': major_reason['plant__plant_id'],
+                            'plcd': major_reason['plant__plant_code'],
+                            'plnm': major_reason['plant__plant_name'],
+                            'did': major_reason['draft_instance_id'],
+                            'err': major_reason['error'],
+                            'minData': []
+                        }
+
+                minor_reason_tasks = PoogiMinorReasonDraft.objects.filter(major_reason_draft_id=major_reason['id']).values(
+                    'id','row_id','minor_reason_code', 'minor_reason_desc', 'error')
+                minData = []
+                for min_task in minor_reason_tasks:
+                    minor_reason = {
+                                        'minid': min_task['id'],
+                                        'minrid': min_task['row_id'],
+                                        'mincd': min_task['minor_reason_code'],
+                                        'mindsc': min_task['minor_reason_desc'],
+                                        'err': min_task['error']
+                                    }
+                    minData.append(minor_reason)
+                row['minData'] = minData
+                response_data.append(row)
+            logger.info("Response data created")
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(response_data, request)
+
+            return paginator.get_paginated_response(paginated_response_data, msg="Poogi Reason draft data fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetPoogiReasonDraftDataView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
