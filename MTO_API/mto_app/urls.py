@@ -14,9 +14,9 @@ TrendOfFailureReasonsView)
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
 
-from .views import (AddBufferMasterView, AddCCRMasterView, BufferMasterView, CloseTypeMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView,
- GetCCRTaskByIdView, GetDraftInstancesView, GetMasterManagementDataView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
- SaveCCRMasterDraftView, SaveCCRMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateCCRMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
+from .views import (AddBufferMasterView, AddCCRMasterView, AddPOOGIReasonMasterView, BufferMasterView, CloseTypeMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView,
+ GetCCRTaskByIdView, GetDraftInstancesView, GetMasterManagementDataView, GetPoogiReasonDraftDataView, GetPoogiReasonMasterForMasterMgmtView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
+ SaveCCRMasterDraftView, SaveCCRMasterTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateCCRMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView,GetAllReportDataView,DownloadReportFileView)
 
 urlpatterns = [
@@ -118,4 +118,9 @@ urlpatterns = [
     path('UpdateCCRMasterDraftView/',UpdateCCRMasterDraftView.as_view(),name='Update CCR Master Draft'),
     path('getCloseTypeMasterdata/', CloseTypeMasterView.as_view(),name='Get close type data from close type master'),
     path('updateBMReportOrders/',UpdateBMReportOrdersView.as_view(),name='mark BM report orders closed or open'),
+    path('GetPoogiReasonMasterForMasterMgmt/',GetPoogiReasonMasterForMasterMgmtView.as_view(),name='Get Poogi Reason Master for Master Data Mgmt'),
+    path('SavePoogiReasonMasterTask/',SavePoogiReasonMasterTaskView.as_view(),name='Save poogi reason master tasks / master changes for approval'),
+    path('AddPOOGIReasonMaster/',AddPOOGIReasonMasterView.as_view(),name='Add Poogi reason to Master'),
+    path('SavePoogiReasonDraft/',SavePoogiReasonDraftView.as_view(),name='Save Poogi Reason draft'),
+    path('GetPoogiReasonDraftData/',GetPoogiReasonDraftDataView.as_view(),name='Get Poogi Reason Draft data'),
 ]
