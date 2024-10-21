@@ -83,9 +83,9 @@ class BufferTypeMaster(models.Model):
     class Meta:
         db_table = 'Master_Buffer_Type'
 
-    constraints = [
-            models.UniqueConstraint(fields=['buffer_type_id', 'buffer_type'], name='Master_Buffer_Type_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['buffer_type_id', 'buffer_type'], name='Master_Buffer_Type_PK')
+            ]
  
     def __str__(self):
         return f'{self.buffer_type_id}-{self.buffer_type}'
@@ -107,9 +107,9 @@ class BufferMaster(models.Model):
     class Meta:
         db_table = 'Master_Buffer'
 
-    constraints = [
-            models.UniqueConstraint(fields=['buffer_id', 'buffer_code'], name='Master_Buffer_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['buffer_id', 'buffer_code'], name='Master_Buffer_PK')
+            ]
  
     def __str__(self):
         return f'{self.buffer_id}-{self.buffer_code}'
@@ -126,9 +126,9 @@ class PlantMaster(models.Model):
     class Meta:
         db_table = 'Master_Plant'
 
-    constraints = [
-            models.UniqueConstraint(fields=['plant_id', 'plant_code'], name='Master_Plant_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['plant_id', 'plant_code'], name='Master_Plant_PK')
+            ]
  
     def __str__(self):
         return f'{self.plant_id}-{self.plant_code}'
@@ -145,9 +145,9 @@ class CCRGroupMaster(models.Model):
     class Meta:
         db_table = 'Master_CCRGroup'
 
-    constraints = [
-            models.UniqueConstraint(fields=['ccr_group_id', 'ccr_group_code'], name='Master_CCRGroup_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['ccr_group_id', 'ccr_group_code'], name='Master_CCRGroup_PK')
+            ]
  
     def __str__(self):
         return f'{self.ccr_group_id}-{self.ccr_group_code}'
@@ -165,9 +165,9 @@ class DeptMaster(models.Model):
     class Meta:
         db_table = 'Master_Dept'
 
-    constraints = [
-            models.UniqueConstraint(fields=['dept_id', 'dept_code'], name='Master_Dept_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['dept_id', 'dept_code'], name='Master_Dept_PK')
+            ]
  
     def __str__(self):
         return f'{self.dept_id}-{self.dept_code}-{self.dept_name}'
@@ -203,9 +203,9 @@ class CCRMaster(models.Model):
     class Meta:
         db_table = 'Master_CCR'
 
-    constraints = [
-            models.UniqueConstraint(fields=['ccr_id', 'ccr_code','ccr_group'], name='Master_CCR_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['ccr_id', 'ccr_code','ccr_group'], name='Master_CCR_PK')
+            ]
  
     def __str__(self):
         return f'{self.ccr_id}-{self.ccr_code}'
@@ -220,9 +220,9 @@ class OrderStageMaster(models.Model):
     class Meta:
         db_table = 'Master_OrderStage'
 
-    constraints = [
-            models.UniqueConstraint(fields=['stage_id', 'stage_desc'], name='Master_OrderStage_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['stage_id', 'stage_desc'], name='Master_OrderStage_PK')
+            ]
  
     def __str__(self):
         return f'{self.stage_id}-{self.stage_desc}'
@@ -239,9 +239,9 @@ class ReasonMaster(models.Model):
     class Meta:
         db_table = 'Master_Reason'
 
-    constraints = [
-            models.UniqueConstraint(fields=['reason_code', 'reason_desc'], name='Master_Reason_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['reason_code', 'reason_desc'], name='Master_Reason_PK')
+            ]
  
     def __str__(self):
         return f'{self.reason_code}-{self.reason_desc}'
@@ -258,9 +258,9 @@ class RouteMaster(models.Model):
     class Meta:
         db_table = 'Master_Route'
 
-    constraints = [
-            models.UniqueConstraint(fields=['route_id', 'route_code'], name='Master_Route_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['route_id', 'route_code'], name='Master_Route_PK')
+            ]
  
     def __str__(self):
         return f'{self.route_code}-{self.route_name}'
@@ -275,9 +275,9 @@ class ItemTypeMaster(models.Model):
     class Meta:
         db_table = 'Master_ItemType'
 
-    constraints = [
-            models.UniqueConstraint(fields=['item_type_id', 'item_type'], name='Master_ItemType_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['item_type_id', 'item_type'], name='Master_ItemType_PK')
+            ]
  
     def __str__(self):
         return f'{self.item_type_id}-{self.item_type}'
@@ -386,9 +386,9 @@ class CCRItemTypeMapping(models.Model):
     class Meta:
         db_table = 'Map_CCR_ItemType'
 
-    constraints = [
-            models.UniqueConstraint(fields=['ccr_id', 'item_type'], name='Map_CCR_ItemType_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['ccr_id', 'item_type'], name='Map_CCR_ItemType_PK')
+            ]
  
     def __str__(self):
         return f'{self.ccr_id}-{self.item_type}-{self.touch_time_in_mins}'
@@ -404,9 +404,9 @@ class BufferItemTypeMapping(models.Model):
     class Meta:
         db_table = 'Map_Buffer_ItemType'
 
-    constraints = [
-            models.UniqueConstraint(fields=['item_type', 'buffer'], name='Map_Buffer_ItemType_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['item_type', 'buffer'], name='Map_Buffer_ItemType_PK')
+            ]
  
     def __str__(self):
         return f'{self.prod_buff}-{self.proc_buff}-{self.item_type}' 
@@ -423,9 +423,9 @@ class OrderStageMapping(models.Model):
     class Meta:
         db_table = 'Map_Order_Stage'
 
-    constraints = [
-            models.UniqueConstraint(fields=['plant', 'dept', 'stage'], name='Map_Order_Stage_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['plant', 'dept', 'stage'], name='Map_Order_Stage_PK')
+            ]
  
     def __str__(self):
         return f'{self.plant}-{self.dept}-{self.stage}'
@@ -834,9 +834,9 @@ class ComputedOrderAttributes(models.Model):
     class Meta:
         db_table = 'Attributes_Order_Computed'
 
-    constraints = [
-            models.UniqueConstraint(fields=['order_id'], name='Attributes_Order_Computed_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['order_id'], name='Attributes_Order_Computed_PK')
+            ]
  
     def __str__(self):
         return f'{self.order_id}'
@@ -888,9 +888,9 @@ class ComputedLineAttributes(models.Model):
     class Meta:
         db_table = 'Attributes_Line_Computed'
 
-    constraints = [
-            models.UniqueConstraint(fields=['order_id', 'line_id'], name='Attributes_Line_Computed_PK')
-        ]
+        constraints = [
+                models.UniqueConstraint(fields=['order_id', 'line_id'], name='Attributes_Line_Computed_PK')
+            ]
  
     def __str__(self):
         return f'{self.order_id}-{self.line_id}'
@@ -993,9 +993,9 @@ class HolidayCalendar(models.Model):
     class Meta:
         db_table = 'Holiday_Calendar'
 
-    constraints = [
-        models.UniqueConstraint(fields=['plant', 'ccr', 'holiday_date'], name='Holiday_Calendar_PK')
-    ]   
+        constraints = [
+            models.UniqueConstraint(fields=['plant', 'ccr', 'holiday_date'], name='Holiday_Calendar_PK')
+        ]
  
     def __str__(self):
         return f'{self.plant_id}-{self.ccr_id}-{self.holiday_date}'
