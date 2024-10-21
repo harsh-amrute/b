@@ -13,7 +13,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params
+from mto_app.common.commonfunctions import ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -277,6 +277,10 @@ class GetOrderReschedulingDataView(APIView):
 
     @swagger_auto_schema(
         operation_description="Get data for Order Rescheduling screen",
+        manual_parameters=[
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
+        ],
         responses={
             200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No data Found"),
@@ -284,9 +288,23 @@ class GetOrderReschedulingDataView(APIView):
         }
     )
 
-    def get(self, request):
+    def get(self,request):
+        return self.getOrderReschedulingData(request)
+    
+    def put(self,request):
+        return self.getOrderReschedulingData(request,method = 'PUT')
+
+    def getOrderReschedulingData(self, request, method = 'GET'):
         try:
-            print('Get Order Rescheduling data view processing started')
+            headers = None
+            if method == 'PUT':
+                data = request.data
+                headers = data.get('headers',{}) if data else None
+            else:
+                data = None 
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
 
             # Fetch all schedules orders
             scheduledOrders =  OrderData.objects.filter(due_date__isnull = False).prefetch_related('route').annotate(oid=F('order_id'), lid=F('line_id') ,dd=F('due_date'), rnm=F('route__route_name'), odk=F('order_key')).values('oid','lid','odk','dd','rnm').order_by('odk')
@@ -316,6 +334,12 @@ class GetOrderReschedulingDataView(APIView):
                     order.update(order_id_buffer_map.get(order['odk']))
                 response_data.append(order)
             logger.info('Response data for Get Order Rescheduling view created')
+
+            if export_param:
+                if report_name and headers:
+                    return ExcelExportData(response_data,report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(response_data, request)
@@ -505,6 +529,8 @@ class GetOrdersForDDQView(APIView):
         operation_description='DDQ - Get order data for scheduled and unscheduled orders',
         manual_parameters=[
             openapi.Parameter('unSch',openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='parameter for scheduled or unscheduled'),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -520,6 +546,16 @@ class GetOrdersForDDQView(APIView):
 
     def getOrderForDDQ(self, request,method = 'GET'):
         try:
+            headers = None
+            if method == 'PUT':
+                data = request.data
+                headers = data.get('headers',{}) if data else None
+            else:
+                data = None 
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
+
             filter_applied = False
             filter_data = request.data
             isFetchOnlyUnScheduledOrders = request.GET.get('unSch')
@@ -630,6 +666,11 @@ class GetOrdersForDDQView(APIView):
                     combined_data.update(order_attributes)
                 data.append(combined_data)
             logger.info('Response data created')
+            if export_param:
+                if report_name and headers:
+                    return ExcelExportData(data,report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -1897,7 +1938,9 @@ class DynamicReleaseView(APIView):
         operation_description='Get orders whose RM is not released and due date is present',
         manual_parameters=[
             openapi.Parameter('graph',openapi.IN_QUERY,type=openapi.TYPE_STRING,description='graph flag'),
-            openapi.Parameter('ao',openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='parameter for all orders')
+            openapi.Parameter('ao',openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='parameter for all orders'),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
          responses={
             200: openapi.Response(description="Successful response"),
@@ -1913,6 +1956,16 @@ class DynamicReleaseView(APIView):
 
     def getdynamicrelease(self,request,method = 'GET'):
         try:
+            headers = None
+            if method == 'PUT':
+                data = request.data
+                headers = data.get('headers',{}) if data else None
+            else:
+                data = None 
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
+
             all_orders = request.GET.get('ao')
             is_graph_required = request.GET.get('graph')
             filter_data = request.data
@@ -2069,8 +2122,13 @@ class DynamicReleaseView(APIView):
                 combined_data['wips'] = wip_data
             logger.info('Dynamic release required data has been generated')
             
+            if export_param and not graph_data_param:
+                if report_name and headers:
+                    return ExcelExportData(result,report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
-            if not graph_data_param:
+            if not graph_data_param and not export_param:
                 paginator = CustomPagination()
                 paginated_response_data = paginator.paginate_queryset(result, request)
                 return paginator.get_paginated_response(paginated_response_data, msg="fetched successfully", status_code=status.HTTP_200_OK)
@@ -2507,6 +2565,8 @@ class DeptWiseBMReportView(APIView):
         manual_parameters=[
             openapi.Parameter('avawip', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Order with full WIP', required=True),
             openapi.Parameter('analytics', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Parameters for analytics'),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -2557,6 +2617,16 @@ class DeptWiseBMReportView(APIView):
 
     def getDeptWiseBMreport(self, request,method = 'GET'):
         try:
+            headers = None
+            if method == 'PUT':
+                data = request.data
+                headers = data.get('headers',{}) if data else None
+            else:
+                data = None 
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
+
             all_data = request.GET.get('alldata')
             all_data_param = bool(int(all_data)) if all_data is not None else None
             wip_available = request.GET.get('avawip')
@@ -2719,8 +2789,12 @@ class DeptWiseBMReportView(APIView):
                 if order_attribute:
                     combined_data.update(order_attribute)
                 data_for_grid.append(combined_data)
-            
-            if all_data_param:
+            if export_param and not all_data_param:
+                if report_name and headers:
+                    return ExcelExportData(data_for_grid,report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
+            if all_data_param and not export_param:
                 return api_response(data = data_for_grid,msg='Data for overall BM report fetched',status_code=status.HTTP_200_OK)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
@@ -2881,7 +2955,19 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 openapi.IN_QUERY,
                 description="Pass boolean value True or False to load graph related values",
                 type=openapi.TYPE_BOOLEAN,
-            )
+            ),
+            openapi.Parameter(
+                'export', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_INTEGER, 
+                description='Excel export parameters'
+            ), 
+            openapi.Parameter(
+                'report_name', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_STRING, 
+                description='report name parameter'
+            ),
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
@@ -2893,6 +2979,16 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
 
     def getFullkitAssignmentData(self, request,method = 'GET'):
         try:
+            headers = None
+            if method == 'PUT':
+                data = request.data
+                headers = data.get('headers',{}) if data else None
+            else:
+                data = None 
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
+
             is_fullkit = request.GET.get('is_fullkit')
             load_data_after_simulation = request.GET.get('load_data_after_simulation')
             load_graph_data = request.GET.get('load_graph_data')
@@ -2905,7 +3001,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             # Convert input params to a booleanitem , total_qty, color and due due from 
             is_fullkit = is_fullkit.lower() in ['true', '1', 'yes']
             load_data_after_simulation = load_data_after_simulation.lower() in ['true', '1', 'yes']
-            load_graph_data = load_graph_data.lower() in ['true', '1', 'yes']
+            load_graph_data = load_graph_data.lower() in ['true', '1', 'yes', 'false']
             
             excluded_orders = ExcludedOrders.objects.values('line_item','order_id')
             excluded_order_ids = [data['order_id'] for data in excluded_orders]
@@ -3252,6 +3348,12 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(result['griddata'], request)
+
+            if export_param:
+                if report_name and headers:
+                    return ExcelExportData(result['griddata'],report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
             if load_graph_data:
                 result_paginated = {
@@ -4235,7 +4337,9 @@ class LeadTimeForOrdersView(APIView):
     @swagger_auto_schema(
         operation_description='Lead time for orders data',
         manual_parameters=[
-            openapi.Parameter('graphflag', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Graph flag')
+            openapi.Parameter('graphflag', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Graph flag'),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -4293,6 +4397,15 @@ class LeadTimeForOrdersView(APIView):
 
     def getleadtimeorderData(self, request,method = 'GET'):
         try:
+            headers = None
+            if method == 'PUT':
+                data = request.data
+                headers = data.get('headers',{}) if data else None
+            else:
+                data = None 
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
             graphflag = request.GET.get('graphflag')
             graph_param = bool(int(graphflag)) if graphflag else False
             today = date.today()
@@ -4368,7 +4481,12 @@ class LeadTimeForOrdersView(APIView):
 
                 data_for_grid.append(combined_data)
             logger.info('Data for grid has been fetched')
-            if not graph_param:
+            if export_param and (not graph_param):
+                if report_name and headers:
+                    return ExcelExportData(data_for_grid,report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
+            if (not graph_param) and (not export_param):
                 paginator = CustomPagination()
                 paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
                 logger.info("Returning the paginated response for lead time for orders")

@@ -39,7 +39,19 @@ class ProcurementPlanningView(APIView):
                 openapi.IN_QUERY,
                 description='Pass the all order parameter',
                 type=openapi.TYPE_INTEGER
-            )
+            ),
+            openapi.Parameter(
+                'export', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_INTEGER, 
+                description='Excel export parameters'
+            ), 
+            openapi.Parameter(
+                'report_name', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_STRING, 
+                description='report name parameter'
+            ),
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
@@ -52,10 +64,16 @@ class ProcurementPlanningView(APIView):
 
     def procurementPlanningData(self, request, format=None, method = 'GET'):
         try:
+            headers = None
             if method == 'PUT':
                 filter_data = request.data
+                headers = filter_data.get('headers',{}) if filter_data else None
             else:
                 filter_data = None
+
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
 
             completely_available = request.GET.get('ca')
             completely_available_param = bool(int(completely_available)) if completely_available else None
@@ -173,6 +191,12 @@ class ProcurementPlanningView(APIView):
                         if not completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) != 0:
                             response_data.append(rm_object)
                 logger.info("Procurement report data prepared successfully")
+
+            if export_param:
+                if report_name and headers:
+                    return ExcelExportData(response_data,report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(response_data, request)
@@ -1017,6 +1041,18 @@ class GetMaterialRequirementDataView(APIView):
                 type=openapi.TYPE_STRING,
                 
             ),
+            openapi.Parameter(
+                'export', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_INTEGER, 
+                description='Excel export parameters'
+            ), 
+            openapi.Parameter(
+                'report_name', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_STRING, 
+                description='report name parameter'
+            ),
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
@@ -1029,10 +1065,16 @@ class GetMaterialRequirementDataView(APIView):
     
     def materialRequirementData(self, request, format=None, method = 'GET'):
         try:
+            headers = None
             if method == 'PUT':
                 filter_data = request.data
+                headers = filter_data.get('headers',{}) if filter_data else None
             else:
                 filter_data = None
+
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
 
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
@@ -1154,6 +1196,12 @@ class GetMaterialRequirementDataView(APIView):
             # Sort the data based on "rmc": item_code in alphabetical order
             data.sort(key=lambda x: sort_key(x["rmc"]))
 
+            if export_param:
+                if report_name and headers:
+                    return ExcelExportData(data,report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
+
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -1176,6 +1224,18 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                 type=openapi.TYPE_STRING,
                 
             ),
+            openapi.Parameter(
+                'export', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_INTEGER, 
+                description='Excel export parameters'
+            ), 
+            openapi.Parameter(
+                'report_name', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_STRING, 
+                description='report name parameter'
+            ),
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
@@ -1188,10 +1248,16 @@ class GetMaterialRequirementDayWiseDataView(APIView):
 
     def materialRequirementDayWiseData(self, request, format=None, method = 'GET'):
         try:
+            headers = None
             if method == 'PUT':
                 filter_data = request.data
+                headers = filter_data.get('headers',{}) if filter_data else None
             else:
                 filter_data = None
+
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
 
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
@@ -1310,6 +1376,12 @@ class GetMaterialRequirementDayWiseDataView(APIView):
 
             # Sort the data based on "rmc": item_code in alphabetical order
             data.sort(key=lambda x: sort_key(x["rmc"]))
+
+            if export_param:
+                if report_name and headers:
+                    return ExcelExportData(data,report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
@@ -1940,16 +2012,34 @@ class GetDayWiseCoverageView(APIView):
         manual_parameters=[
             openapi.Parameter('FromDate', openapi.IN_QUERY, description="from which date data need to be collected", type=openapi.TYPE_STRING,required=True),
             openapi.Parameter('ToDate', openapi.IN_QUERY, description="to which date data need to be collected, this will be the last date of current month", type=openapi.TYPE_STRING,required=True),
-            openapi.Parameter('planned_release_date', openapi.IN_QUERY, description="get orders of this planned release date", type=openapi.TYPE_STRING)
+            openapi.Parameter('planned_release_date', openapi.IN_QUERY, description="get orders of this planned release date", type=openapi.TYPE_STRING),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
             400: "Bad Request: Error retrieving data"
         }
     )
+
+    def get(self,request):
+        return self.getDayWiseCoverageData(request)
+    
+    def put(self,request):
+        return self.getDayWiseCoverageData(request,method = 'PUT')
  
-    def get(self, request, format=None):
+    def getDayWiseCoverageData(self, request, method = 'GET', format=None):
         try:
+            headers = None
+            if method == 'PUT':
+                data = request.data
+                headers = data.get('headers',{}) if data else None
+            else:
+                data = None 
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
+
             response_data = []
             planned_release_date = None
             from_date = None
@@ -2189,6 +2279,12 @@ class GetDayWiseCoverageView(APIView):
             logger.info('grid orders fetched successfully')
             sorting_sequence = {"NK": 0, "PK": 1, "FK": 2}
             sorted_response_data = ''
+            if export_param and grid_orders:
+                if report_name and headers:
+                    return ExcelExportData(grid_orders.get(planned_release_date.strftime('%Y-%m-%d')),report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
+
             if not grid_orders:
                 response_data = rundatewise_orders
                 return api_response(data = response_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
