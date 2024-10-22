@@ -13,7 +13,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params
+from mto_app.common.commonfunctions import api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -529,7 +529,7 @@ class GetOrdersForDDQView(APIView):
             else:
                 filter_condition = {}
 
-            orders_for_scheduling = OrderData.objects.filter(**filter_condition, vf_order_type = 'MTO').values(
+            orders_for_scheduling = OrderData.objects.filter(**filter_condition, vf_order_type = 'MTO',order_attributes__isnull = False).values(
                 'order_id', 'line_id', 'order_key', 'item__attributes', 'item__item_code',
                 'item__item_description', 'item__item_type__item_type','item__item_type__item_type_id', 'total_qty',
                 'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
@@ -630,6 +630,8 @@ class GetOrdersForDDQView(APIView):
                     combined_data.update(order_attributes)
                 data.append(combined_data)
             logger.info('Response data created')
+            if filter_data is not None :
+                data = filter_attribute_data_by_params(data, filter_data)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -2719,7 +2721,8 @@ class DeptWiseBMReportView(APIView):
                 if order_attribute:
                     combined_data.update(order_attribute)
                 data_for_grid.append(combined_data)
-            
+            if filter_data is not None :
+                data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)
             if all_data_param:
                 return api_response(data = data_for_grid,msg='Data for overall BM report fetched',status_code=status.HTTP_200_OK)
             paginator = CustomPagination()

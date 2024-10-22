@@ -2767,3 +2767,19 @@ class RuntimeReports(models.Model):
     class Meta:
             db_table = 'RuntimeReports'
             
+class EmailDetails(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    email_from = models.TextField(null=False)
+    password = models.TextField(null=False)
+    email_to = models.TextField(null=False)
+    cc = models.TextField(blank=True, null=True) 
+    type = models.TextField(null=False)
+    active = models.BooleanField(default=True)
+    subject = models.TextField(null=False)
+    template = models.TextField(null=False)
+
+    class Meta:
+        db_table = 'EmailDetails'  
+
+    def __str__(self):
+        return f"{self.email_from}  {self.email_to}"
