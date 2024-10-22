@@ -529,7 +529,7 @@ class GetOrdersForDDQView(APIView):
             else:
                 filter_condition = {}
 
-            orders_for_scheduling = OrderData.objects.filter(**filter_condition, vf_order_type = 'MTO',order_attributes__isnull = False).values(
+            orders_for_scheduling = OrderData.objects.filter(**filter_condition, vf_order_type = 'MTO').values(
                 'order_id', 'line_id', 'order_key', 'item__attributes', 'item__item_code',
                 'item__item_description', 'item__item_type__item_type','item__item_type__item_type_id', 'total_qty',
                 'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
