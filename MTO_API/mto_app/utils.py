@@ -55,4 +55,9 @@ class ePageName(Enum):
     POOGI_TREND_OF_FAILURE_REASONS = "Poogi_Trend_Of_Failure_Reasons"
     POOGI_TOP_FAILURE_REASONS = "Poogi_Top_Failure_Reasons"
 
+class AttributeTypes(Enum):
+    Customer = 'customer'
+    Order = 'order'
+    Line = 'line'
+
 

@@ -16,6 +16,7 @@ import json
 import os
 from django.http import FileResponse
 from rest_framework.response import Response
+from mto_app.utils import AttributeTypes
 
 logger = logging.getLogger(__name__)
 
@@ -926,7 +927,7 @@ class GetFilterDataView(APIView):
             logger.info("Added minor reason details")
 
             # Add hdr key data details to the response data
-            hdr_key_data = AttributeConfiguration.objects.filter(attribute_type__in=["customer", "order", "line"],is_active = True).values('attribute_name','attribute_type', 'short_name', 'filter_sequence','is_number')
+            hdr_key_data = AttributeConfiguration.objects.filter(attribute_type__in=[AttributeTypes.Customer.value, AttributeTypes.Order.value, AttributeTypes.Line.value],is_active = True).values('attribute_name','attribute_type', 'short_name', 'filter_sequence','is_number')
             cattr = []
             oattr = []
             lattr = []
