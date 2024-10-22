@@ -13,7 +13,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params
+from mto_app.common.commonfunctions import ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -666,11 +666,8 @@ class GetOrdersForDDQView(APIView):
                     combined_data.update(order_attributes)
                 data.append(combined_data)
             logger.info('Response data created')
-            if export_param:
-                if report_name and headers:
-                    return ExcelExportData(data,report_name,headers)
-                else:
-                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
+            if filter_data is not None :
+                data = filter_attribute_data_by_params(data, filter_data)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -2415,7 +2412,6 @@ class CreateOverallBMReportView(APIView):
             return api_response(msg='BM report has been saved successfully',status_code=status.HTTP_200_OK)
         except Exception as ex:
             return api_response(f'An Exception has occured in saving the bm report due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
-            return api_response(msg=f'An Exception has occured in fetching the line ccr details due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 
 # Get API to fetch balance order
@@ -2789,6 +2785,8 @@ class DeptWiseBMReportView(APIView):
                 if order_attribute:
                     combined_data.update(order_attribute)
                 data_for_grid.append(combined_data)
+            if filter_data is not None :
+                data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)
             if export_param and not all_data_param:
                 if report_name and headers:
                     return ExcelExportData(data_for_grid,report_name,headers)

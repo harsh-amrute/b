@@ -31,6 +31,11 @@ conditional_operators = {
         'ew': 'iendswith',
         'et': 'exact',
         'cn': 'icontains',
+        'dnc': 'donotcontains',
+        'dsw': 'doesnotstartswith',
+        'dew' : 'doesnotendswith',
+        'hv' : 'hv',
+        'net' : 'notequalto'
     }
 
 class CustomPagination(PageNumberPagination):
@@ -772,3 +777,81 @@ def ExcelExportData(data, report_name, headers=None):
     response = FileResponse(output, as_attachment=True, filename=f"{report_name}.xlsx")
     
     return response
+
+def comparater_for_numeric_field(field_value,val,filtered_data,record,op):
+    if op == 'et':
+        if field_value == val:
+            filtered_data.append(record)
+    elif op == 'lt':  
+        if field_value < val:
+            filtered_data.append(record)
+    elif op == 'lte':  # Less than or equal to
+        if field_value <= val:
+            filtered_data.append(record)
+    elif op == 'gt':  # Greater than
+        if field_value > val:
+            filtered_data.append(record)
+    elif op == 'gte':  # Greater than or equal to
+        if field_value >= val:
+            filtered_data.append(record)  
+    return filtered_data              
+
+def apply_filter_condtion_to_dict_data(data, attribute_name, attribute_condtion):
+    op = attribute_condtion.get('op')
+    val = attribute_condtion.get('val')
+    lookup = conditional_operators.get(op)
+    numeric_comparator = ['et','lt','gt','gte','lte']
+    if not attribute_condtion:
+        return data
+
+    filtered_data = []
+
+    if lookup and val is not None:
+        for record in data:
+            if attribute_name not in record:
+                continue
+            
+            field_value = record.get(attribute_name, None)
+
+            if field_value is not None:
+                is_field_value_numeric = str(field_value).replace('.', '', 1).isdigit()
+                is_val_numeric = str(val).replace('.', '', 1).isdigit()
+                if op == 'net':  
+                    if field_value != val:
+                        filtered_data.append(record)
+                elif op == 'dnc':  
+                    if val.lower() not in str(field_value).lower():
+                        filtered_data.append(record)
+                elif op == 'dsw':  
+                    if not str(field_value).lower().startswith(val.lower()):
+                        filtered_data.append(record)
+                elif op == 'dew':  
+                    if not str(field_value).lower().endswith(val.lower()):
+                        filtered_data.append(record)
+                elif op == 'hv':  
+                    if field_value is not None:
+                        filtered_data.append(record)
+                elif is_field_value_numeric and is_val_numeric and lookup in numeric_comparator:
+                    field_value = float(field_value) if '.' in str(field_value) else int(field_value)
+                    val = float(val) if '.' in str(val) else int(val)
+                    filtered_data = comparater_for_numeric_field(field_value,val,filtered_data,record,op)
+                else:
+                    field_value = str(field_value)
+                    if lookup == 'exact' and field_value == val:
+                        filtered_data.append(record)
+                    elif lookup == 'icontains' and val.lower() in field_value.lower():
+                        filtered_data.append(record)
+                    elif lookup == 'istartswith' and field_value.lower().startswith(val.lower()):
+                        filtered_data.append(record)
+                    elif lookup == 'iendswith' and field_value.lower().endswith(val.lower()):
+                        filtered_data.append(record)
+    return filtered_data
+
+def filter_attribute_data_by_params(data , filters):
+    active_attributes = set(AttributeConfiguration.objects.filter(is_active = True).values_list('short_name', flat= True))
+    if filters:
+            for key,value in filters.items():
+                if key in active_attributes:
+                    data = apply_filter_condtion_to_dict_data(data, key, value)
+    return data
+

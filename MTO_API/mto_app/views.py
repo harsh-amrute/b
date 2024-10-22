@@ -16,6 +16,7 @@ import json
 import os
 from django.http import FileResponse
 from rest_framework.response import Response
+from mto_app.utils import AttributeTypes
 
 logger = logging.getLogger(__name__)
 
@@ -926,18 +927,18 @@ class GetFilterDataView(APIView):
             logger.info("Added minor reason details")
 
             # Add hdr key data details to the response data
-            hdr_key_data = AttributeConfiguration.objects.filter(attribute_type__in=["Customer", "Order", "Line"]).values('attribute_name','attribute_type', 'short_name', 'filter_sequence')
+            hdr_key_data = AttributeConfiguration.objects.filter(attribute_type__in=[AttributeTypes.Customer.value, AttributeTypes.Order.value, AttributeTypes.Line.value],is_active = True).values('attribute_name','attribute_type', 'short_name', 'filter_sequence','is_number')
             cattr = []
             oattr = []
             lattr = []
 
             for attribute in hdr_key_data:
-                attr_info = {"key": attribute['short_name'], "name": attribute['attribute_name'], "filter_sequence": attribute['filter_sequence']}
-                if attribute['attribute_type'] == "Customer":
+                attr_info = {"key": attribute['short_name'], "name": attribute['attribute_name'], "filter_sequence": attribute['filter_sequence'],'is_number': attribute['is_number']}
+                if attribute['attribute_type'] == "customer":
                     cattr.append(attr_info)
-                elif attribute['attribute_type'] == "Order":
+                elif attribute['attribute_type'] == "order":
                     oattr.append(attr_info)
-                elif attribute['attribute_type'] == "Line":
+                elif attribute['attribute_type'] == "line":
                     lattr.append(attr_info)
 
             # Sort the attributes based on the filter_sequence
