@@ -4,7 +4,7 @@ import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params
+from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
@@ -30,6 +30,8 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
         operation_description='Get delayed orders for POOGI reason assignment',
         manual_parameters=[
             openapi.Parameter('isAssigned', openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='get orders based on POOGI reason assigned or not',required=True),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -45,6 +47,16 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
 
     def getdelayedOrderForPoogiReasondata(self,request,method = 'GET'):
         try:
+            headers = None
+            if method == 'PUT':
+                data = request.data
+                headers = data.get('headers',{}) if data else None
+            else:
+                data = None 
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else None
+            report_name = request.GET.get('report_name')
+
             isAssigned = request.GET.get('isAssigned')
             if isAssigned is None:
                 return api_response(msg='isAssigned parameter is required', status_code=status.HTTP_400_BAD_REQUEST) 
@@ -130,6 +142,11 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                 }
                 result.append(combined_data)
             sorted_data = sorted( result, key=lambda x: x['bpp'], reverse=True)
+            if export_param:
+                if report_name and headers:
+                    return ExcelExportData(sorted_data,report_name,headers)
+                else:
+                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(sorted_data, request)
             return paginator.get_paginated_response(paginated_response_data,msg='Data fetched Successfully',status_code=status.HTTP_200_OK)
