@@ -2179,6 +2179,7 @@ class TaskPoogiMajorReason(models.Model):
     approver_id = models.IntegerField(null= True, blank=True)
     approver_name = models.CharField(max_length=100, null= True, blank=True)
     approved_on = models.DateTimeField(null= True, blank=True)
+    is_existing = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'Task_PoogiMajorReason'
@@ -2215,6 +2216,7 @@ class PoogiMajorReasonDraft(models.Model):
     major_reason_code = models.CharField(max_length=50)
     major_reason_desc = models.CharField(max_length=200)
     plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='draft_poogi_major_reason_master_plant', null=True, blank= True)
+    is_existing = models.BooleanField(default= False)
     
     class Meta:
         db_table = 'Draft_PoogiMajorReason'
