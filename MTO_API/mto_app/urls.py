@@ -15,7 +15,7 @@ from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationVie
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
 
 from .views import (AddBufferMasterView, AddCCRMasterView, AddPOOGIReasonMasterView, BufferMasterView, CloseTypeMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView,
- GetCCRTaskByIdView, GetDraftInstancesView, GetMasterManagementDataView, GetPoogiReasonDraftDataView, GetPoogiReasonMasterForMasterMgmtView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
+ GetDraftInstancesView, GetMasterManagementDataView, GetPoogiReasonDraftDataView, GetPoogiReasonMasterForMasterMgmtView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
  SaveCCRMasterDraftView, SaveCCRMasterTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateCCRMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView,GetAllReportDataView,DownloadReportFileView)
 
@@ -111,7 +111,6 @@ urlpatterns = [
     path('DownloadReportData/',DownloadReportFileView.as_view(),name='Download report data file'),
     path('GetCCRMasterForMasterMgmt/',GetCCRMasterForMasterMgmtView.as_view(),name='Get CCR Master data for Master Management'),
     path('SaveCCRMasterTask/',SaveCCRMasterTaskView.as_view(),name='Save ccr master tasks / master changes for approval'),
-    path('GetCCRTaskById/',GetCCRTaskByIdView.as_view(),name='Get MDM CCR task by Id'),
     path('AddCCRMaster/',AddCCRMasterView.as_view(),name='Add CCR to Master'),
     path('SaveCCRMasterDraft/',SaveCCRMasterDraftView.as_view(),name='Save CCR Master draft'),
     path('GetCCRDraftData/',GetCCRDraftDataView.as_view(),name='Get CCR Draft data'),

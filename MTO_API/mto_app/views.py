@@ -1045,7 +1045,7 @@ class AddBufferMasterView(APIView):
                         items=openapi.Schema(
                             type=openapi.TYPE_OBJECT,
                             properties={
-                                'tbmId': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Master Task Id'),
+                                'tbmId': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Master Task Id'), #1/2/3/....
                                 'bcd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
                                 'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Name'),
                                 'bsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
@@ -1053,7 +1053,7 @@ class AddBufferMasterView(APIView):
                                 'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
                                 'bt_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
                                 'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
-                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'), # to be done
+                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
                                 # 'st': openapi.Schema(type=openapi.TYPE_BOOLEAN, description="Status - Active/ Inactive")
                             },
                             required=['bcd', 'bsz','bd','slt','mlt','ib','bt_id'] #,'st'
@@ -1106,13 +1106,15 @@ class AddBufferMasterView(APIView):
             else:
                 new_buffer_id = 1
             
+            buffer_type_instances = BufferTypeMaster.objects.filter(is_valid = True)
+            logger.info('fetched all valid buffer type instances')
             buffers_to_create = []
             for buffer in buffers_to_be_added:
                 tbmId = buffer['tbmId'] #task buffer master id
                 # buffer_master_task = buffer_master_tasks.filter(id = tbmId) # check if required
                 if buffer['ia'] is True:
-                    buffer_type_instance = BufferTypeMaster.objects.filter(is_valid = True, buffer_type_id = buffer['bt_id']).first()
-                    logger.info('fetched buffer type master data')
+                    buffer_type_instance = buffer_type_instances.filter(buffer_type_id = buffer['bt_id']).first()
+                    logger.info('fetched buffer type instance from  buffer_type_instances')
                    
                     buffers_to_create.append(
                                     BufferMaster(
@@ -1323,7 +1325,7 @@ class SaveBufferMasterDraftView(APIView):
                                 'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Description'),
                                 'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
                                 'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
-                                'ib': openapi.Schema(type=openapi.TYPE_INTEGER, description='Is Blue Buffer'),
+                                'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
                                 'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
                                 'err': openapi.Schema(type=openapi.TYPE_STRING, description='Error'), 
                             },
@@ -1479,11 +1481,11 @@ class GetBufferDraftDataView(APIView):
     def get(self, request):
         try:
             logger.info("Get buffer draft data for Master Management UI started")    
-            buffer_draft_id =  request.GET.get('did')
+            buffer_draft_instance_id =  request.GET.get('did')
             logger.info('Read Draft id from parameter')
 
             #get buffer draft data
-            buffer_draft_data = BufferMasterDraft.objects.filter(draft_instance_id = buffer_draft_id).prefetch_related('buffer_type').values('row_id','buffer_code','buffer_size','buffer_desc','slt','mlt','is_blue','buffer_type__buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc','draft_instance_id','error')
+            buffer_draft_data = BufferMasterDraft.objects.filter(draft_instance_id = buffer_draft_instance_id).prefetch_related('buffer_type').values('row_id','buffer_code','buffer_size','buffer_desc','slt','mlt','is_blue','buffer_type__buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc','draft_instance_id','error')
             logger.info('Fetched buffer draft data')
 
             #create response data
@@ -1522,8 +1524,8 @@ class SaveBufferMasterTaskView(APIView):
             type=openapi.TYPE_OBJECT,
             properties={
                 'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #501
-                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
-                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User id'),
+                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User Name'),
+                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
                 'buffData':  openapi.Schema(
                     type=openapi.TYPE_ARRAY,
                     items=openapi.Schema(
@@ -1534,8 +1536,8 @@ class SaveBufferMasterTaskView(APIView):
                             'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Description'),
                             'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
                             'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
-                            'ib': openapi.Schema(type=openapi.TYPE_INTEGER, description='Is Blue Buffer'),
-                            'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id')
+                            'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
+                            'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
                         },
                         required=['bcd', 'bsz', 'bd', 'slt', 'mlt', 'ib', 'bt']
                     )
@@ -1562,11 +1564,11 @@ class SaveBufferMasterTaskView(APIView):
             logger.info('Read parameters for API')
 
             # get master mapper instance
-            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id)[0]
+            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).first()
             logger.info('Fetched Master Mapper instance')
 
             #get task status instance
-            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc = 'Pending')[0]
+            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc = 'Pending').first()
             logger.info('Fetched Task Status instance')
             
             #get current date time
@@ -1575,12 +1577,12 @@ class SaveBufferMasterTaskView(APIView):
             logger.info('current date time is assigned to a variable')
 
             #get action type instance
-            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add').first()
             logger.info('Fetched action type instance')
 
             #create draft buffer data instances
             buffer_task_instances = []         
-
+            buffer_type_instances = BufferTypeMaster.objects.filter(is_valid = True)
             with transaction.atomic():
                     TaskInstances.objects.create(
                         task_id=new_task_id,
@@ -1595,14 +1597,11 @@ class SaveBufferMasterTaskView(APIView):
                         action_type=action_type_instance
                     )
                     logger.info('Task Instance created')
-                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id)[0]
+                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id).first()
                     logger.info('Fetched new Task Instance')
 
                     for buffer in buffers_to_be_added:
-                        buffer_type_instance = BufferTypeMaster.objects.filter(buffer_type_id = buffer['bt'], is_valid = True)[0]
-                        isBlueBuffer = False
-                        if buffer['ib'] is True:
-                            isBlueBuffer = True
+                        buffer_type_instance = buffer_type_instances.filter(buffer_type_id = buffer['bt']).first()
                         buffer_task_instance =  TaskBufferMaster(
                                                     task_instance = new_task_instance,
                                                     buffer_code = buffer['bcd'],
@@ -1610,7 +1609,7 @@ class SaveBufferMasterTaskView(APIView):
                                                     buffer_desc = buffer['bd'],
                                                     slt = buffer['slt'],
                                                     mlt = buffer['mlt'],
-                                                    is_blue = isBlueBuffer,
+                                                    is_blue = buffer['ib'],
                                                     buffer_type = buffer_type_instance,
                                                     status = task_status_instance,
                                                     comments = None,
@@ -1944,11 +1943,11 @@ class SaveCCRMasterTaskView(APIView):
             logger.info('Read parameters for API')
 
             # get master mapper instance
-            master_mapper_instance = MasterMapper.objects.filter(is_valid=True, master_id=param_master_id)[0]
+            master_mapper_instance = MasterMapper.objects.filter(is_valid=True, master_id=param_master_id).first()
             logger.info('Fetched Master Mapper instance')
 
             # get task status instance
-            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc='Pending')[0]
+            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc='Pending').first()
             logger.info('Fetched Task Status instance')
 
             # get current date time
@@ -1957,12 +1956,18 @@ class SaveCCRMasterTaskView(APIView):
             logger.info('current date time is assigned to a variable')
 
             # get action type instance
-            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add').first()
             logger.info('Fetched action type instance')
 
             # create draft buffer data instances
+            ccr_grp_instances = CCRGroupMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid  CCR Group instances')
+            plant_instances = PlantMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid  Plant instances')
+            dept_instances = DeptMaster.objects.filter(is_valid = True)
+            print('dept_instances', dept_instances)
+            logger.info('Fetched all valid  Department instances')
             ccr_task_instances = []
-            
             with transaction.atomic():
                     TaskInstances.objects.create(
                         task_id=new_task_id,
@@ -1977,15 +1982,16 @@ class SaveCCRMasterTaskView(APIView):
                         action_type=action_type_instance
                     )
                     logger.info('Task Instance created')
-                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id)[0]
+                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id).first()
                     logger.info('Fetched new Task Instance')
 
                     for ccr in ccrs_to_be_added:
-                        ccr_grp_instance = CCRGroupMaster.objects.filter(ccr_group_id = ccr['cg'], is_valid = True)[0]
+                        ccr_grp_instance = ccr_grp_instances.filter(ccr_group_id = ccr['cg']).first()
                         logger.info('Fetched CCR Group instance')
-                        plant_instance = PlantMaster.objects.filter(plant_id = ccr['pl'], is_valid = True)[0]
+                        plant_instance = plant_instances.filter(plant_id = ccr['pl']).first()
                         logger.info('Fetched plant instance')
-                        dept_instance = DeptMaster.objects.filter(dept_id = ccr['dp'], is_valid = True)[0]
+                        dept_instance = dept_instances.filter(dept_id = ccr['dp']).first()
+                        print('dept_instance', dept_instance)
                         logger.info('Fetched department instance')
                         ccr_task_instance =  TaskCCRMaster(
                                                     task_instance = new_task_instance,
@@ -2067,7 +2073,6 @@ class GetTaskByIdView(APIView):
             master_name = task_instance[0]['master_mapper__display_name']
             logger.info('Get master name into master_name')
 
-            response_data = []
             #create response data
             if 'buff' in master_name.lower():
                 buffer_task_view = GetBufferTaskByIdView()
@@ -2298,12 +2303,16 @@ class AddCCRMasterView(APIView):
                 ccrs_to_be_added = data.get('ccrData', [])
             logger.info('Read parameters for API')
 
-            task_action_status_instance_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Approved').first() #3
-            task_action_status_instance_Rejected = TaskActionStatusMaster.objects.filter(task_status_desc = 'Rejected').first() #4
-            task_action_status_instance_Partially_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Partially Approved').first() #2
+            task_action_status_instances = TaskActionStatusMaster.objects.all()
+            logger.info('Fetched task_action_status_instances from TaskActionStatusMaster')
+
+            task_action_status_instance_Approved = task_action_status_instances.filter(task_status_desc = 'Approved').first() #3
+            task_action_status_instance_Rejected = task_action_status_instances.filter(task_status_desc = 'Rejected').first() #4
+            task_action_status_instance_Partially_Approved = task_action_status_instances.filter(task_status_desc = 'Partially Approved').first() #2
             logger.info('fetched action status instance for action Approved, Rejected and Partially Approved')
 
             ccr_master_tasks = TaskCCRMaster.objects.filter(task_instance_id = task_instance_id)
+            logger.info('Fetched CCR master task instance')
            
             #update CCRMaster # no need to send ccr data
             # get ccr data from buffer task table and insert into ccr master
@@ -2315,15 +2324,21 @@ class AddCCRMasterView(APIView):
                 new_ccr_id = max_ccr_id + 1
             else:
                 new_ccr_id = 1
+
+            ccr_group_instances = CCRGroupMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid CCR Group instances')
+            plant_instances = PlantMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid Plant instances')
+            dept_instances = DeptMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid Department instances')
             
             ccrs_to_create = []
             for ccr in ccrs_to_be_added:
-                tcmId = ccr['tcmId'] #task buffer master id
-                # ccr_master_task = ccr_master_tasks.filter(id = tcmId)
+                tcmId = ccr['tcmId'] #task ccr master id
                 if ccr['ia'] is True:
-                    ccr_group_instance = CCRGroupMaster.objects.filter(is_valid = True, ccr_group_id = ccr['cgid']).first()
-                    plant_instance = PlantMaster.objects.filter(is_valid = True, plant_id = ccr['plid']).first()
-                    dept_instance = DeptMaster.objects.filter(is_valid = True, dept_id = ccr['dpid']).first()
+                    ccr_group_instance = ccr_group_instances.filter(ccr_group_id = ccr['cgid']).first()
+                    plant_instance = plant_instances.filter(plant_id = ccr['plid']).first()
+                    dept_instance = dept_instances.filter(dept_id = ccr['dpid']).first()
                     ccrs_to_create.append(
                                     CCRMaster(
                                         ccr_id = new_ccr_id, 
@@ -2478,11 +2493,18 @@ class SaveCCRMasterDraftView(APIView):
             #get current date time
             date_time = datetime.now().strftime("%Y%m%d%H%M%S")
             new_draft_id = user_id +'_'+ date_time
-            logger.info('current date time is assigned to a variable')
+            logger.info('Current date time is assigned to a variable')
 
             #get action type instance
             action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
             logger.info('Fetched action type instance')
+
+            ccr_group_instances = CCRGroupMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid CCR Group instances')
+            plant_instances = PlantMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid Plant instances')
+            dept_instances = DeptMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid Department instances')
 
             with transaction.atomic():
                     DraftInstances.objects.create(
@@ -2496,14 +2518,14 @@ class SaveCCRMasterDraftView(APIView):
                                                     master_mapper = master_mapper_instance
                                                     )
                     #create draft buffer data instances
-                    row_id = 1
+                    new_row_id = 1
                     ccr_draft_data_instances = []
                     for ccr in ccrs_to_be_added:
-                        ccr_group_instance = CCRGroupMaster.objects.filter(ccr_group_id = ccr['cgid']).first()
-                        plant_instance = PlantMaster.objects.filter(plant_id = ccr['plid']).first()
-                        dept_instance = DeptMaster.objects.filter(dept_id = ccr['dpid']).first()
+                        ccr_group_instance = ccr_group_instances.filter(ccr_group_id = ccr['cgid']).first()
+                        plant_instance = plant_instances.filter(plant_id = ccr['plid']).first()
+                        dept_instance = dept_instances.filter(dept_id = ccr['dpid']).first()
                         ccr_draft_data_instance = CCRMasterDraft(
-                                                    row_id=row_id,
+                                                    row_id=new_row_id,
                                                     ccr_code = ccr['ccd'],
                                                     ccr_name = ccr['cnm'],
                                                     capacity_per_day = ccr['cpd'],
@@ -2529,7 +2551,7 @@ class SaveCCRMasterDraftView(APIView):
                                                     error = ccr['err'],
                                                 )
                         ccr_draft_data_instances.append(ccr_draft_data_instance)
-                        row_id +=1
+                        new_row_id +=1
                     CCRMasterDraft.objects.bulk_create(ccr_draft_data_instances)
             logger.info('Draft instance and ccr data draft created')
 
@@ -2783,7 +2805,8 @@ class SavePoogiReasonMasterTaskView(APIView):
                         properties={
                             'majcd': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Code'),
                             'majdsc': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Description'),
-                            'pl': openapi.Schema(type=openapi.TYPE_STRING, description='Plant Id'),
+                            'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                            'ie': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing major reason'),
                             'minData':  openapi.Schema(
                                 type=openapi.TYPE_ARRAY,
                                 items=openapi.Schema(type=openapi.TYPE_OBJECT,
@@ -2818,11 +2841,11 @@ class SavePoogiReasonMasterTaskView(APIView):
             logger.info('Read parameters for API')
 
             # get master mapper instance
-            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id)[0]
+            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).first()
             logger.info('Fetched Master Mapper instance')
 
             #get task status instance
-            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc = 'Pending')[0]
+            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc = 'Pending').first()
             logger.info('Fetched Task Status instance')
             
             #get current date time
@@ -2831,8 +2854,11 @@ class SavePoogiReasonMasterTaskView(APIView):
             logger.info('current date time is assigned to a variable')
 
             #get action type instance
-            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add').first()
             logger.info('Fetched action type instance')
+
+            plant_instances = PlantMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid plant instances')
 
             #create task buffer data instances
             with transaction.atomic():
@@ -2849,16 +2875,17 @@ class SavePoogiReasonMasterTaskView(APIView):
                         action_type=action_type_instance
                     )
                     logger.info('Task Instance created')
-                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id)[0]
+                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id).first()
                     logger.info('Fetched new Task Instance')
                     
                     for major_reason in reasons_to_be_added:                        
-                        plant_instance = PlantMaster.objects.filter(plant_id = major_reason['pl'])[0]
+                        plant_instance = plant_instances.filter(plant_id = major_reason['pl']).first()
                         TaskPoogiMajorReason.objects.create(
                                                     task_instance = new_task_instance,
                                                     major_reason_code = major_reason['majcd'],
                                                     major_reason_desc = major_reason['majdsc'],
                                                     plant = plant_instance,
+                                                    is_existing = major_reason['ie'],
                                                     status = task_status_instance,
                                                     comments = None,
                                                     approver_id = None,
@@ -2915,10 +2942,22 @@ class GetPoogiReasonMasterTaskByIdView(APIView):
             response_data = []
             #create response data            
             tasks = TaskPoogiMajorReason.objects.prefetch_related('plant').prefetch_related('task_instance').filter(**filter_condition).prefetch_related('status').values('id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id',
-                                                                                                                                                                                      'major_reason_code', 'major_reason_desc', 'plant_id', 'plant__plant_code', 'plant__plant_name', 'status__task_status_id', 'status__task_status_desc', 'comments', 'is_approved', 'approver_id', 'approver_name', 'approved_on')
+                                                                                                                                                                               'major_reason_code', 'major_reason_desc', 'plant_id', 'plant__plant_code', 'plant__plant_name', 'status__task_status_id', 'status__task_status_desc', 'comments', 'is_approved', 'approver_id', 'approver_name', 'approved_on')
+            
+            logger.info('Fetched tasks from TaskPoogiMajorReason')
+
+            #create mijot reason task id list
+            major_reason_task_id_list = []
+            for major_task in tasks:
+                major_reason_task_id_list.append(major_task['id'])
+
+            all_minor_reason_tasks = TaskPoogiMinorReason.objects.filter(task_major_reason_id__in=major_reason_task_id_list).prefetch_related('status').values(
+                    'id','minor_reason_code', 'minor_reason_desc', 'status__task_status_id', 'status__task_status_desc', 'comments', 'is_approved', 'approver_id','approver_name', 'approved_on')
+            logger.info('Fetched minor reasons for all major resons in list')
+
             for task in tasks:
                 row =   {
-                            'tbrId': task['id'],  
+                            'trmId': task['id'],  
                             'majcd': task['major_reason_code'],
                             'majdsc': task['major_reason_desc'],
                             'pl': task['plant_id'],
@@ -2936,8 +2975,8 @@ class GetPoogiReasonMasterTaskByIdView(APIView):
                             'mmid': task['task_instance__master_mapper_id'],
                             'minData':[]
                         }
-                minor_reason_tasks = TaskPoogiMinorReason.objects.filter(task_major_reason_id=task['id']).prefetch_related('status').values(
-                    'id','minor_reason_code', 'minor_reason_desc', 'status__task_status_id', 'status__task_status_desc', 'comments', 'is_approved', 'approver_id','approver_name', 'approved_on')
+               
+                minor_reason_tasks = all_minor_reason_tasks.filter(task_major_reason_id=task['id'])
                 minData = []
                 for min_task in minor_reason_tasks:
                     minor_reason = {
@@ -2958,7 +2997,7 @@ class GetPoogiReasonMasterTaskByIdView(APIView):
                 response_data.append(row)
             logger.info("Response data created")
 
-            return api_response(data = response_data, msg="Buffer task data fetched successfully", status_code=status.HTTP_200_OK)
+            return api_response(data = response_data, msg="Poogi reason task data fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
@@ -2985,8 +3024,9 @@ class AddPOOGIReasonMasterView(APIView):
                                 'trmId': openapi.Schema(type=openapi.TYPE_STRING, description='Poogi major reason Master Task Id'),
                                 'majcd': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Code'),
                                 'majdsc': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Description'),
-                                'pl': openapi.Schema(type=openapi.TYPE_STRING, description='Plant Id'),
+                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                                 'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
+                                'ie': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing major Reason'),
                                 'minData':  openapi.Schema(
                                     type=openapi.TYPE_ARRAY,
                                     items=openapi.Schema(
@@ -3031,12 +3071,18 @@ class AddPOOGIReasonMasterView(APIView):
                 reasons_to_be_added = data.get('reasonData', [])
             logger.info('Read parameters for API')
 
-            task_action_status_instance_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Approved').first() #3
-            task_action_status_instance_Rejected = TaskActionStatusMaster.objects.filter(task_status_desc = 'Rejected').first() #4
-            task_action_status_instance_Partially_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Partially Approved').first() #2
-            logger.info('Fetched action status instance for action Approved, Rejected and Partially Approved')
+            task_action_status_instances = TaskActionStatusMaster.objects.all() #.filter(task_status_desc__in = ['Approved','Rejected','Partially Approved'])
+            logger.info('Fetched task_action_status_instances from TaskActionStatusMaster')
+
+            task_action_status_dict = {instance.task_status_desc: instance for instance in task_action_status_instances}
+
+            task_action_status_instance_Approved = task_action_status_dict['Approved'] #3
+            task_action_status_instance_Rejected = task_action_status_dict['Rejected']#4
+            task_action_status_instance_Partially_Approved = task_action_status_dict['Partially Approved']#2
+            logger.info('fetched action status instance for action Approved, Rejected and Partially Approved')
 
             poogi_major_reason_master_tasks = TaskPoogiMajorReason.objects.filter(task_instance_id = task_instance_id) # all major reasons against this tasks
+            logger.info('Fetched all major reasons against this task instance')
            
             #update CCRMaster # no need to send ccr data # get ccr data from buffer task table and insert into ccr master
             max_maj_r_id =  POOGIMajorReason.objects.order_by('major_reason_id').last().major_reason_id
@@ -3054,34 +3100,48 @@ class AddPOOGIReasonMasterView(APIView):
                                                    'status',
                                                    'approved_on'
                                                    }
-            
-            major_reason_created_cnt = 0
+
+            plant_instances = PlantMaster.objects.filter(is_valid = True)
+            min_reason_id_list = []
+            for reason in reasons_to_be_added:
+                for minR in reason['minData']:
+                    min_reason_id_list.append(minR['minid'])
+
+            minor_reason_tasks = TaskPoogiMinorReason.objects.filter(id__in = min_reason_id_list)
+
+            #start creating major minor reasons and update their statuses in respective table
+            approved_major_reason_count = 0
             with transaction.atomic():
                 for reason in reasons_to_be_added:
                     trmId = reason['trmId'] #task poogi major reason master id
                     approved_min_r_cnt = 0
                     if reason['ia'] is True:
-                        plant_instance = PlantMaster.objects.filter(is_valid = True, plant_id = reason['pl']).first()
-                        POOGIMajorReason.objects.create(
-                                            major_reason_id = new_maj_r_id, 
-                                            major_reason_code = reason['majcd'],
-                                            major_reason_desc = reason['majdsc'],
-                                            plant = plant_instance
-                        )
-                        logger.info('major reason created')
-                        major_reason_created_cnt += 1
-                        major_reason_instance = POOGIMajorReason.objects.filter(major_reason_id = new_maj_r_id)[0]
+                        approved_major_reason_count +=1
+                        if reason['ie'] is True:
+                            major_reason_instance = POOGIMajorReason.objects.filter(major_reason_desc = reason['majdsc'], major_reason_code = reason['majcd']).first()
+                        else:
+                            plant_instance = plant_instances.filter(plant_id = reason['pl']).first()
+                            POOGIMajorReason.objects.create(
+                                                major_reason_id = new_maj_r_id, 
+                                                major_reason_code = reason['majcd'],
+                                                major_reason_desc = reason['majdsc'],
+                                                is_valid = True,
+                                                plant = plant_instance
+                            )
+                            logger.info('major reason created')
+                            major_reason_instance = POOGIMajorReason.objects.filter(major_reason_id = new_maj_r_id).first()
                         min_reasons_to_create = []
                         for minR in reason['minData']: # add minor reasons
                             if minR['ia'] is True:
                                 min_reason_to_create = POOGIMinorReason(
                                             minor_reason_code = minR['mincd'],
                                             minor_reason_desc = minR['mindsc'],
+                                            is_valid = True,
                                             major_reason = major_reason_instance
                                 )
+                                logger.info('Minor reasons created')
 
-                                minor_reason_task = TaskPoogiMinorReason.objects.filter(id = minR['minid']).first()
-                                
+                                minor_reason_task = minor_reason_tasks.filter(id = minR['minid']).first()                                
                                 if minor_reason_task is not None:
                                     minor_reason_task.is_approved = True
                                     minor_reason_task.approver_id = user_id
@@ -3089,23 +3149,27 @@ class AddPOOGIReasonMasterView(APIView):
                                     minor_reason_task.status = task_action_status_instance_Approved
                                     minor_reason_task.approved_on = date_time
                                     minor_reason_task.save()
-                                    approved_min_r_cnt +=1
+                                approved_min_r_cnt +=1
                             min_reasons_to_create.append(min_reason_to_create)
                         new_maj_r_id += 1
                         POOGIMinorReason.objects.bulk_create(min_reasons_to_create)
-                        logger.info('Minor reasons created')                        
+                        logger.info('Minor reasons task updated')
 
                         #update tasks in TaskPoogiMajorReason
-                        #print('poogi_major_reason_master_tasks', poogi_major_reason_master_tasks)
                         for major_task in poogi_major_reason_master_tasks:
                             if major_task.id == int(trmId):
-                                approved_min_r_cnt = 0
-                                minor_reason_tasks = TaskPoogiMinorReason.objects.filter(task_major_reason_id = major_task.id) #get minor tasks for major task
-                                if len(minor_reason_tasks) == approved_min_r_cnt:
+                                minor_reason_tasks_count = TaskPoogiMinorReason.objects.filter(task_major_reason_id = major_task.id).count() #get minor tasks for major task
+                                if minor_reason_tasks_count == approved_min_r_cnt:
                                     major_task.is_approved = True
                                     major_task.approver_id = user_id
                                     major_task.approver_name =  user_name
                                     major_task.status = task_action_status_instance_Approved
+                                    major_task.approved_on = date_time
+                                elif 0 == approved_min_r_cnt:
+                                    major_task.is_approved = False
+                                    major_task.approver_id = user_id
+                                    major_task.approver_name =  user_name
+                                    major_task.status = task_action_status_instance_Rejected
                                     major_task.approved_on = date_time
                                 else:
                                     major_task.is_approved = False
@@ -3114,20 +3178,16 @@ class AddPOOGIReasonMasterView(APIView):
                                     major_task.status = task_action_status_instance_Partially_Approved
                                     major_task.approved_on = date_time
 
-                        TaskPoogiMajorReason.objects.bulk_update(poogi_major_reason_master_tasks, fields_to_update_poogi_reason_tasks)
-                        print('for loop ended')
-
-                
-                logger.info('collected new reasons to be added')
-                
+                        TaskPoogiMajorReason.objects.bulk_update(poogi_major_reason_master_tasks, fields_to_update_poogi_reason_tasks)                
+                logger.info('collected new reasons to be added')                
 
                 #update task Instance
                 task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
                 logger.info('Fetched task instance to be updated and assigned task status')
                 for major_task in task_instances:
-                    if major_reason_created_cnt == len(reasons_to_be_added):
+                    if approved_major_reason_count == len(reasons_to_be_added):
                         major_task.task_status = task_action_status_instance_Approved
-                    elif major_reason_created_cnt == 0:
+                    elif approved_major_reason_count == 0:
                         major_task.task_status = task_action_status_instance_Rejected
                     else:
                         major_task.task_status = task_action_status_instance_Partially_Approved  
@@ -3160,8 +3220,9 @@ class SavePoogiReasonDraftView(APIView):
                             properties={
                                 'majcd': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Code'),
                                 'majdsc': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Description'),
-                                'pl': openapi.Schema(type=openapi.TYPE_STRING, description='Plant Id'),
+                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                                 'err': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Error'),
+                                'ie': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing Major Reason'),
                                 'minData':  openapi.Schema(
                                     type=openapi.TYPE_ARRAY,
                                     items=openapi.Schema(type=openapi.TYPE_OBJECT,
@@ -3195,13 +3256,9 @@ class SavePoogiReasonDraftView(APIView):
                 param_master_id = data.get('mid')
                 reasons_to_be_added = data.get('reasonData', [])
             logger.info('Read parameters for API')
-         
-            # read MDM config data
-            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name').first()
-            logger.info('Fetched Master Mapper data')
 
-            # get master mapper instance
-            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id)[0]
+             # get master mapper instance
+            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).first()
             logger.info('Fetched Master Mapper instance')
 
             #get current date time
@@ -3210,9 +3267,11 @@ class SavePoogiReasonDraftView(APIView):
             logger.info('current date time is assigned to a variable')
 
             #get action type instance
-            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add').first()
             logger.info('Fetched action type instance')
 
+            plant_instances = PlantMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid plant instances')
             with transaction.atomic():
                     DraftInstances.objects.create(
                                                     draft_id= new_draft_id,
@@ -3221,27 +3280,26 @@ class SavePoogiReasonDraftView(APIView):
                                                     user_id= user_id,
                                                     created_on = datetime.now(),
                                                     last_modified_on=datetime.now(),
-                                                    search_keys = master_mapper_data['display_name'],
+                                                    search_keys = master_mapper_instance.display_name,
                                                     master_mapper = master_mapper_instance
                                                     )
-                    #create draft buffer data instances
-                    row_id = 1
-                    
+                    #create draft reason data instances
+                    new_row_id = 1
+                    minor_reason_draft_data_instances = []
                     for major_reason in reasons_to_be_added:
-                        plant_instance = PlantMaster.objects.filter(plant_id = major_reason['pl']).first()
+                        plant_instance = plant_instances.filter(plant_id = major_reason['pl']).first()
                         PoogiMajorReasonDraft.objects.create(
-                                                    row_id=row_id,
+                                                    row_id=new_row_id,
                                                     major_reason_code = major_reason['majcd'],
                                                     major_reason_desc = major_reason['majdsc'],
                                                     plant = plant_instance,
                                                     draft_instance_id = new_draft_id,
                                                     error = major_reason['err'],
-                                                )
-                        row_id +=1
+                                                    is_existing = major_reason['ie']
+                                                )                        
 
-                        major_reason_draft_instance = PoogiMajorReasonDraft.objects.filter(draft_instance_id = new_draft_id).first()
-                        
-                        minor_reason_draft_data_instances = []
+                        major_reason_draft_instance = PoogiMajorReasonDraft.objects.filter(draft_instance_id = new_draft_id, row_id = new_row_id).first()
+                        new_row_id +=1
                         min_res_row_id = 1
                         for min_res in major_reason['minData']:
                             minor_reason_draft_data_instance = PoogiMinorReasonDraft(
@@ -3253,7 +3311,7 @@ class SavePoogiReasonDraftView(APIView):
                             )
                             min_res_row_id +=1
                             minor_reason_draft_data_instances.append(minor_reason_draft_data_instance)
-                        PoogiMinorReasonDraft.objects.bulk_create(minor_reason_draft_data_instances)
+                    PoogiMinorReasonDraft.objects.bulk_create(minor_reason_draft_data_instances)
             logger.info('Draft instance and poogi reason draft created')
 
             return api_response(msg='Poogi Reason Draft saved successfully', status_code=status.HTTP_200_OK)
