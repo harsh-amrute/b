@@ -837,7 +837,7 @@ def apply_filter_condtion_to_dict_data(data, attribute_name, attribute_condtion)
                     filtered_data = comparater_for_numeric_field(field_value,val,filtered_data,record,op)
                 else:
                     field_value = str(field_value)
-                    if lookup == 'exact' and field_value == val:
+                    if lookup == 'exact' and field_value.lower() == val.lower():
                         filtered_data.append(record)
                     elif lookup == 'icontains' and val.lower() in field_value.lower():
                         filtered_data.append(record)
