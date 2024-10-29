@@ -14,9 +14,9 @@ TrendOfFailureReasonsView)
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
 
-from .views import (AddBufferMasterView, AddCCRMasterView, AddPOOGIReasonMasterView, BufferMasterView, CloseTypeMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView,
+from .views import (AddBufferMasterView, AddCCRMasterView, AddCalendarMasterView, AddPOOGIReasonMasterView, BufferMasterView, CloseTypeMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView, GetCalendarDataForMasterMgmtView, GetCalendarMasterDraftView,
  GetDraftInstancesView, GetMasterManagementDataView, GetPoogiReasonDraftDataView, GetPoogiReasonMasterForMasterMgmtView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
- SaveCCRMasterDraftView, SaveCCRMasterTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateCCRMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
+ SaveCCRMasterDraftView, SaveCCRMasterTaskView, SaveCalendarMasterDraftView, SaveCalendarTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateCCRMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView,GetAllReportDataView,DownloadReportFileView)
 
 urlpatterns = [
@@ -122,4 +122,9 @@ urlpatterns = [
     path('AddPOOGIReasonMaster/',AddPOOGIReasonMasterView.as_view(),name='Add Poogi reason to Master'),
     path('SavePoogiReasonDraft/',SavePoogiReasonDraftView.as_view(),name='Save Poogi Reason draft'),
     path('GetPoogiReasonDraftData/',GetPoogiReasonDraftDataView.as_view(),name='Get Poogi Reason Draft data'),
+    path('GetCalendarDataForMasterMgmt/',GetCalendarDataForMasterMgmtView.as_view(),name='Get Calendar data for Master Management'),
+    path('SaveCalendarTask/',SaveCalendarTaskView.as_view(),name='Save calendar holiday changes for approval'),
+    path('AddCalendarMaster/',AddCalendarMasterView.as_view(),name='Add Calendar Master to Plant Holiday List'),
+    path('SaveCalendarMasterDraft/',SaveCalendarMasterDraftView.as_view(),name='Save Calendar Data Master draft'),
+    path('GetCalendarMasterDraft/',GetCalendarMasterDraftView.as_view(),name='Get Calendar Master Draft data'),
 ]

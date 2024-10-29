@@ -974,7 +974,6 @@ class GetFilterDataView(APIView):
             logger.info('All records updated successfully')
             return api_response(msg='All records fetched successfully', data={"customers": customer_transformed_data, "ordLineItems": transformed_data, "ordAttr": order_attributes_data, "mappings": mappings, "ccrs": ccrs, "ccrgroups": ccrgroups, "dept": dept, "mjar": major_reason, "hdrkeymap": hdrkeymap, "system_type": system_type_enum}, status_code=status.HTTP_200_OK)
         except Exception as e:
-            print("Exception: " + str(e))
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST) 
         
@@ -1965,7 +1964,6 @@ class SaveCCRMasterTaskView(APIView):
             plant_instances = PlantMaster.objects.filter(is_valid = True)
             logger.info('Fetched all valid  Plant instances')
             dept_instances = DeptMaster.objects.filter(is_valid = True)
-            print('dept_instances', dept_instances)
             logger.info('Fetched all valid  Department instances')
             ccr_task_instances = []
             with transaction.atomic():
@@ -1991,7 +1989,6 @@ class SaveCCRMasterTaskView(APIView):
                         plant_instance = plant_instances.filter(plant_id = ccr['pl']).first()
                         logger.info('Fetched plant instance')
                         dept_instance = dept_instances.filter(dept_id = ccr['dp']).first()
-                        print('dept_instance', dept_instance)
                         logger.info('Fetched department instance')
                         ccr_task_instance =  TaskCCRMaster(
                                                     task_instance = new_task_instance,
@@ -2031,7 +2028,6 @@ class SaveCCRMasterTaskView(APIView):
 
             return api_response(msg='CCR master tasks saved successfully', status_code=status.HTTP_200_OK)
         except Exception as ex:
-            transaction.rollback()
             logger.error(f"Exception occurred in SaveCCRMasterTaskView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -2098,7 +2094,14 @@ class GetTaskByIdView(APIView):
                 task_data_response = poogi_reason_task_view.get(request=poogi_reason_task_request)
                 if task_data_response.status_code != status.HTTP_200_OK:
                     raise Exception("Poogi Reason task data fetching failed")
-            
+            if 'calendar' in master_name.lower() or 'holiday' in master_name.lower():
+                calendar_task_view = GetCalendarTaskByIdView()
+                calendar_task_request = request
+                calendar_task_request.GET = request.GET.copy()
+                calendar_task_request.GET['taskId'] = task_id
+                task_data_response = calendar_task_view.get(request=calendar_task_request)
+                if task_data_response.status_code != status.HTTP_200_OK:
+                    raise Exception("Calendar task data fetching failed")            
 
             logger.info("Response data created")
 
@@ -2147,9 +2150,14 @@ class GetBufferTaskByIdView(APIView):
                             'bt_id': task['buffer_type_id'],
                             'bt': task['buffer_type__buffer_type'],
                             'btd': task['buffer_type__buffer_type_desc'],
+                            'cm': task['comments'],
+                            'ia': task['is_approved'],
+                            'aid': task['approver_id'],
+                            'anm': task['approver_name'],
+                            'aon': task['approved_on'],
                             'tid': task['task_instance__task_id'],
                             'ti_id': task['task_instance__id'],
-                            'mmid': task['task_instance__master_mapper_id']
+                            'mmid': task['task_instance__master_mapper_id'],
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -2217,9 +2225,14 @@ class GetCCRTaskByIdView(APIView):
                             'dpid': task['dept__dept_id'],
                             'dpcd': task['dept__dept_code'],
                             'dpnm': task['dept__dept_name'],
+                            'cm': task['comments'],
+                            'ia': task['is_approved'],
+                            'aid': task['approver_id'],
+                            'anm': task['approver_name'],
+                            'aon': task['approved_on'],
                             'tid': task['task_instance__task_id'],
                             'ti_id': task['task_instance__id'],
-                            'mmid': task['task_instance__master_mapper_id']
+                            'mmid': task['task_instance__master_mapper_id'],
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -2315,7 +2328,7 @@ class AddCCRMasterView(APIView):
             logger.info('Fetched CCR master task instance')
            
             #update CCRMaster # no need to send ccr data
-            # get ccr data from buffer task table and insert into ccr master
+            # get ccr data from ccr task table and insert into ccr master
             max_ccr_id =  CCRMaster.objects.order_by('ccr_id').last().ccr_id
             logger.info('Fetched max ccr id from CCR Master')
 
@@ -2696,7 +2709,6 @@ class CloseTypeMasterView(APIView):
     def get(self, request):
         try:
             close_type_data = CloseTypeMaster.objects.filter(is_valid = True).values()
-            print()
             if close_type_data:
                 logger.info("Fetched close type data from close type master")
                 return api_response(data=close_type_data, msg="close type master data fetched successfully", status_code=status.HTTP_200_OK)
@@ -2918,7 +2930,7 @@ class SavePoogiReasonMasterTaskView(APIView):
             logger.error(f"Exception occurred in SavePoogiReasonMasterTaskView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
 
-class GetPoogiReasonMasterTaskByIdView(APIView):
+class GetPoogiReasonMasterTaskByIdView(APIView):    
     @swagger_auto_schema(
         operation_description='Get Poogi Reason Task by Id for Master Management UI',
         responses={
@@ -3084,7 +3096,7 @@ class AddPOOGIReasonMasterView(APIView):
             poogi_major_reason_master_tasks = TaskPoogiMajorReason.objects.filter(task_instance_id = task_instance_id) # all major reasons against this tasks
             logger.info('Fetched all major reasons against this task instance')
            
-            #update CCRMaster # no need to send ccr data # get ccr data from buffer task table and insert into ccr master
+            #update POOGIMajorReason # no need to send poogi reason data # get poogi reason data from poogi major reason task table and insert into Poogi major Reason
             max_maj_r_id =  POOGIMajorReason.objects.order_by('major_reason_id').last().major_reason_id
             logger.info('Fetched max major reason id from POOGIMajorReason Master')
 
@@ -3345,8 +3357,7 @@ class UpdatePoogiReasonDraftView(APIView):
             404: openapi.Response(description="No Record Found"),
             400: openapi.Response(description="Bad Request"),
         }
-    )
-        
+    )        
     
     def put(self, request):
         try:
@@ -3432,3 +3443,646 @@ class GetPoogiReasonDraftDataView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in GetPoogiReasonDraftDataView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetCalendarDataForMasterMgmtView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get Calendar data for Master Mgmt UI",
+         manual_parameters=[
+            openapi.Parameter('masterId', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER), #504
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def put(self, request):
+        try:
+            param_master_id = request.GET.get('masterId')
+            logger.info('Read master id sent in parameter')
+        
+            filter_data = request.data
+            logger.info('Fetched Filter data')
+             #read MDM confog data
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id')
+            master_mapper_id = master_mapper_data[0]['id']
+            logger.info('Fetched Master Mapper Id')
+
+            #read MDM confog data
+            mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
+            logger.info('Fetched MDM Config data')
+            holiday_data = PlantHolidayList.objects.prefetch_related('ccr_group').prefetch_related('plant').values('id', 'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day', 'description',
+                                                                                                                    'ccr_id', 'ccr__ccr_name', 'plant_id', 'plant__plant_name', 'repeatation_bucket', 'repeat_duration_in_weeks')
+            logger.info('Fetched holiday list data')
+
+    
+           #get filtered buffer data
+            filtered_calendar_data = filter_buffer_data_by_params_master_mgmt(holiday_data, filter_data)
+            logger.info('Fetched filtered buffer data')
+
+            # map table fields and get data according to col_code for each field 
+            field_to_code_mapping = {entry['table_field']: entry['col_code'] for entry in mdm_config_data}
+            col_code_wise_calendar_data = []
+            for holiday_entry in filtered_calendar_data:
+                new_entry = {}
+                for key, value in holiday_entry.items():
+                    # If the key matches a table_field, replace it with col_code
+                    new_key = field_to_code_mapping.get(key, key)
+                    new_entry[new_key] = value
+                col_code_wise_calendar_data.append(new_entry)
+            logger.info("created a calendar data collection based on column code")
+
+            return api_response(col_code_wise_calendar_data, msg="Calendar data fetched successfully", status_code=status.HTTP_200_OK)         
+
+        except Exception as e:
+            logger.error(f"Exception occurred GetCalendarDataForMasterMgmtView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+def filter_calendar_data_by_params_master_mgmt(queryset, filters):
+          
+    calendar_filters = {
+        'is_week_day': filters.get('iwd', {}),
+        'day_of_week': filters.get('dow', {}),
+        'holiday_start_date': filters.get('sd', {}),
+        'holiday_end_date': filters.get('ed', {}),
+        'is_working_day': filters.get('iwd', {}),
+        'description': filters.get('dsc', {}),
+        'ccr_id' : filters.get('cid', {}),
+        'plani_id' : filters.get('pid', {}),
+        'repeatation_bucket' : filters.get('rb', {}),
+        'repeat_duration_in_weeks' : filters.get('rw', {}),
+
+    }
+    if calendar_filters:
+        return filter_data_by_params(queryset, calendar_filters)
+    else:
+        return queryset
+
+class SaveCalendarTaskView(APIView):
+    @swagger_auto_schema(
+        operation_description="Save Calendar task for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), # 502
+                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User id'),
+                'cData':  openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
+                            'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week'),
+                            'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
+                            'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
+                            'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
+                            'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
+                            'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                            'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                            'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
+                            'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
+                        },
+                        required=['iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd']
+                    )
+                )
+            },
+            required=['mid', 'unm', 'uid', 'cData']
+
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )   
+
+    def put(self, request):
+        try:
+            # this api will save data in TaskInstances and TaskCCRMaster model
+            # read data sent in parameters
+            user_id = request.data.get('uid')
+            user_name = request.data.get('unm')
+            param_master_id = request.data.get('mid')  # 502
+            calendar_data_to_be_added = request.data.get('cData', [])
+            logger.info('Read parameters for API')
+
+            # get master mapper instance
+            master_mapper_instance = MasterMapper.objects.filter(is_valid=True, master_id=param_master_id).first()
+            logger.info('Fetched Master Mapper instance')
+
+            # get task status instance
+            task_status_instance = TaskActionStatusMaster.objects.filter(task_status_desc='Pending').first()
+            logger.info('Fetched Task Status instance')
+
+            # get current date time
+            date_time = datetime.now().strftime("%Y%m%d%H%M%S")
+            new_task_id = user_id + '_' + date_time
+            logger.info('current date time is assigned to a variable')
+
+            # get action type instance
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add').first()
+            logger.info('Fetched action type instance')
+            
+            # create draft ccr data instances
+
+            ccr_instances = CCRMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid  CCR instances')
+            plant_instances = PlantMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid  Plant instances')
+
+            calendar_task_instances = []
+            with transaction.atomic():
+                    TaskInstances.objects.create(
+                        task_id=new_task_id,
+                        created_on=datetime.now(),
+                        task_name='Add - Calendar Holiday',
+                        approver_ids='Approver Id list',
+                        approver_names='Approver Name List',
+                        requester_id=user_id,
+                        requester_name=user_name,
+                        task_status=task_status_instance,
+                        master_mapper=master_mapper_instance,
+                        action_type=action_type_instance
+                    )
+                    logger.info('Task Instance created')
+                    new_task_instance = TaskInstances.objects.filter(task_id = new_task_id).first()
+                    logger.info('Fetched new Task Instance')
+
+                    for calendar_data in calendar_data_to_be_added:
+                        ccr_instance = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
+                        logger.info('Fetched CCR instance')
+                        plant_instance = plant_instances.filter(plant_id = calendar_data['pl']).first()
+                        logger.info('Fetched plant instance')
+                        calendar_task_instance =  TaskCalendarMaster(
+                                                    task_instance = new_task_instance,
+                                                    is_week_day = calendar_data['iwkd'],
+                                                    day_of_week = calendar_data['dow'],
+                                                    holiday_start_date = calendar_data['sd'],
+                                                    holiday_end_date = calendar_data['ed'],
+                                                    is_working_day = calendar_data['iwd'],
+                                                    description = calendar_data['dsc'],                                                    
+                                                    repeatation_bucket = calendar_data['rb'],
+                                                    repeat_duration_in_weeks = calendar_data['rd'],
+                                                    ccr = ccr_instance,
+                                                    plant = plant_instance,
+                                                    status = task_status_instance,
+                                                    comments = None,
+                                                    approver_id = None,
+                                                    approver_name = None,
+                                                    is_approved = False,
+                                                    approved_on = None
+                                                )
+                        calendar_task_instances.append(calendar_task_instance)
+                    
+                    TaskCalendarMaster.objects.bulk_create(calendar_task_instances)
+                    logger.info('Calendar Holiday tasks created')
+            logger.info('Calendar Holiday tasks saved')
+
+            return api_response(msg='Calendar Holiday tasks saved successfully', status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.error(f"Exception occurred in SaveCalendarTaskView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetCalendarTaskByIdView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get Calendar Task by Id for Master Management UI',
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self, request):
+        try:
+            logger.info('Get Calendar Task by id for Master Management UI started')    
+
+            # read data sent in parameters
+            task_id = request.GET.get('taskId') # requesterId_datetime            
+            logger.info('Read parameters for API')
+
+            filter_condition = {}
+            if task_id is not None:
+                filter_condition = {'task_instance__task_id' : task_id}
+
+            response_data = []
+            #create response data            
+            tasks = TaskCalendarMaster.objects.prefetch_related('plant').prefetch_related('ccr').prefetch_related('task_instance').filter(**filter_condition).values('id', 'task_instance__id', 'task_instance__task_id',
+                                                                                                                                                                      'task_instance__master_mapper_id', 'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day', 'description', 'repeatation_bucket', 'repeat_duration_in_weeks', 'ccr_id', 'ccr__ccr_name', 'plant_id', 'plant__plant_name', 'is_approved')
+            for task in tasks:
+                row =   {
+                            'tcmId': task['id'], 
+                            'iwkd': task['is_week_day'],
+                            'dow': task['day_of_week'],
+                            'sd': task['holiday_start_date'],
+                            'ed': task['holiday_end_date'],
+                            'iwd': task['is_working_day'],
+                            'dsc': task['description'],
+                            'rb': task['repeatation_bucket'],
+                            'rd': task['repeat_duration_in_weeks'],
+                            'ccr': task['ccr_id'],
+                            'cnm': task['ccr__ccr_name'],
+                            'pl': task['plant_id'],
+                            'pnm': task['plant__plant_name'],
+                            'cm': task['comments'],
+                            'ia': task['is_approved'],
+                            'aid': task['approver_id'],
+                            'anm': task['approver_name'],
+                            'aon': task['approved_on'],
+                            'tid': task['task_instance__task_id'],
+                            'ti_id': task['task_instance__id'],
+                            'mmid': task['task_instance__master_mapper_id'],
+                        }
+                response_data.append(row)
+            logger.info("Response data created")
+
+            return api_response(data = response_data, msg="Calendar task data fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetCalendarTaskByIdView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class AddCalendarMasterView(APIView):
+    @swagger_auto_schema(
+        operation_description="Add Calendar Holidays to Holiday List Table",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),#requesterId_datetime
+                    'ti_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Task Instance Id'), # 1 , 2...
+                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'), # 4 for Calendar Master
+                    'cData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'tcmId': openapi.Schema(type=openapi.TYPE_STRING, description='Calendar Master Task Id'),
+                                'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
+                                'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week'),
+                                'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
+                                'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
+                                'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
+                                'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
+                                'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                                'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
+                                'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
+                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
+                            },
+                            required=['tcmId', 'iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'ia']
+                        )
+                    )
+                },
+                required=['mid','uid', 'unm','mmid','cData']
+            )
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def put(self, request):
+        try:
+            logger.info("Add to Calendar Master Processing started")
+            # update task intance   /  task Calendar master /  Plant Holiday List
+
+            #get current datetime
+            date_time = datetime.now()
+
+            # read data sent in parameters
+            for data in request.data:
+                task_id = data.get('tid')
+                task_instance_id = data.get('ti_id')
+                user_id = data.get('uid')
+                user_name = data.get('unm')
+                master_mapper_id = data.get('mmid')
+                calendar_data_to_be_added = data.get('cData', [])
+            logger.info('Read parameters for API')
+
+            task_action_status_instances = TaskActionStatusMaster.objects.all()
+            logger.info('Fetched task_action_status_instances from TaskActionStatusMaster')
+
+            task_action_status_instance_Approved = task_action_status_instances.filter(task_status_desc = 'Approved').first() #3
+            task_action_status_instance_Rejected = task_action_status_instances.filter(task_status_desc = 'Rejected').first() #4
+            task_action_status_instance_Partially_Approved = task_action_status_instances.filter(task_status_desc = 'Partially Approved').first() #2
+            logger.info('fetched action status instance for action Approved, Rejected and Partially Approved')
+
+            calendar_master_tasks = TaskCalendarMaster.objects.filter(task_instance_id = task_instance_id)
+            logger.info('Fetched CCR master task instance')
+           
+            #update Calendar <aster # no need to send ccr data
+            # get ccr data from buffer task table and insert into ccr master
+            max_holiday_data_id =  PlantHolidayList.objects.order_by('id').last().id
+            logger.info('Fetched max max_holiday_data_id from Plant Holiday List')
+
+            # set new holiday data id
+            if max_holiday_data_id:
+                new_holiday_data_id = max_holiday_data_id + 1
+            else:
+                new_holiday_data_id = 1
+
+            ccr_instances = CCRMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid CCR instances')
+            plant_instances = PlantMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid Plant instances')
+
+            calendar_data_to_create = []
+            for calendar_data in calendar_data_to_be_added:
+                tcmId = calendar_data['tcmId'] #task calendar master id
+                if calendar_data['ia'] is True:
+                    ccr_instance = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
+                    plant_instance = plant_instances.filter(plant_id = calendar_data['pl']).first()
+                    calendar_data_to_create.append(
+                        PlantHolidayList(
+                            is_week_day=calendar_data['iwkd'],
+                            day_of_week=calendar_data['dow'],
+                            holiday_start_date=calendar_data['sd'],
+                            holiday_end_date=calendar_data['ed'],
+                            is_working_day=calendar_data['iwd'],
+                            description=calendar_data['dsc'],
+                            repeatation_bucket=calendar_data['rb'],
+                            repeat_duration_in_weeks=calendar_data['rd'],
+                            ccr=ccr_instance,
+                            plant=plant_instance
+                        )
+                    )
+                    new_holiday_data_id += 1
+
+                    for task in calendar_master_tasks:
+                        if task.id == tcmId:
+                            task.is_approved = True
+                            task.approver_id = user_id
+                            task.approver_name =  user_name
+                            task.status = task_action_status_instance_Approved
+                            task.approved_on = date_time                    
+                else:
+                    for task in calendar_master_tasks:
+                        if task.id == tcmId:
+                            task.is_approved = False
+                            task.approver_id = user_id
+                            task.approver_name =  user_name
+                            task.status = task_action_status_instance_Rejected
+                            task.approved_on = date_time
+
+            fields_to_update_calendar_tasks = {'is_approved',
+                                               'approver_id',
+                                               'approver_name',
+                                               'status',
+                                               'approved_on'
+                                               }
+            logger.info('collected new calendar tasks to be added')
+
+            #update task Instance
+            task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
+            for task in task_instances:
+                if len(calendar_master_tasks) == len(calendar_data_to_be_added):
+                    task.task_status = task_action_status_instance_Approved
+                elif len(calendar_data_to_create) == 0:
+                    task.task_status = task_action_status_instance_Rejected
+                else:
+                    task.task_status = task_action_status_instance_Partially_Approved           
+
+            logger.info('Fetched task instance to be updated and assigned task status')
+
+            with transaction.atomic():
+                TaskInstances.objects.bulk_update(task_instances, ['task_status'])
+                TaskCalendarMaster.objects.bulk_update(calendar_master_tasks, fields_to_update_calendar_tasks)
+                if len(calendar_data_to_create) > 0:
+                    PlantHolidayList.objects.bulk_create(calendar_data_to_create)
+
+            logger.info('Added calendar/ holiday data to PlantHolidayList table')
+
+            return api_response(msg='Calendar data added successfully to PlantHolidayList', status_code=status.HTTP_200_OK)
+           
+        except Exception as ex:
+            logger.error(f"Exception occurred in AddCalendarMasterView: {str(ex)}")
+            return api_response(error=f"Exception occurred in AddCalendarMasterView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class SaveCalendarMasterDraftView(APIView):
+    @swagger_auto_schema(
+        operation_description="Save Calendar Master  draft for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #504
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'cData':  openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=openapi.Schema(
+                            type=openapi.TYPE_OBJECT,
+                            properties={
+                                'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
+                                'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week'),
+                                'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
+                                'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
+                                'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
+                                'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
+                                'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                                'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
+                                'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
+                                'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
+                            },
+                            required=['iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'err']
+                        )
+                    )
+                },
+                required=['mid', 'unm', 'uid', 'cData']
+            )
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def put(self, request):
+        try:
+            # read data sent in parameters
+            for data in request.data:
+                user_name = data.get('unm')
+                user_id = data.get('uid')
+                param_master_id = data.get('mid')
+                calendar_data_to_be_added = data.get('cData', [])
+            logger.info('Read parameters for API')
+         
+            # read MDM confog data
+            master_mapper_data = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).values('id','master_name','display_name').first()
+            # master_mapper_id = master_mapper_data['id']
+            logger.info('Fetched Master Mapper data')
+
+            # get master mapper instance
+            master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id)[0]
+            logger.info('Fetched Master Mapper instance')
+
+            #get current date time
+            date_time = datetime.now().strftime("%Y%m%d%H%M%S")
+            new_draft_id = user_id +'_'+ date_time
+            logger.info('Current date time is assigned to a variable')
+
+            #get action type instance
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            logger.info('Fetched action type instance')
+
+            ccr_instances = CCRMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid CCR Group instances')
+            plant_instances = PlantMaster.objects.filter(is_valid = True)
+            logger.info('Fetched all valid Plant instances')
+
+            with transaction.atomic():
+                    DraftInstances.objects.create(
+                                                    draft_id= new_draft_id,
+                                                    action_type=action_type_instance,
+                                                    user_name= user_name,
+                                                    user_id= user_id,
+                                                    created_on = datetime.now(),
+                                                    last_modified_on=datetime.now(),
+                                                    search_keys = master_mapper_data['display_name'],
+                                                    master_mapper = master_mapper_instance
+                                                    )
+                    # create draft Calendar data instances
+                    new_row_id = 1
+                    calendar_draft_data_instances = []
+                    for calendar_data in calendar_data_to_be_added:
+                        ccr_instance = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
+                        plant_instance = plant_instances.filter(plant_id = calendar_data['pl']).first()
+                        calendar_draft_data_instance = CalendarMasterDraft(
+                            row_id=new_row_id,
+                            is_week_day=calendar_data['iwkd'],
+                            day_of_week=calendar_data['dow'],
+                            holiday_start_date=calendar_data['sd'],
+                            holiday_end_date=calendar_data['ed'],
+                            is_working_day=calendar_data['iwd'],
+                            description=calendar_data['dsc'],
+                            repeatation_bucket=calendar_data['rb'],
+                            repeat_duration_in_weeks=calendar_data['rd'],
+                            ccr=ccr_instance,
+                            plant=plant_instance,
+                            draft_instance_id=new_draft_id,
+                            error=calendar_data['err'],
+                        )
+                        calendar_draft_data_instances.append(calendar_draft_data_instance)
+                        new_row_id +=1
+                    CalendarMasterDraft.objects.bulk_create(calendar_draft_data_instances)
+            logger.info('Draft instance and calendar data draft created')
+
+            return api_response(msg='Calendar data Draft saved successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Exception occurred SaveCalendarMasterDraftView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetCalendarMasterDraftView(APIView):
+    pagination = CustomPagination
+    @swagger_auto_schema(
+        operation_description="Get Calenedar Master Draft for Master Management UI",
+        manual_parameters=[
+            openapi.Parameter('did', openapi.IN_QUERY, description="Draft Id", type=openapi.TYPE_STRING),
+            openapi.Parameter('mid', openapi.IN_QUERY, description="Master Id", type=openapi.TYPE_INTEGER) #2
+        ],
+         responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+
+    def get(self, request):
+        try:
+            logger.info("Get Calendar Master draft data for Master Management UI started")    
+            calendar_draft_id =  request.GET.get('did')
+
+            #get calendar draft data
+            calendar_draft_data = CalendarMasterDraft.objects.filter(draft_instance_id=calendar_draft_id).prefetch_related('ccr').prefetch_related('plant').values(
+                'row_id', 'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day', 'description',
+                'ccr_id', 'ccr__ccr_name', 'plant_id', 'plant__plant_name', 'repeatation_bucket', 'repeat_duration_in_weeks'
+                ,'draft_instance_id', 'error')
+            logger.info('Fetched calendar draft data')
+
+            #create response data
+            response_data = []
+            for calendar_data in calendar_draft_data:
+                row = {
+                    'rid': calendar_data['row_id'],
+                    'iwkd': calendar_data['is_week_day'],
+                    'dow': calendar_data['day_of_week'],
+                    'sd': calendar_data['holiday_start_date'],
+                    'ed': calendar_data['holiday_end_date'],
+                    'iwd': calendar_data['is_working_day'],
+                    'dsc': calendar_data['description'],
+                    'rb': calendar_data['repeatation_bucket'],
+                    'rd': calendar_data['repeat_duration_in_weeks'],
+                    'ccr': calendar_data['ccr_id'],
+                    'cnm': calendar_data['ccr__ccr_name'],
+                    'pl': calendar_data['plant_id'],
+                    'pnm': calendar_data['plant__plant_name'],
+                    'did': calendar_data['draft_instance_id'],
+                    'err': calendar_data['error']
+                }
+                response_data.append(row)
+            logger.info("Response data created")
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(response_data, request)
+
+            return paginator.get_paginated_response(paginated_response_data, msg="Calendar draft data fetched successfully", status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred in GetCalendarMasterDraftView: {str(ex)}")
+            return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+class UpdateCalendarMasterDraftView(APIView):
+    @swagger_auto_schema(
+        operation_description="Update Calendar Master Draft for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'r_ids': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id in particular instance')
+                        },
+                        required=['rid']
+                    )
+                ),
+                'di_id': openapi.Schema(type=openapi.TYPE_STRING, description='Username')
+            },
+            required=['r_ids', 'di_id']            
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+        
+    
+    def put(self, request):
+        try:
+            # this api will update calendar draft saved
+            # read data sent in parameters
+            for data in request.data:
+                draft_instance_id = data.get('di_id')
+                row_id_list = data.get('r_ids')
+            logger.info('Read parameters for API')
+         
+            CalendarMasterDraft.objects.filter(draft_instance_id=draft_instance_id, row_id__in=row_id_list).delete()
+            logger.info('Calendar master draft updated')
+
+            return api_response(msg='Calendar master draft updated successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Exception occurred UpdateCalendarMasterDraftView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
