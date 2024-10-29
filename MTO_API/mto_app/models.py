@@ -468,11 +468,13 @@ class PlantHolidayList(models.Model):
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_master_plant')
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_master_ccr')
     is_week_day = models.BooleanField(default=False)
-    day_of_week = models.CharField(max_length=200)    
-    holiday_start_date = models.DateField()
-    holiday_end_date = models.DateField()
+    day_of_week = models.CharField(max_length=200, null= True, blank= True)
+    holiday_start_date = models.DateField(null= True, blank= True)
+    holiday_end_date = models.DateField(null= True, blank= True)
     is_working_day = models.BooleanField(default= False)    
     description = models.CharField(max_length=200)
+    repeatation_bucket = models.CharField(max_length=100, null= True, blank= True)
+    repeat_duration_in_weeks = models.IntegerField(null= True, blank= True)
 
     class Meta:
         db_table = 'Plant_Holiday_List'   
@@ -485,14 +487,16 @@ class PlantHolidayList(models.Model):
 # ========================================================
 class PlantHolidayListLog(models.Model):
     is_week_day = models.BooleanField()
-    day_of_week = models.CharField(max_length=200)    
-    holiday_start_date = models.DateField()
-    holiday_end_date = models.DateField()
+    day_of_week = models.CharField(max_length=200, null= True, blank= True)    
+    holiday_start_date = models.DateField(null= True, blank= True)
+    holiday_end_date = models.DateField(null= True, blank= True)
     is_working_day = models.BooleanField()    
     description = models.CharField(max_length=200)
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_log_master_ccr')
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_log_master_plant')
     execution_date = models.CharField(max_length=50)
+    repeatation_bucket = models.CharField(max_length=100, null= True, blank= True)
+    repeat_duration_in_weeks = models.IntegerField(null= True, blank= True)
 
     class Meta:
         db_table = 'Plant_Holiday_List_Log'   
@@ -2239,6 +2243,58 @@ class PoogiMinorReasonDraft(models.Model):
 
     def __str__(self):
         return f'{self.major_reason_draft}'
+
+# ========================================================
+# TaskCalendarMaster model
+# ========================================================
+class TaskCalendarMaster(models.Model):
+    task_instance = models.ForeignKey(TaskInstances, on_delete=models.RESTRICT, related_name='task_calendar_holiday_task_instances')
+    is_week_day = models.BooleanField(default=False)
+    day_of_week = models.CharField(max_length=200, null= True, blank= True)
+    holiday_start_date = models.DateField(null= True, blank= True)
+    holiday_end_date = models.DateField(null= True, blank= True)
+    is_working_day = models.BooleanField(default= False)    
+    description = models.CharField(max_length=200)
+    repeatation_bucket = models.CharField(max_length=100, null= True, blank= True)
+    repeat_duration_in_weeks = models.IntegerField(null= True, blank= True)    
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='task_calendar_holiday_master_plant')
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='task_calendar_holiday_master_ccr')
+    status = models.ForeignKey(TaskActionStatusMaster, on_delete=models.RESTRICT, related_name='task_action_status_master_task_calendar_holiday')
+    comments = models.CharField(max_length=500, null= True, blank=True)
+    is_approved = models.BooleanField(default=False)
+    approver_id = models.IntegerField(null= True, blank=True)
+    approver_name = models.CharField(max_length=100, null= True, blank=True)
+    approved_on = models.DateTimeField(null= True, blank=True)
+
+    class Meta:
+        db_table = 'Task_CalendarMaster'   
+ 
+    def __str__(self):
+        return f'{self.task_instance}'
+
+# ========================================================
+# CalendarMasterDraft model
+# ========================================================
+class CalendarMasterDraft(models.Model):
+    row_id = models.IntegerField()
+    draft_instance = models.ForeignKey(DraftInstances, on_delete=models.RESTRICT, related_name='draft_calendar_master_draft_instances')
+    error = models.CharField(max_length=1000, null= True, blank=True)
+    is_week_day = models.BooleanField(default=False)
+    day_of_week = models.CharField(max_length=200, null= True, blank= True)
+    holiday_start_date = models.DateField(null= True, blank= True)
+    holiday_end_date = models.DateField(null= True, blank= True)
+    is_working_day = models.BooleanField(default= False)    
+    description = models.CharField(max_length=200)
+    repeatation_bucket = models.CharField(max_length=100, null= True, blank= True)
+    repeat_duration_in_weeks = models.IntegerField(null= True, blank= True)    
+    plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='draft_calendar_master_master_plant')
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='draft_calendar_master_master_ccr')
+    
+    class Meta:
+        db_table = 'Draft_CalendarMaster'
+
+    def __str__(self):
+        return f'{self.draft_instance}'
 
 # =======================================================
 # BOM Tables
