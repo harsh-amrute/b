@@ -1409,7 +1409,9 @@ class GetProdDataForRMPMCoverageView(APIView):
     @swagger_auto_schema(
         operation_description='Get RMPM orderwise coverage',
         manual_parameters=[
-            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
          responses={
             200: openapi.Response(description="Successful response"),
@@ -1428,6 +1430,10 @@ class GetProdDataForRMPMCoverageView(APIView):
             graphflag =request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             filter_data = request.data
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
+            export_param = bool(int(export)) if export is not None else False
+            headers =  filter_data.get('headers',{}) if filter_data else None
             ninety_days_from_today = date.today() + timedelta(days=90)
             orders = OrderData.objects.filter(is_rm_released = False,planned_release_date__lte = ninety_days_from_today).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
             'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name','order_value','dept__dept_id','dept__dept_name',
@@ -1612,7 +1618,8 @@ class GetProdDataForRMPMCoverageView(APIView):
                     weekly_data.append(week_data)
                 return api_response(data=weekly_data, msg="Graph data fetched successfully", status_code=status.HTTP_200_OK)
 
-
+            if export_param and (not graph_data_param):
+                return ExcelExportData(data, report_name , headers)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
             logger.info("Returning the paginated response")

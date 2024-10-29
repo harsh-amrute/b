@@ -668,6 +668,8 @@ class GetOrdersForDDQView(APIView):
             logger.info('Response data created')
             if filter_data is not None :
                 data = filter_attribute_data_by_params(data, filter_data)
+            if export_param:
+                return ExcelExportData(data,report_name,headers)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -1318,6 +1320,18 @@ class CalculateAndUpdateBufferPenetration(APIView):
             return api_response(msg=f'An Exception has occured in the buffer penetration assignment due to {str(ex)}',status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class OrdersAtRiskView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get Orders at Risk data',
+        manual_parameters=[
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
     def get(self,request):
         return self.getOrderForRisk(request)
     
@@ -1325,11 +1339,13 @@ class OrdersAtRiskView(APIView):
         return self.getOrderForRisk(request,method = 'PUT')
 
     def getOrderForRisk(self,request,method = "GET"):
-        if request.GET:
-            return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
         try:
             filter_data = request.data
             default_no_of_reasons_to_display = 10
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
+            export_param = bool(int(export)) if export is not None else False
+            headers =  filter_data.get('headers',{}) if filter_data else None
             # Fetch impacted orders (orders with red and black color)
             order_details = OrderData.objects.filter(color__in = ['Red','Black']).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values(
                 'color', 'bpp', 'plant__plant_name', 'dept__dept_name', 'order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 'total_qty',
@@ -1382,7 +1398,8 @@ class OrdersAtRiskView(APIView):
                 top_ten_reasons = sorted_reasons_list[:default_no_of_reasons_to_display]
 
             logger.info('Top 10 reasons fetched successfully')
-
+            if export_param:
+                return ExcelExportData(orders_at_risk, report_name , headers)
             response_data = {
                     'r': top_ten_reasons,
                     'g': orders_at_risk
@@ -2421,7 +2438,9 @@ class GetOrderBalanceView(APIView):
         operation_description='Get order balance screen data for orders',
         manual_parameters=[
             openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER),
-            openapi.Parameter('ordertype',openapi.IN_QUERY,description='dropdown selection for fetching order of that type',type=openapi.TYPE_STRING)
+            openapi.Parameter('ordertype',openapi.IN_QUERY,description='dropdown selection for fetching order of that type',type=openapi.TYPE_STRING),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -2443,6 +2462,10 @@ class GetOrderBalanceView(APIView):
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             order_type_param = ordertype
             filter_data = request.data
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
+            export_param = bool(int(export)) if export is not None else False
+            headers =  filter_data.get('headers',{})
             response_data = []
             # bpp is null is for temporary
             orders = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False).values('color',
@@ -2544,6 +2567,8 @@ class GetOrderBalanceView(APIView):
                     'disp': balance_to_disp
                 })
                 return api_response(data = response_data,msg='Line CCR Details has been fetched successfully',status_code=status.HTTP_200_OK)
+            if export_param :
+                return ExcelExportData(balance_orders, report_name , headers)
 
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(balance_orders, request)
@@ -3538,7 +3563,9 @@ class STPLandFullkitInDaysView(APIView):
     @swagger_auto_schema(
         operation_description='Get order balance screen data for orders',
         manual_parameters=[
-            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -3558,6 +3585,10 @@ class STPLandFullkitInDaysView(APIView):
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             result = ''
             filter_data = request.data
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
+            export_param = bool(int(export)) if export is not None else False
+            headers =  filter_data.get('headers',{})
             # Fetch order (fg) data
             orders = OrderData.objects.filter(is_rm_released = True).values('order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 
                 'total_qty', 'pending_qty', 'is_rm_released', 'plant__plant_name', 'dept__dept_name','item__item_code','dept__dept_id','customer__cust_code','customer__cust_name',
@@ -3714,7 +3745,8 @@ class STPLandFullkitInDaysView(APIView):
             for key, values in grid_orders.items():
                 for value in values:
                     grid_orders_list.append(value)
-
+            if export_param  and (not graph_data_param):
+                return ExcelExportData(grid_orders_list, report_name , headers)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(grid_orders_list, request)
 
