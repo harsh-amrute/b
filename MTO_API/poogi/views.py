@@ -330,7 +330,9 @@ class GetOTIFAnalysisView(APIView):
     @swagger_auto_schema(
         operation_description='Get OTIF (on time in full) screen data for orders',
         manual_parameters=[
-            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -352,7 +354,10 @@ class GetOTIFAnalysisView(APIView):
                 filter_data = None
             graphflag = request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
-
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
+            export_param = bool(int(export)) if export is not None else False
+            headers =  filter_data.get('headers',{}) if filter_data else None
             # Get the current date
             todays_date = datetime.now().date()
 
@@ -660,6 +665,9 @@ class GetOTIFAnalysisView(APIView):
             for key, values in grid_orders.items():
                 for value in values:
                     grid_orders_list.append(value)
+            
+            if export_param and (not graph_data_param):
+                return ExcelExportData(grid_orders_list, report_name , headers)
             logger.info('OTIF graph and grid data created successfully')
 
             # create paginated grid data
@@ -676,7 +684,9 @@ class GetOTandIFAnalysisView(APIView):
     @swagger_auto_schema(
         operation_description='Get OTandIF (on time and in full) screen data for orders',
         manual_parameters=[
-            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -698,7 +708,10 @@ class GetOTandIFAnalysisView(APIView):
                 filter_data = None
             graphflag = request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
-
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
+            export_param = bool(int(export)) if export is not None else False
+            headers =  filter_data.get('headers',{}) if filter_data else None
             # Get the current date
             todays_date = datetime.now().date()
 
@@ -1089,6 +1102,8 @@ class GetOTandIFAnalysisView(APIView):
                 for value in values:
                     grid_orders_list.append(value)
             
+            if export_param and (not graph_data_param):
+                return ExcelExportData(grid_orders_list, report_name , headers)
             logger.info('OTandIF graph and grid data created successfully')
 
             # create paginated grid data
