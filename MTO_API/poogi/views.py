@@ -4,7 +4,7 @@ import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params
+from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params, getOTIFStatusValue
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
@@ -435,8 +435,11 @@ class GetOTIFAnalysisView(APIView):
 
                     tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
 
+                    if export_param:
+                        OTIF_tag_value = getOTIFStatusValue(tag)
+
                     grid_orders[okey].append({
-                        'tag': tag,
+                        'tag': OTIF_tag_value if export_param else tag,
                         'bpp': order['bpp'],
                         'plnt': order['plnt'],
                         'oid': order['oid'],
@@ -773,8 +776,11 @@ class GetOTandIFAnalysisView(APIView):
 
                     tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
 
+                    if export_param:
+                        OTIF_tag_value = getOTIFStatusValue(tag)
+
                     grid_orders[okey].append({
-                        'tag': tag,
+                        'tag': OTIF_tag_value if export_param else tag,
                         'bpp': order['bpp'],
                         'plnt': order['plnt'],
                         'oid': order['oid'],
