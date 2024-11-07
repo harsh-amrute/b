@@ -13,7 +13,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params
+from mto_app.common.commonfunctions import ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, getOTIFStatusValue
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -4469,6 +4469,10 @@ class LeadTimeForOrdersView(APIView):
                     tags = OTIFTags.OT_False_IF_True
                 else:
                     tags = OTIFTags.OT_True_IF_False
+
+                if export_param:
+                        OTIF_tag_value = getOTIFStatusValue(tags)
+
                 combined_data = {
                     'bpp': order['bpp'],
                     'ot': order['order_type__desc'],
@@ -4488,7 +4492,7 @@ class LeadTimeForOrdersView(APIView):
                     'ar': order['actual_released_date'],
                     'crdd' : order['expected_due_date'],
                     'lt': order['lead_time'].days, 
-                    'tg' : tags 
+                    'tg' : OTIF_tag_value if export_param else tags 
                 }
                 line_attr = order['line_order_attributes']
                 if line_attr:

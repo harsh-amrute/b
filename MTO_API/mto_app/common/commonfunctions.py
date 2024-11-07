@@ -16,6 +16,7 @@ from django.core.exceptions import FieldError
 import pandas as pd
 from io import BytesIO
 from django.http import FileResponse
+from mto_app.utils import OTIFTags
 
 
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
@@ -854,4 +855,17 @@ def filter_attribute_data_by_params(data , filters):
                 if key in active_attributes:
                     data = apply_filter_condtion_to_dict_data(data, key, value)
     return data
+
+def getOTIFStatusValue(tag):
+    match tag:
+        case OTIFTags.OT_False_IF_False:
+            return "OT Fail and IF Fail"
+        case OTIFTags.OT_True_IF_True:
+            return "OT Pass and IF Pass"
+        case OTIFTags.OT_True_IF_False:
+            return "OT Pass and IF Fail"
+        case OTIFTags.OT_False_IF_True:
+            return "OT Fail and IF Pass"
+        case _:
+            return "Invalid tag value"
 
