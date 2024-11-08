@@ -2075,12 +2075,11 @@ class DynamicReleaseView(APIView):
                 ccr_code = data['ccr__ccr_code']
                 if ccr_code not in ccr_release_capacity:
                     ccr_release_capacity[ccr_code] = {}
-                fractional_part_of_stpl = (data['stpl_in_days'] - int(data['stpl_in_days']))
                 ccr_data = route_ccr_map.get(data['ccr'],{})
                 ccr_release_capacity[ccr_code]['ccr_code'] = ccr_data['ccr__ccr_code']
                 ccr_release_capacity[ccr_code]['limit'] = ccr_data['ccr__cumulative_wip_limit']
                 ccr_release_capacity[ccr_code]['ccr_n'] = ccr_data['ccr__ccr_name']
-                ccr_release_capacity[ccr_code]['wip'] = ccr_data['ccr__cumulative_wip_limit'] * fractional_part_of_stpl if fractional_part_of_stpl != 0 else ccr_data['ccr__cumulative_wip_limit']
+                ccr_release_capacity[ccr_code]['wip'] = data['stpl_in_days'] if data['stpl_in_days'] else 0
             logger.info('CCR limit and wip released calculated')
 
             if graph_data_param:
@@ -3292,6 +3291,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                             allowed_full_kits = total_qty / quantity_per_day
                             allowed_full_kits = Decimal(allowed_full_kits).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                             ccr_data_dict[ccr_id]['allowed_full_kits'] = allowed_full_kits
+
                     # Remove keys from ccr_data_dict
                     for ccr_id in ccr_data_dict:
                         ccr_data_dict[ccr_id].pop('touch_time_in_mins', None)
