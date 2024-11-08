@@ -772,11 +772,12 @@ def ExcelExportData(data, report_name, headers=None):
             df[hd] = [row_data.get(scc, "") for row_data in data]
     output = BytesIO()
     writer = pd.ExcelWriter(output, engine = engine_value)
+    report_name  = report_name[:31]
     df.to_excel(writer, sheet_name=report_name, index=False)
     writer.close()
     output.seek(0)
     response = FileResponse(output, as_attachment=True, filename=f"{report_name}.xlsx")
-    
+    response['Content-Disposition'] = f'attachment; filename="{report_name}.xlsx"'
     return response
 
 def comparater_for_numeric_field(field_value,val,filtered_data,record,op):
