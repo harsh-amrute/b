@@ -2609,10 +2609,10 @@ class DeptWiseBMReportView(APIView):
             for data in analytics_data:
                 type = data['type']
                 color = data['color'].upper()                
-                analytic_data_map[type][color]['tc'] += data.get('today_count', 0)
-                analytic_data_map[type][color]['yc'] += data.get('yesterday_count', 0)                
-                analytic_data_map[type]['total']['tc'] += data.get('today_count', 0)
-                analytic_data_map[type]['total']['yc'] += data.get('yesterday_count', 0)
+                analytic_data_map[type][color]['tc'] += data.get('today_count', 0) if data.get('today_count', 0) else 0
+                analytic_data_map[type][color]['yc'] += data.get('yesterday_count', 0) if data.get('yesterday_count', 0) else 0
+                analytic_data_map[type]['total']['tc'] += data.get('today_count', 0) if data.get('today_count', 0) else 0
+                analytic_data_map[type]['total']['yc'] += data.get('yesterday_count', 0) if data.get('yesterday_count', 0) else 0
 
             for type, color_data in analytic_data_map.items():
                 total_tc = color_data['total']['tc']
@@ -2817,7 +2817,7 @@ class DeptWiseBMReportView(APIView):
                     return ExcelExportData(data_for_grid,report_name,headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
-            if all_data_param and not export_param:
+            if all_data_param:
                 return api_response(data = data_for_grid,msg='Data for overall BM report fetched',status_code=status.HTTP_200_OK)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
@@ -4028,7 +4028,9 @@ class GetElapsedTimeDataView(APIView):
     @swagger_auto_schema(
         operation_description='get elapsed time for dept order wise data view',
         manual_parameters=[
-            openapi.Parameter('graphflag',openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='graph flag')
+            openapi.Parameter('graphflag',openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='graph flag'),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
           responses={
             200: openapi.Response(description="Successful response"),
@@ -4053,6 +4055,12 @@ class GetElapsedTimeDataView(APIView):
             new_horizon_date = todays_date - timedelta(days=horizon_date)  #first day in past, except current week
 
             filter_data = request.data
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
+            export_params = bool(int(export)) if export else False
+            headers = None 
+            if filter_data:
+                headers = filter_data.get('headers') if 'headers' in filter_data else None
             
             order_wip_details = Closed_Order_WIPDetails.objects.values(
                 'order_key','wip_on_hand','elapsed_days','entered_on','exited_on','dept','mfg_balance','item_code','dept__dept_name','dept__dept_id'
@@ -4132,7 +4140,9 @@ class GetElapsedTimeDataView(APIView):
                 }
                 data_for_grid.append(combined_data)
             logger.info('Data for grid has been generated')
-
+            
+            if export_params:
+                return ExcelExportData(data_for_grid, report_name, headers)
             if graph_params:
                 dept_set = set()
                 data_for_box_plot = {}
@@ -4779,7 +4789,7 @@ class OverAllBMReportView(APIView):
 
             bm_report_data = bm_report_response.data.get('data', [])
             order_keys = [order['ok'] for order in bm_report_data]
-            if order_keys:
+            if not order_keys:
                 return api_response(msg='No record found for the data',status_code=status.HTTP_404_NOT_FOUND)
             # Prepare WIP data based on orders
             dept_wip_view = DepartmentWiseWIPForOrdersView()
