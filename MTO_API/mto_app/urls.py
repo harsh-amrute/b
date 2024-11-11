@@ -16,7 +16,7 @@ ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTA
 
 from .views import (AddBufferMasterView, AddCCRMasterView, AddCalendarMasterView, AddPOOGIReasonMasterView, BufferMasterView, CloseTypeMasterView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView, GetCalendarDataForMasterMgmtView, GetCalendarMasterDraftView,
  GetDraftInstancesView, GetMasterManagementDataView, GetPoogiReasonDraftDataView, GetPoogiReasonMasterForMasterMgmtView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
- SaveCCRMasterDraftView, SaveCCRMasterTaskView, SaveCalendarMasterDraftView, SaveCalendarTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateCCRMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
+ SaveCCRMasterDraftView, SaveCCRMasterTaskView, SaveCalendarMasterDraftView, SaveCalendarTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateBufferMasterDraftView, UpdateCCRMasterDraftView, UpdateCalendarMasterDraftView, UpdatePoogiReasonDraftView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView,GetAllReportDataView,DownloadReportFileView)
 
 urlpatterns = [
@@ -104,7 +104,7 @@ urlpatterns = [
     path('GetDraftInstances/',GetDraftInstancesView.as_view(),name='Get Draft Instances'),
     path('GetBufferDraftData/',GetBufferDraftDataView.as_view(),name='Get Buffer Draft data'),
     path('SaveBufferMasterTask/',SaveBufferMasterTaskView.as_view(),name='Save buffer master tasks / master changes for approval'),
-    path('UpdateBufferMasterDraftView/',UpdateBufferMasterDraftView.as_view(),name='Update Buffer Master Draft'),
+    path('UpdateBufferMasterDraft/',UpdateBufferMasterDraftView.as_view(),name='Update Buffer Master Draft'),
     path('GetTasks/',GetTasksView.as_view(),name='Get MDM tasks'),
     path('GetTaskById/',GetTaskByIdView.as_view(),name='Get MDM task by Id'),
     path('GetAllReportData/',GetAllReportDataView.as_view(),name='Get all report data'),
@@ -114,7 +114,7 @@ urlpatterns = [
     path('AddCCRMaster/',AddCCRMasterView.as_view(),name='Add CCR to Master'),
     path('SaveCCRMasterDraft/',SaveCCRMasterDraftView.as_view(),name='Save CCR Master draft'),
     path('GetCCRDraftData/',GetCCRDraftDataView.as_view(),name='Get CCR Draft data'),
-    path('UpdateCCRMasterDraftView/',UpdateCCRMasterDraftView.as_view(),name='Update CCR Master Draft'),
+    path('UpdateCCRMasterDraft/',UpdateCCRMasterDraftView.as_view(),name='Update CCR Master Draft'),
     path('getCloseTypeMasterdata/', CloseTypeMasterView.as_view(),name='Get close type data from close type master'),
     path('updateBMReportOrders/',UpdateBMReportOrdersView.as_view(),name='mark BM report orders closed or open'),
     path('GetPoogiReasonMasterForMasterMgmt/',GetPoogiReasonMasterForMasterMgmtView.as_view(),name='Get Poogi Reason Master for Master Data Mgmt'),
@@ -127,4 +127,6 @@ urlpatterns = [
     path('AddCalendarMaster/',AddCalendarMasterView.as_view(),name='Add Calendar Master to Plant Holiday List'),
     path('SaveCalendarMasterDraft/',SaveCalendarMasterDraftView.as_view(),name='Save Calendar Data Master draft'),
     path('GetCalendarMasterDraft/',GetCalendarMasterDraftView.as_view(),name='Get Calendar Master Draft data'),
+    path('UpdatePoogiReasonDraft/',UpdatePoogiReasonDraftView.as_view(),name='Update Poogi Reason Master Draft'),
+    path('UpdateCalendarMasterDraft/',UpdateCalendarMasterDraftView.as_view(),name='Update Calendar Master Draft'),
 ]
