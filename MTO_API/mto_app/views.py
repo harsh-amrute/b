@@ -4362,3 +4362,7 @@ class UpdateCalendarMasterDraftView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred UpdateCalendarMasterDraftView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetAllPermission(APIView):
+    def get(self, request):
+        return api_response(data = [] , msg= "permission data fetched successfully", status_code=status.HTTP_200_OK)
