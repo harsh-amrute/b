@@ -23,14 +23,13 @@ from dateutil.relativedelta import relativedelta
 logger = logging.getLogger(__name__)
 
 
-
 class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
     pagination = CustomPagination
     @swagger_auto_schema(
         operation_description='Get delayed orders for POOGI reason assignment',
         manual_parameters=[
-            openapi.Parameter('isAssigned', openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='get orders based on POOGI reason assigned or not',required=True),
-            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('isAssigned', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='get orders based on POOGI reason assigned or not', required=True),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'),
             openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
@@ -39,120 +38,100 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
             400: openapi.Response(description="Bad Request"),
         }
     )
-    def get(self,request):
+    def get(self, request):
         return self.getdelayedOrderForPoogiReasondata(request)
-    
-    def put(self,request):
-        return self.getdelayedOrderForPoogiReasondata(request,method = 'PUT')
 
-    def getdelayedOrderForPoogiReasondata(self,request,method = 'GET'):
+    def put(self, request):
+        return self.getdelayedOrderForPoogiReasondata(request, method='PUT')
+
+    def getdelayedOrderForPoogiReasondata(self, request, method='GET'):
         try:
             headers = None
             if method == 'PUT':
                 data = request.data
-                headers = data.get('headers',{}) if data else None
+                headers = data.get('headers', {}) if data else None
             else:
-                data = None 
+                data = None
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
             report_name = request.GET.get('report_name')
 
             isAssigned = request.GET.get('isAssigned')
             if isAssigned is None:
-                return api_response(msg='isAssigned parameter is required', status_code=status.HTTP_400_BAD_REQUEST) 
+                return api_response(msg='isAssigned parameter is required', status_code=status.HTTP_400_BAD_REQUEST)
 
-            if not bool(int(isAssigned)):
-                filter_condition = {'major_reason__isnull': True}
-                filter_history_condition = {'major_reason__isnull' : True}
-            else:
-                filter_condition = {} 
-                filter_history_condition = {}
-            
+            filter_condition = {'major_reason__isnull': True} if not bool(int(isAssigned)) else {}
+            filter_history_condition = {'major_reason__isnull': True} if not bool(int(isAssigned)) else {}
+
             filter_data = request.data
             colors_of_orders = ['Black']
-            orders = OrderData.objects.all()
-            order_data  = OrderData.objects.filter(**filter_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item','ccr__ccr_id','item__item_description',
-            'item__item_code','plant','plant__plant_name','due_date','planned_release_date','actual_released_date','bpp','total_qty','customer__cust_name','customer__cust_code'
-            ,'major_reason','minor_reason','allocated_fg','vf_order_type','color','dept__dept_id')
+            order_data = OrderData.objects.filter(**filter_condition, color__in=colors_of_orders).values(
+                'order_id', 'line_id', 'order_key', 'item', 'ccr__ccr_id', 'item__item_description',
+                'item__item_code', 'plant', 'plant__plant_name', 'due_date', 'planned_release_date',
+                'actual_released_date', 'bpp', 'total_qty', 'customer__cust_name', 'customer__cust_code',
+                'major_reason', 'minor_reason', 'allocated_fg', 'vf_order_type', 'color', 'dept__dept_id'
+            )
             logger.info('Fetched the data for the delayed orders')
 
-            #Applyting filters on order data
-            order_data = filter_order_data_by_params(order_data,filter_data)
-            
-            closed_order_data = ClosedOrders.objects.filter(**filter_history_condition,color__in = colors_of_orders).values('order_id','line_id','order_key','item','ccr__ccr_id','item__item_description',
-            'item__item_code','plant','plant__plant_name','due_date','planned_release_date','actual_released_date','bpp','total_qty','customer__cust_name','customer__cust_code'
-            ,'major_reason','minor_reason','allocated_fg','closure_date','vf_order_type','color','dept__dept_id')
+            order_data = filter_order_data_by_params(order_data, filter_data)
+
+            closed_order_data = ClosedOrders.objects.filter(**filter_history_condition, color__in=colors_of_orders).values(
+                'order_id', 'line_id', 'order_key', 'item', 'ccr__ccr_id', 'item__item_description',
+                'item__item_code', 'plant', 'plant__plant_name', 'due_date', 'planned_release_date',
+                'actual_released_date', 'bpp', 'total_qty', 'customer__cust_name', 'customer__cust_code',
+                'major_reason', 'minor_reason', 'allocated_fg', 'closure_date', 'vf_order_type', 'color', 'dept__dept_id'
+            )
             logger.info('Fetched the order history data')
 
-            closed_order_data = filter_order_data_by_params(closed_order_data,filter_data)
+            closed_order_data = filter_order_data_by_params(closed_order_data, filter_data)
 
-            result = []
-            for data in order_data:
-                combined_data = {
-                    'oid': data['order_id'],
-                    'lid': data['line_id'],
-                    'ok': data['order_key'],
-                    'cl' : data['color'],
-                    'it': data['item'],
-                    'ic': data['item__item_code'],
-                    'ot' : data['vf_order_type'],
-                    'pid': data['plant'],
-                    'pln': data['plant__plant_name'],
-                    'dd': data['due_date'],
-                    'prd': data['planned_release_date'],
-                    'bpp': data['bpp'] if data['bpp'] is not None else 0,
-                    'os' : "Open",
-                    'afg' : data['allocated_fg'] if data['allocated_fg'] else 'NA',
-                    'ed' : abs((date.today() - data['actual_released_date']).days) if data['actual_released_date'] else 0,
-                    'rdd' :  (data['actual_released_date'] - data['planned_release_date']).days if data['actual_released_date'] and data['planned_release_date'] else 0,
-                    'qdd' : (date.today() - data['due_date']).days if data['due_date'] else 0,
-                    'tq': data['total_qty'],
-                    'cn': data['customer__cust_name'],
-                    'cc': data['customer__cust_code'],
-                    'maj': data['major_reason'],
-                    'min': data['minor_reason'],
-                    'r' : []
-                }
-                result.append(combined_data)
-            for data in closed_order_data:
-                combined_data = {
-                    'oid': data['order_id'],
-                    'lid': data['line_id'],
-                    'ok': data['order_key'],
-                    'cl' : data['color'],
-                    'it': data['item'],
-                    'ic': data['item__item_code'],
-                    'ot' : data['vf_order_type'],
-                    'pid': data['plant'],
-                    'pln': data['plant__plant_name'],
-                    'dd': data['due_date'],
-                    'prd': data['planned_release_date'],
-                    'bpp': data['bpp'] if data['bpp'] is not None else 0,
-                    'os' : "Close",
-                    'afg' : data['allocated_fg'] if data['allocated_fg'] else 'NA',
-                    'ed' : (data['closure_date'] - data['actual_released_date']).days if data['actual_released_date'] else 'NA',
-                    'rdd' :  (data['actual_released_date'] - data['planned_release_date']).days if data['actual_released_date'] and data['planned_release_date'] else 0,
-                    'qdd' : (data['closure_date'] - data['due_date']).days if  data['due_date'] else 0,
-                    'tq': data['total_qty'],
-                    'cn': data['customer__cust_name'],
-                    'cc': data['customer__cust_code'],
-                    'maj': data['major_reason'],
-                    'min': data['minor_reason'],
-                    'r' : []
-                }
-                result.append(combined_data)
-            sorted_data = sorted( result, key=lambda x: x['bpp'], reverse=True)
+            # Combine order data
+            result = [self.create_combined_data(data, status="Open") for data in order_data]
+            result.extend([self.create_combined_data(data, status="Close") for data in closed_order_data])
+
+            # Sort the result by BPP
+            sorted_data = sorted(result, key=lambda x: x['bpp'], reverse=True)
+
             if export_param:
                 if report_name and headers:
-                    return ExcelExportData(sorted_data,report_name,headers)
+                    return ExcelExportData(sorted_data, report_name, headers)
                 else:
-                    return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
+                    return api_response(msg='Report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
+
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(sorted_data, request)
-            return paginator.get_paginated_response(paginated_response_data,msg='Data fetched Successfully',status_code=status.HTTP_200_OK)
+            return paginator.get_paginated_response(paginated_response_data, msg='Data fetched successfully', status_code=status.HTTP_200_OK)
+
         except Exception as ex:
-            logger.info(f'An Exception has occured in the poogi delayed orders view due to : {str(ex)}')
-            return api_response(msg=f'An Exception has occured in the poogi delayed orders view due to : {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+            logger.info(f'An exception occurred in the POOGI delayed orders view due to: {str(ex)}')
+            return api_response(msg=f'An exception occurred in the POOGI delayed orders view due to: {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+    def create_combined_data(self, data, status="Open"):
+        return {
+            'oid': data['order_id'],
+            'lid': data['line_id'],
+            'ok': data['order_key'],
+            'cl': data['color'],
+            'it': data['item'],
+            'ic': data['item__item_code'],
+            'ot': data['vf_order_type'],
+            'pid': data['plant'],
+            'pln': data['plant__plant_name'],
+            'dd': data['due_date'],
+            'prd': data['planned_release_date'],
+            'bpp': data['bpp'] if data['bpp'] is not None else 0,
+            'os': status,
+            'afg': data['allocated_fg'] if data['allocated_fg'] else 'NA',
+            'ed': (data['closure_date'] - data['actual_released_date']).days if status == "Close" and data.get('closure_date') else abs((date.today() - data['actual_released_date']).days) if data['actual_released_date'] else 0,
+            'rdd': (data['actual_released_date'] - data['planned_release_date']).days if data['actual_released_date'] and data['planned_release_date'] else 0,
+            'qdd': (data['closure_date'] - data['due_date']).days if status == "Close" and data.get('closure_date') else (date.today() - data['due_date']).days if data['due_date'] else 0,
+            'tq': data['total_qty'],
+            'cn': data['customer__cust_name'],
+            'cc': data['customer__cust_code'],
+            'maj': data['major_reason'],
+            'min': data['minor_reason'],
+            'r': []
+        }
 
 #get Analytics data for the Delayed orders for poogi reason assignment
 class GetPoogiReasonsForDelayedOrdersAnalyticsDataView(APIView):
