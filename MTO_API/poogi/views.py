@@ -86,8 +86,8 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
             closed_order_data = filter_order_data_by_params(closed_order_data, filter_data)
 
             # Combine order data
-            result = [self.create_combined_data(data, status="Open") for data in order_data]
-            result.extend([self.create_combined_data(data, status="Close") for data in closed_order_data])
+            result = [self.create_combined_data(data, order_status="Open") for data in order_data]
+            result.extend([self.create_combined_data(data, order_status="Close") for data in closed_order_data])
 
             # Sort the result by BPP
             sorted_data = sorted(result, key=lambda x: x['bpp'], reverse=True)
@@ -106,7 +106,7 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
             logger.info(f'An exception occurred in the POOGI delayed orders view due to: {str(ex)}')
             return api_response(msg=f'An exception occurred in the POOGI delayed orders view due to: {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
 
-    def create_combined_data(self, data, status="Open"):
+    def create_combined_data(self, data, order_status="Open"):
         return {
             'oid': data['order_id'],
             'lid': data['line_id'],
@@ -120,11 +120,11 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
             'dd': data['due_date'],
             'prd': data['planned_release_date'],
             'bpp': data['bpp'] if data['bpp'] is not None else 0,
-            'os': status,
+            'os': order_status,
             'afg': data['allocated_fg'] if data['allocated_fg'] else 'NA',
-            'ed': (data['closure_date'] - data['actual_released_date']).days if status == "Close" and data.get('closure_date') else abs((date.today() - data['actual_released_date']).days) if data['actual_released_date'] else 0,
+            'ed': (data['closure_date'] - data['actual_released_date']).days if order_status == "Close" and data.get('closure_date') else abs((date.today() - data['actual_released_date']).days) if data['actual_released_date'] else 0,
             'rdd': (data['actual_released_date'] - data['planned_release_date']).days if data['actual_released_date'] and data['planned_release_date'] else 0,
-            'qdd': (data['closure_date'] - data['due_date']).days if status == "Close" and data.get('closure_date') else (date.today() - data['due_date']).days if data['due_date'] else 0,
+            'qdd': (data['closure_date'] - data['due_date']).days if order_status == "Close" and data.get('closure_date') else (date.today() - data['due_date']).days if data['due_date'] else 0,
             'tq': data['total_qty'],
             'cn': data['customer__cust_name'],
             'cc': data['customer__cust_code'],
