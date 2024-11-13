@@ -777,6 +777,7 @@ def ExcelExportData(data, report_name, headers=None):
     writer.close()
     output.seek(0)
     response = FileResponse(output, as_attachment=True, filename=f"{report_name}.xlsx")
+    response['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     response['Content-Disposition'] = f'attachment; filename="{report_name}.xlsx"'
     return response
 
