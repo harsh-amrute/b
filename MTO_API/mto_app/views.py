@@ -1897,16 +1897,16 @@ def filter_ccr_data_by_params_master_mgmt(queryset, filters):
         'scheduling_horizon': filters.get('sh', {}),
         'fol_horizon': filters.get('fh', {}),
         'residual_buffer' : filters.get('rb', {}),
-        'ccr_attr1' : filters.get('ca1', {}),
-        'ccr_attr2' : filters.get('ca2', {}),
-        'ccr_attr3' : filters.get('ca3', {}),
-        'ccr_attr4' : filters.get('ca4', {}),
-        'ccr_attr5' : filters.get('ca5', {}),
-        'ccr_attr6' : filters.get('ca6', {}),
-        'ccr_attr7' : filters.get('ca7', {}),
-        'ccr_attr8' : filters.get('ca8', {}),
-        'ccr_attr9' : filters.get('ca9', {}),
-        'ccr_attr10' : filters.get('ca10', {}),
+        'ccr_attr1' : filters.get('a1', {}),
+        'ccr_attr2' : filters.get('a2', {}),
+        'ccr_attr3' : filters.get('a3', {}),
+        'ccr_attr4' : filters.get('a4', {}),
+        'ccr_attr5' : filters.get('a5', {}),
+        'ccr_attr6' : filters.get('a6', {}),
+        'ccr_attr7' : filters.get('a7', {}),
+        'ccr_attr8' : filters.get('a8', {}),
+        'ccr_attr9' : filters.get('a9', {}),
+        'ccr_attr10' : filters.get('a10', {}),
         'plant' : filters.get('pl', {}),
         'dept' : filters.get('dp', {}),
         'ccr_group' : filters.get('cg', {}),
@@ -2246,16 +2246,16 @@ class GetCCRTaskByIdView(APIView):
                             'sh': task['scheduling_horizon'],
                             'fh': task['fol_horizon'],
                             'rb': task['residual_buffer'],
-                            'ca1': task['ccr_attr1'],
-                            'ca2': task['ccr_attr2'],
-                            'ca3': task['ccr_attr3'],
-                            'ca4': task['ccr_attr4'],
-                            'ca5': task['ccr_attr5'],
-                            'ca6': task['ccr_attr6'],
-                            'ca7': task['ccr_attr7'],
-                            'ca8': task['ccr_attr8'],
-                            'ca9': task['ccr_attr9'],
-                            'ca10': task['ccr_attr10'],
+                            'a1': task['ccr_attr1'],
+                            'a2': task['ccr_attr2'],
+                            'a3': task['ccr_attr3'],
+                            'a4': task['ccr_attr4'],
+                            'a5': task['ccr_attr5'],
+                            'a6': task['ccr_attr6'],
+                            'a7': task['ccr_attr7'],
+                            'a8': task['ccr_attr8'],
+                            'a9': task['ccr_attr9'],
+                            'a10': task['ccr_attr10'],
                             'cwl' : task['cumulative_wip_limit'],
                             'cgid': task['ccr_group__ccr_group_id'],
                             'cgcd': task['ccr_group__ccr_group_code'],
@@ -2310,23 +2310,23 @@ class AddCCRMasterView(APIView):
                                 'sh': openapi.Schema(type=openapi.TYPE_INTEGER, description='Scheduling Horizon'),
                                 'fh': openapi.Schema(type=openapi.TYPE_INTEGER, description='FOL Horizon'),
                                 'rb': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Resodual Buffer'),
-                                'ca1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
-                                'ca2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
-                                'ca3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
-                                'ca4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
-                                'ca5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
-                                'ca6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
-                                'ca7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
-                                'ca8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
-                                'ca9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
-                                'ca10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
+                                'a1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
+                                'a2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
+                                'a3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
+                                'a4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
+                                'a5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
+                                'a6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
+                                'a7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
+                                'a8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
+                                'a9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
+                                'a10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
                                 'cgid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
                                 'plid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                                 'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
                                 'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
                                 'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
                             },
-                            required=['tcmId', 'ccd','cnm','cpd','whpd','sh','fh','rb','ca1','ca2','ca3','ca4','ca5','ca6','ca7','ca8','ca9','ca10','cgid','plid','dpid','cwl','ia'] #,'st'
+                            required=['tcmId', 'ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','ia'] #,'st'
                         )
                     )
                 },
@@ -2403,16 +2403,16 @@ class AddCCRMasterView(APIView):
                                         schedule_horizon = ccr['sh'],
                                         fol_horizon = ccr['fh'],
                                         residual_buffer = ccr['rb'],
-                                        ccr_attr1 = ccr['ca1'],
-                                        ccr_attr2 = ccr['ca2'],
-                                        ccr_attr3 = ccr['ca3'],
-                                        ccr_attr4 = ccr['ca4'],
-                                        ccr_attr5 = ccr['ca5'],
-                                        ccr_attr6 = ccr['ca6'],
-                                        ccr_attr7 = ccr['ca7'],
-                                        ccr_attr8 = ccr['ca8'],
-                                        ccr_attr9 = ccr['ca9'],
-                                        ccr_attr10 = ccr['ca10'],
+                                        ccr_attr1 = ccr['a1'],
+                                        ccr_attr2 = ccr['a2'],
+                                        ccr_attr3 = ccr['a3'],
+                                        ccr_attr4 = ccr['a4'],
+                                        ccr_attr5 = ccr['a5'],
+                                        ccr_attr6 = ccr['a6'],
+                                        ccr_attr7 = ccr['a7'],
+                                        ccr_attr8 = ccr['a8'],
+                                        ccr_attr9 = ccr['a9'],
+                                        ccr_attr10 = ccr['a10'],
                                         is_valid = True,
                                         ccr_group = ccr_group_instance,
                                         plant = plant_instance,
@@ -2495,23 +2495,23 @@ class SaveCCRMasterDraftView(APIView):
                                 'sh': openapi.Schema(type=openapi.TYPE_INTEGER, description='Scheduling Horizon'),
                                 'fh': openapi.Schema(type=openapi.TYPE_INTEGER, description='FOL Horizon'),
                                 'rb': openapi.Schema(type=openapi.TYPE_NUMBER, description='Residual Buffer'),
-                                'ca1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
-                                'ca2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
-                                'ca3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
-                                'ca4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
-                                'ca5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
-                                'ca6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
-                                'ca7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
-                                'ca8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
-                                'ca9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
-                                'ca10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
+                                'a1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
+                                'a2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
+                                'a3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
+                                'a4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
+                                'a5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
+                                'a6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
+                                'a7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
+                                'a8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
+                                'a9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
+                                'a10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
                                 'cgid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
                                 'plid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                                 'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
                                 'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
                                 'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
                             },
-                            required=['ccd','cnm','cpd','whpd','sh','fh','rb','ca1','ca2','ca3','ca4','ca5','ca6','ca7','ca8','ca9','ca10','cgid','plid','dpid','cwl']
+                            required=['ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl']
                         )
                     )
                 },
@@ -2587,16 +2587,16 @@ class SaveCCRMasterDraftView(APIView):
                                                     scheduling_horizon = ccr['sh'],
                                                     fol_horizon = ccr['fh'],
                                                     residual_buffer = ccr['rb'],
-                                                    ccr_attr1 = ccr['ca1'],
-                                                    ccr_attr2 = ccr['ca2'],
-                                                    ccr_attr3 = ccr['ca3'],
-                                                    ccr_attr4 = ccr['ca4'],
-                                                    ccr_attr5 = ccr['ca5'],
-                                                    ccr_attr6 = ccr['ca6'],
-                                                    ccr_attr7 = ccr['ca7'],
-                                                    ccr_attr8 = ccr['ca8'],
-                                                    ccr_attr9 = ccr['ca9'],
-                                                    ccr_attr10 = ccr['ca10'],
+                                                    ccr_attr1 = ccr['a1'],
+                                                    ccr_attr2 = ccr['a2'],
+                                                    ccr_attr3 = ccr['a3'],
+                                                    ccr_attr4 = ccr['a4'],
+                                                    ccr_attr5 = ccr['a5'],
+                                                    ccr_attr6 = ccr['a6'],
+                                                    ccr_attr7 = ccr['a7'],
+                                                    ccr_attr8 = ccr['a8'],
+                                                    ccr_attr9 = ccr['a9'],
+                                                    ccr_attr10 = ccr['a10'],
                                                     ccr_group = ccr_group_instance,
                                                     plant = plant_instance,
                                                     dept = dept_instance,
@@ -2655,16 +2655,16 @@ class GetCCRDraftDataView(APIView):
                             'sh': ccr['scheduling_horizon'],
                             'fh': ccr['fol_horizon'],
                             'rb': ccr['residual_buffer'],
-                            'ca1': ccr['ccr_attr1'],
-                            'ca2': ccr['ccr_attr2'],
-                            'ca3': ccr['ccr_attr3'],
-                            'ca4': ccr['ccr_attr4'],
-                            'ca5': ccr['ccr_attr5'],
-                            'ca6': ccr['ccr_attr6'],
-                            'ca7': ccr['ccr_attr7'],
-                            'ca8': ccr['ccr_attr8'],
-                            'ca9': ccr['ccr_attr9'],
-                            'ca10': ccr['ccr_attr10'],
+                            'a1': ccr['ccr_attr1'],
+                            'a2': ccr['ccr_attr2'],
+                            'a3': ccr['ccr_attr3'],
+                            'a4': ccr['ccr_attr4'],
+                            'a5': ccr['ccr_attr5'],
+                            'a6': ccr['ccr_attr6'],
+                            'a7': ccr['ccr_attr7'],
+                            'a8': ccr['ccr_attr8'],
+                            'a9': ccr['ccr_attr9'],
+                            'a10': ccr['ccr_attr10'],
                             'cwl': ccr['cumulative_wip_limit'],
                             'cgid': ccr['ccr_group__ccr_group_id'],
                             'cgcd': ccr['ccr_group__ccr_group_code'],
@@ -2712,23 +2712,23 @@ class UpdateCCRMasterDraftView(APIView):
                                 'sh': openapi.Schema(type=openapi.TYPE_INTEGER, description='Scheduling Horizon'),
                                 'fh': openapi.Schema(type=openapi.TYPE_INTEGER, description='FOL Horizon'),
                                 'rb': openapi.Schema(type=openapi.TYPE_NUMBER, description='Residual Buffer'),
-                                'ca1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
-                                'ca2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
-                                'ca3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
-                                'ca4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
-                                'ca5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
-                                'ca6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
-                                'ca7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
-                                'ca8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
-                                'ca9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
-                                'ca10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
+                                'a1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
+                                'a2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
+                                'a3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
+                                'a4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
+                                'a5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
+                                'a6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
+                                'a7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
+                                'a8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
+                                'a9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
+                                'a10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
                                 'cgid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
                                 'plid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                                 'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
                                 'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
                                 'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
                             },
-                            required=['rid','ccd','cnm','cpd','whpd','sh','fh','rb','ca1','ca2','ca3','ca4','ca5','ca6','ca7','ca8','ca9','ca10','cgid','plid','dpid','cwl','err']
+                            required=['rid','ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','err']
                         )
                     )
                 },
@@ -2779,16 +2779,16 @@ class UpdateCCRMasterDraftView(APIView):
                 ccr_draft_instance.scheduling_horizon = ccr['sh'],
                 ccr_draft_instance.fol_horizon = ccr['fh'],
                 ccr_draft_instance.residual_buffer = ccr['rb'],
-                ccr_draft_instance.ccr_attr1 = ccr['ca1'],
-                ccr_draft_instance.ccr_attr2 = ccr['ca2'],
-                ccr_draft_instance.ccr_attr3 = ccr['ca3'],
-                ccr_draft_instance.ccr_attr4 = ccr['ca4'],
-                ccr_draft_instance.ccr_attr5 = ccr['ca5'],
-                ccr_draft_instance.ccr_attr6 = ccr['ca6'],
-                ccr_draft_instance.ccr_attr7 = ccr['ca7'],
-                ccr_draft_instance.ccr_attr8 = ccr['ca8'],
-                ccr_draft_instance.ccr_attr9 = ccr['ca9'],
-                ccr_draft_instance.ccr_attr10 = ccr['ca10'],
+                ccr_draft_instance.ccr_attr1 = ccr['a1'],
+                ccr_draft_instance.ccr_attr2 = ccr['a2'],
+                ccr_draft_instance.ccr_attr3 = ccr['a3'],
+                ccr_draft_instance.ccr_attr4 = ccr['a4'],
+                ccr_draft_instance.ccr_attr5 = ccr['a5'],
+                ccr_draft_instance.ccr_attr6 = ccr['a6'],
+                ccr_draft_instance.ccr_attr7 = ccr['a7'],
+                ccr_draft_instance.ccr_attr8 = ccr['a8'],
+                ccr_draft_instance.ccr_attr9 = ccr['a9'],
+                ccr_draft_instance.ccr_attr10 = ccr['a10'],
                 ccr_draft_instance.ccr_group = ccr_group_instance,
                 ccr_draft_instance.plant = plant_instance,
                 ccr_draft_instance.dept = dept_instance,
@@ -4366,3 +4366,59 @@ class UpdateCalendarMasterDraftView(APIView):
 class GetAllPermission(APIView):
     def get(self, request):
         return api_response(data = [] , msg= "permission data fetched successfully", status_code=status.HTTP_200_OK)
+
+class DeleteDraftView(APIView):
+    @swagger_auto_schema(
+        operation_description="Delete Buffer Master Draft for Master Mgmt UI",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'did': openapi.Schema(type=openapi.TYPE_STRING, description='Draft Instance Id'),
+                # 'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Username')
+            },
+            required=['did']   #'mid',         
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+        
+    
+    def put(self, request):
+        try:
+            # this api will update buffer draft saved
+            # read data sent in parameters
+            if request.data is not None:
+                draft_instance_id = request.data.get('did')
+            logger.info('Read parameters for API')
+
+            draft_details = DraftInstances.objects.filter(draft_id=draft_instance_id).prefetch_related('master_mapper').values('draft_id','master_mapper_id','master_mapper__master_name')
+            print('draft_details', draft_details)
+            with transaction.atomic():
+                for draft in draft_details:
+                    master_name = draft['master_mapper__master_name'].lower()
+
+                if 'buffer' in master_name:
+                    BufferMasterDraft.objects.filter(draft_instance_id=draft_instance_id).delete()                    
+                elif 'ccr' in master_name:
+                    CCRMasterDraft.objects.filter(draft_instance_id=draft_instance_id).delete()
+                elif 'poogi' in master_name:
+                    poogi_major_reason_drafts = PoogiMajorReasonDraft.objects.filter(draft_instance_id=draft_instance_id).values('id')
+                    poogi_major_reason_draft_id_list =[]
+                    for major_instance in poogi_major_reason_drafts:
+                        poogi_major_reason_draft_id_list.append(major_instance['id'])
+                    PoogiMinorReasonDraft.objects.filter(major_reason_draft_id__in=poogi_major_reason_draft_id_list).delete()
+                    PoogiMajorReasonDraft.objects.filter(draft_instance_id=draft_instance_id).delete()
+                elif 'calendar' in master_name:
+                    CalendarMasterDraft.objects.filter(draft_instance_id=draft_instance_id).delete()
+
+                DraftInstances.objects.filter(draft_id=draft_instance_id).delete()
+                logger.info(''+master_name + ' draft and draft instance deleted')
+
+            return api_response(msg= master_name + ' draft deleted successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Exception occurred DeleteBufferMasterDraftView: {str(e)}")
+            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
