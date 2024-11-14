@@ -1313,6 +1313,7 @@ class SaveBufferMasterDraftView(APIView):
                     'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #501
                     'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
                     'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'at': openapi.Schema(type=openapi.TYPE_STRING, description='Action Type'), # Add / Modify
                     'buffData':  openapi.Schema(
                         type=openapi.TYPE_ARRAY,
                         items=openapi.Schema(
@@ -1331,7 +1332,7 @@ class SaveBufferMasterDraftView(APIView):
                         )
                     )
                 },
-                required=['mid', 'unm', 'uid', 'buffData']
+                required=['mid', 'unm', 'uid', 'at', 'buffData']
             )
         ),
         responses={
@@ -1348,6 +1349,7 @@ class SaveBufferMasterDraftView(APIView):
                 user_name = data.get('unm')
                 user_id = data.get('uid')
                 param_master_id = data.get('mid')
+                action_type = data.get('at')
                 buffers_to_be_added = data.get('buffData', [])
             logger.info('Read parameters for API')
          
@@ -1365,7 +1367,7 @@ class SaveBufferMasterDraftView(APIView):
             logger.info('current date time is assigned to a variable')
 
             #get action type instance
-            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc = action_type)[0]
             logger.info('Fetched action type instance')
 
             with transaction.atomic():
@@ -2483,6 +2485,7 @@ class SaveCCRMasterDraftView(APIView):
                     'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #502
                     'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
                     'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'at': openapi.Schema(type=openapi.TYPE_STRING, description='Action Type'), # Add /Modify
                     'ccrData':  openapi.Schema(
                         type=openapi.TYPE_ARRAY,
                         items=openapi.Schema(
@@ -2515,7 +2518,7 @@ class SaveCCRMasterDraftView(APIView):
                         )
                     )
                 },
-                required=['mid', 'unm', 'uid', 'ccrData']
+                required=['mid', 'unm', 'uid', 'at', 'ccrData']
             )
         ),
         responses={
@@ -2532,6 +2535,7 @@ class SaveCCRMasterDraftView(APIView):
                 user_name = data.get('unm')
                 user_id = data.get('uid')
                 param_master_id = data.get('mid')
+                action_type = data.get('at') 
                 ccrs_to_be_added = data.get('ccrData', [])
             logger.info('Read parameters for API')
          
@@ -2550,7 +2554,7 @@ class SaveCCRMasterDraftView(APIView):
             logger.info('Current date time is assigned to a variable')
 
             #get action type instance
-            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc = action_type)[0]
             logger.info('Fetched action type instance')
 
             ccr_group_instances = CCRGroupMaster.objects.filter(is_valid = True)
@@ -3361,6 +3365,7 @@ class SavePoogiReasonDraftView(APIView):
                     'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'),# 503
                     'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
                     'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'at': openapi.Schema(type=openapi.TYPE_STRING, description='Action Type'),
                     'reasonData':  openapi.Schema(
                         type=openapi.TYPE_ARRAY,
                         items=openapi.Schema(
@@ -3402,6 +3407,7 @@ class SavePoogiReasonDraftView(APIView):
                 user_name = data.get('unm')
                 user_id = data.get('uid')
                 param_master_id = data.get('mid')
+                action_type = data.get('at')
                 reasons_to_be_added = data.get('reasonData', [])
             logger.info('Read parameters for API')
 
@@ -3415,7 +3421,7 @@ class SavePoogiReasonDraftView(APIView):
             logger.info('current date time is assigned to a variable')
 
             #get action type instance
-            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add').first()
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc=action_type).first()
             logger.info('Fetched action type instance')
 
             plant_instances = PlantMaster.objects.filter(is_valid = True)
@@ -4093,6 +4099,7 @@ class SaveCalendarMasterDraftView(APIView):
                     'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #504
                     'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
                     'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                    'at': openapi.Schema(type=openapi.TYPE_STRING, description='Action Type'), #Add / Modify
                     'cData':  openapi.Schema(
                         type=openapi.TYPE_ARRAY,
                         items=openapi.Schema(
@@ -4114,7 +4121,7 @@ class SaveCalendarMasterDraftView(APIView):
                         )
                     )
                 },
-                required=['mid', 'unm', 'uid', 'cData']
+                required=['mid', 'unm', 'uid', 'at', 'cData']
             )
         ),
         responses={
@@ -4131,6 +4138,7 @@ class SaveCalendarMasterDraftView(APIView):
                 user_name = data.get('unm')
                 user_id = data.get('uid')
                 param_master_id = data.get('mid')
+                action_type = data.get('at')
                 calendar_data_to_be_added = data.get('cData', [])
             logger.info('Read parameters for API')
          
@@ -4149,7 +4157,7 @@ class SaveCalendarMasterDraftView(APIView):
             logger.info('Current date time is assigned to a variable')
 
             #get action type instance
-            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add')[0]
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc=action_type)[0]
             logger.info('Fetched action type instance')
 
             ccr_instances = CCRMaster.objects.filter(is_valid = True)
@@ -4158,22 +4166,22 @@ class SaveCalendarMasterDraftView(APIView):
             logger.info('Fetched all valid Plant instances')
 
             with transaction.atomic():
-                    DraftInstances.objects.create(
-                                                    draft_id= new_draft_id,
-                                                    action_type=action_type_instance,
-                                                    user_name= user_name,
-                                                    user_id= user_id,
-                                                    created_on = datetime.now(),
-                                                    last_modified_on=datetime.now(),
-                                                    search_keys = master_mapper_data['display_name'],
-                                                    master_mapper = master_mapper_instance,
-                                                    )
-                    # create draft Calendar data instances
-                    new_row_id = 1
-                    calendar_draft_data_instances = []
-                    for calendar_data in calendar_data_to_be_added:
-                        ccr_instance = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
-                        plant_instance = plant_instances.filter(plant_id = calendar_data['pl']).first()
+                DraftInstances.objects.create(
+                    draft_id=new_draft_id,
+                    action_type=action_type_instance,
+                    user_name=user_name,
+                    user_id=user_id,
+                    created_on=datetime.now(),
+                    last_modified_on=datetime.now(),
+                    search_keys=master_mapper_data['display_name'],
+                    master_mapper=master_mapper_instance,
+                )
+                 # create draft Calendar data instances
+                new_row_id = 1
+                calendar_draft_data_instances = []
+                for calendar_data in calendar_data_to_be_added:
+                        ccr_instance = ccr_instances.filter(ccr_id=calendar_data['ccr']).first()
+                        plant_instance = plant_instances.filter(plant_id=calendar_data['pl']).first()
                         calendar_draft_data_instance = CalendarMasterDraft(
                             row_id=new_row_id,
                             is_week_day=calendar_data['iwkd'],
@@ -4190,8 +4198,8 @@ class SaveCalendarMasterDraftView(APIView):
                             error=calendar_data['err'],
                         )
                         calendar_draft_data_instances.append(calendar_draft_data_instance)
-                        new_row_id +=1
-                    CalendarMasterDraft.objects.bulk_create(calendar_draft_data_instances)
+                        new_row_id += 1
+                CalendarMasterDraft.objects.bulk_create(calendar_draft_data_instances)
             logger.info('Draft instance and calendar data draft created')
 
             return api_response(msg='Calendar data Draft saved successfully', status_code=status.HTTP_200_OK)
