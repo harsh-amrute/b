@@ -531,6 +531,7 @@ class GetOrdersForDDQView(APIView):
             openapi.Parameter('unSch',openapi.IN_QUERY,type=openapi.TYPE_INTEGER,description='parameter for scheduled or unscheduled'),
             openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
             openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
+            openapi.Parameter('analytics', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='parameter for analytics'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -544,6 +545,46 @@ class GetOrdersForDDQView(APIView):
     def put(self,request):
         return self.getOrderForDDQ(request,method = 'PUT')
 
+    def getAnalyticsData(self,request):
+        try:
+            MTO_Orders = 'MTO'
+            prod = 'prod'
+            proc = 'proc'
+            order_data = OrderData.objects.filter(vf_order_type = MTO_Orders).values('order_key','due_date','route__route_id')
+            logger.info("Order data has been fetched successfully")
+
+            unscheduled_orders = order_data.filter(due_date__isnull = True)
+            total_unassigned_routes = len(unscheduled_orders.filter(route__route_id__isnull = True))
+            total_scheduled_orders = len(order_data) - len(unscheduled_orders)
+            order_keys = [order['order_key'] for order in unscheduled_orders]
+            order_buffer_data = OrderBufferMapping.objects.filter(order__in=order_keys).values(
+            'order', 'buffer', 'buffer__buffer_size', 'buffer__buffer_type__buffer_type', 'buffer__buffer_code')
+            logger.info("Order buffer data has been fetched successfully")
+            
+            total_assigned_prod_buffer = len(order_buffer_data.filter(buffer__buffer_type__buffer_type__icontains = prod).distinct())
+            total_assigned_proc_buffer = len(order_buffer_data.filter(buffer__buffer_type__buffer_type__icontains = proc).distinct())
+            total_unassigned_prod_buffer = len(unscheduled_orders) - total_assigned_prod_buffer
+            total_unassigned_proc_buffer = len(unscheduled_orders) - total_assigned_proc_buffer
+            total_unscheduled_orders = max(total_unassigned_prod_buffer , total_unassigned_routes , len(unscheduled_orders))
+
+            total_orders = len(order_data)
+            logger.info("Total order count has been calculated successfully")
+
+            data = {
+                'pcb' : total_unassigned_proc_buffer,
+                'pdb' : total_unassigned_prod_buffer,
+                'ccr' : total_unassigned_routes,
+                'us' : total_unscheduled_orders,
+                'sc' : total_scheduled_orders,
+                'ttl' : total_orders
+            }
+            logger.info("Data for the analytics generated")
+
+            return api_response(data = data , msg="Analytics data has been fetched successfully",status_code = status.HTTP_200_OK)
+        except Exception as e:
+            return api_response(msg=f"An exception has occurred while fetching analytics data due to {str(e)}",status_code = status.HTTP_400_BAD_REQUEST)
+
+
     def getOrderForDDQ(self, request,method = 'GET'):
         try:
             headers = None
@@ -552,6 +593,11 @@ class GetOrdersForDDQView(APIView):
                 headers = data.get('headers',{}) if data else None
             else:
                 data = None 
+
+            analytics = request.GET.get('analytics')
+            analytics_params = bool(int(analytics)) if analytics else False
+            if analytics_params:
+                return self.getAnalyticsData(request)
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
             report_name = request.GET.get('report_name')
