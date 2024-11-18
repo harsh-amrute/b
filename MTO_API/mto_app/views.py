@@ -1326,7 +1326,9 @@ class SaveBufferMasterDraftView(APIView):
                                 'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
                                 'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
                                 'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
-                                'err': openapi.Schema(type=openapi.TYPE_STRING, description='Error'), 
+                                'err': openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
+                                'bid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Id'),
+                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
                             },
                             required=['bcd', 'bsz','bd','slt','mlt','ib','bt']
                         )
@@ -1395,7 +1397,9 @@ class SaveBufferMasterDraftView(APIView):
                                                     is_blue = buffer['ib'],
                                                     buffer_type_id = buffer['bt'],
                                                     draft_instance_id = new_draft_id,
-                                                    error = buffer['err']
+                                                    error = buffer['err'],
+                                                    buffer_id = buffer['bid'],
+                                                    is_active = buffer['ia']
                                                 )
                         buffer_draft_data_instances.append(buffer_draft_data_instance)
                         row_id +=1
@@ -1481,7 +1485,7 @@ class GetBufferDraftDataView(APIView):
             logger.info('Read Draft id from parameter')
 
             #get buffer draft data
-            buffer_draft_data = BufferMasterDraft.objects.filter(draft_instance_id = buffer_draft_instance_id).prefetch_related('buffer_type').values('row_id','buffer_code','buffer_size','buffer_desc','slt','mlt','is_blue','buffer_type__buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc','draft_instance_id','error')
+            buffer_draft_data = BufferMasterDraft.objects.filter(draft_instance_id = buffer_draft_instance_id).prefetch_related('buffer_type').values('row_id','buffer_code','buffer_size','buffer_desc','slt','mlt','is_blue','buffer_type__buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc','draft_instance_id','error','buffer_id','is_active')
             logger.info('Fetched buffer draft data')
 
             #create response data
@@ -1495,11 +1499,10 @@ class GetBufferDraftDataView(APIView):
                             'slt': buffer['slt'],
                             'mlt': buffer['mlt'],
                             'ib': buffer['is_blue'],
-                            'btid': buffer['buffer_type__buffer_type_id'],
-                            'bt': buffer['buffer_type__buffer_type'],
-                            'btd': buffer['buffer_type__buffer_type_desc'],
-                            'did': buffer['draft_instance_id'],
-                            'err': buffer['error']
+                            'bt': buffer['buffer_type__buffer_type_id'],
+                            'err': buffer['error'],
+                            'bid': buffer['buffer_id'],
+                            'ia': buffer['is_active']
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -1534,6 +1537,8 @@ class SaveBufferMasterTaskView(APIView):
                             'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
                             'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
                             'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
+                            'bid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Id'),
+                            'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
                         },
                         required=['bcd', 'bsz', 'bd', 'slt', 'mlt', 'ib', 'bt']
                     )
@@ -1600,6 +1605,9 @@ class SaveBufferMasterTaskView(APIView):
                     logger.info('Fetched new Task Instance')
 
                     for buffer in buffers_to_be_added:
+                        buffer_instance = None
+                        if buffer['bid'] is not None:
+                            buffer_instance = BufferMaster.objects.filter(buffer_id = buffer['bid']).first()
                         buffer_type_instance = buffer_type_instances.filter(buffer_type_id = buffer['bt']).first()
                         buffer_task_instance =  TaskBufferMaster(
                                                     task_instance = new_task_instance,
@@ -1609,6 +1617,8 @@ class SaveBufferMasterTaskView(APIView):
                                                     slt = buffer['slt'],
                                                     mlt = buffer['mlt'],
                                                     is_blue = buffer['ib'],
+                                                    buffer = buffer_instance,
+                                                    is_active = buffer['ia'],
                                                     buffer_type = buffer_type_instance,
                                                     status = task_status_instance,
                                                     comments = None,
@@ -1650,7 +1660,9 @@ class UpdateBufferMasterDraftView(APIView):
                                 'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
                                 'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
                                 'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
-                                'err': openapi.Schema(type=openapi.TYPE_STRING, description='Error'), 
+                                'err': openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
+                                'bid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Id'),
+                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
                             },
                             required=['rid','bcd', 'bsz','bd','slt','mlt','ib','bt']
                         )
@@ -1689,6 +1701,9 @@ class UpdateBufferMasterDraftView(APIView):
 
             buffer_draft_instances_to_update = []
             for buffer in buffers_to_be_updated:
+                buffer_instance = None
+                if buffer['bid'] is not None:
+                    buffer_instance = BufferMaster.objects.filter(buffer_id = buffer['bid']).first()
                 buffer_draft_instance = buffer_draft_data_instances.filter(row_id = buffer['rid']).first()
                 buffer_draft_instance.buffer_code = buffer['bcd']
                 buffer_draft_instance.buffer_desc = buffer['bd']
@@ -1696,6 +1711,8 @@ class UpdateBufferMasterDraftView(APIView):
                 buffer_draft_instance.slt = buffer['slt']
                 buffer_draft_instance.mlt = buffer['mlt']
                 buffer_draft_instance.is_blue = buffer['ib']
+                buffer_draft_instance.buffer = buffer_instance
+                buffer_draft_instance.is_active = buffer['ia']
                 buffer_draft_instance.buffer_type = buffer_type_instances.filter(buffer_type_id = buffer['bt']).first()
                 buffer_draft_instance.error = buffer['err']
                 buffer_draft_instances_to_update.append(buffer_draft_instance)
@@ -1706,7 +1723,9 @@ class UpdateBufferMasterDraftView(APIView):
                                              'mlt',
                                              'is_blue',
                                              'buffer_type',
-                                             'error'
+                                             'error',
+                                             'buffer_id',
+                                             'is_active'
                                              }
             with transaction.atomic():
                 DraftInstances.objects.bulk_update(draft_instance_to_update, ['last_modified_on'])
@@ -2180,7 +2199,7 @@ class GetBufferTaskByIdView(APIView):
 
             response_data = []
             #create response data            
-            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(**filter_condition).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc','comments','approver_id','approver_name','approved_on')
+            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(**filter_condition).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc','comments','approver_id','approver_name','approved_on','buffer_id','is_active')
             for task in tasks:
                 row =   {
                             'tbmId': task['id'],  
@@ -2198,9 +2217,10 @@ class GetBufferTaskByIdView(APIView):
                             'aid': task['approver_id'],
                             'anm': task['approver_name'],
                             'aon': task['approved_on'],
-                            'tid': task['task_instance__task_id'],
                             'ti_id': task['task_instance__id'],
                             'mmid': task['task_instance__master_mapper_id'],
+                            'bid': task['buffer_id'],
+                            'ia': task['is_active']
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -4381,8 +4401,7 @@ class DeleteDraftView(APIView):
         request_body=openapi.Schema(
             type=openapi.TYPE_OBJECT,
             properties={
-                'did': openapi.Schema(type=openapi.TYPE_STRING, description='Draft Instance Id'),
-                # 'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Username')
+                'did': openapi.Schema(type=openapi.TYPE_STRING, description='Draft Instance Id')
             },
             required=['did']   #'mid',         
         ),

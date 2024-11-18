@@ -2039,7 +2039,9 @@ class BufferMasterDraft(models.Model):
     slt = models.IntegerField(null= True, blank=True) 
     mlt = models.IntegerField(null= True, blank=True) 
     is_blue = models.BooleanField(default=False)
-    buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='draft_master_buffer_master_buffer_type')
+    buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='draft_master_buffer_master_buffer_type') 
+    buffer = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='draft_master_buffer_master_buffer', null=True, blank=True)
+    is_active = models.BooleanField(default=False, null=True, blank= True)
 
     class Meta:
         db_table = 'Draft_BufferMaster'
@@ -2078,8 +2080,10 @@ class TaskBufferMaster(models.Model):
     slt = models.IntegerField(null= True, blank=True) 
     mlt = models.IntegerField(null= True, blank=True) 
     is_blue = models.BooleanField(default=False)
+    buffer = models.ForeignKey(BufferMaster, on_delete=models.RESTRICT, related_name='task_buffer_master_buffer_master', null=True, blank=True)
     buffer_type = models.ForeignKey(BufferTypeMaster, on_delete=models.RESTRICT, related_name='task_master_buffer_master_buffer_type')    
     status = models.ForeignKey(TaskActionStatusMaster, on_delete=models.RESTRICT, related_name='task_action_status_master_task_buffer_master')
+    is_active = models.BooleanField(default=False, null=True, blank=True)
     comments = models.CharField(max_length=500, null= True, blank=True)
     is_approved = models.BooleanField(default=False)
     approver_id = models.IntegerField(null= True, blank=True)
