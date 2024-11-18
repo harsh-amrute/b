@@ -639,9 +639,9 @@ class GetOrdersForDDQView(APIView):
             if filter_data:
                 buffer_data ,buffer_data_applied= filter_buffer_data_by_params(buffer_data,filter_data)
                 filter_applied = filter_applied or buffer_data_applied
-
+            
             buffer_code_order_mapping = {(order['order'], (order['buffer__buffer_type__buffer_type']).lower()): order['buffer__buffer_code'] for order in buffer_data}
-        
+            
             order_buffer_map = {}
             order_buffer_size_map = {}
             for data in buffer_data:
@@ -1178,8 +1178,6 @@ class AssignDueDateView(APIView):
             
             auto_release = DBRSettings.objects.get(flag = 'AutoRelease')
 
-            if int(auto_release.value) == 1 or auto_release.value == 'True':
-                auto_release = True
             order_buffer_map_to_be_updated = []
             for order in order_instances:
                 order_key = order.order_key
@@ -1206,7 +1204,7 @@ class AssignDueDateView(APIView):
                 order.due_date = due_date
                 order.scheduled_on = todays_date
                 
-                if auto_release:
+                if int(auto_release.value) == 1 or auto_release.value == 'True':
                     order.actual_released_date = release_date
                     order.is_rm_released = True
                 else:
@@ -1354,7 +1352,8 @@ class CalculateAndUpdateBufferPenetration(APIView):
                 try:
                     for mto_order in mto_order_data_to_be_updated:
                         order_id = mto_order.pop('order_id', None)
-                        OrderData.objects.filter(order_id=order_id).update(**mto_order)
+                        line_id = mto_order.pop('line_id', None)
+                        OrderData.objects.filter(order_id=order_id, line_id = line_id).update(**mto_order)
                     logger.info('Data successfully updated')
                 except Exception as e:
                     logger.error('Error while updating the data', exc_info=True)
