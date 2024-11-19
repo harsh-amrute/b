@@ -1044,7 +1044,7 @@ class AddBufferMasterView(APIView):
                         items=openapi.Schema(
                             type=openapi.TYPE_OBJECT,
                             properties={
-                                'tbmId': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Master Task Id'), #1/2/3/....
+                                'tbmId': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Master Task Id'), #1/2/3/....
                                 'bcd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
                                 'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Name'),
                                 'bsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
@@ -1053,9 +1053,10 @@ class AddBufferMasterView(APIView):
                                 'bt_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
                                 'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
                                 'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
-                                # 'st': openapi.Schema(type=openapi.TYPE_BOOLEAN, description="Status - Active/ Inactive")
+                                'bid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Id'),
+                                'iv': openapi.Schema(type=openapi.TYPE_BOOLEAN, description="Is Valid") # Active / Inactive
                             },
-                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt_id'] #,'st'
+                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt_id','bid','iv']
                         )
                     )
                 },
@@ -1089,7 +1090,7 @@ class AddBufferMasterView(APIView):
             task_action_status_instance_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Approved').first() #3
             task_action_status_instance_Rejected = TaskActionStatusMaster.objects.filter(task_status_desc = 'Rejected').first() #4
             task_action_status_instance_Partially_Approved = TaskActionStatusMaster.objects.filter(task_status_desc = 'Partially Approved').first() #2
-            logger.info('fetched action status instance for action Approved, Rejected and Partially Approved')
+            logger.info('Fetched action status instance for action Approved, Rejected and Partially Approved')
 
             buffer_master_tasks = TaskBufferMaster.objects.filter(task_instance_id = task_instance_id)
             logger.info('Fetched task from TaskBufferMaster model')
@@ -1108,27 +1109,33 @@ class AddBufferMasterView(APIView):
             buffer_type_instances = BufferTypeMaster.objects.filter(is_valid = True)
             logger.info('fetched all valid buffer type instances')
             buffers_to_create = []
+            buffers_to_update = []
             for buffer in buffers_to_be_added:
                 tbmId = buffer['tbmId'] #task buffer master id
                 # buffer_master_task = buffer_master_tasks.filter(id = tbmId) # check if required
                 if buffer['ia'] is True:
-                    buffer_type_instance = buffer_type_instances.filter(buffer_type_id = buffer['bt_id']).first()
-                    logger.info('fetched buffer type instance from  buffer_type_instances')
-                   
-                    buffers_to_create.append(
-                                    BufferMaster(
-                                        buffer_id = new_buffer_id,
-                                        buffer_code = buffer['bcd'],
-                                        buffer_desc = buffer['bd'],
-                                        buffer_size = buffer['bsz'],
-                                        slt = buffer['slt'],
-                                        mlt = buffer['mlt'],
-                                        is_blue = buffer['ib'],
-                                        is_valid = True,
-                                        buffer_type = buffer_type_instance
-                                    )
-                            )
-                    new_buffer_id += 1
+                    if buffer['bid'] is None:
+                        buffer_type_instance = buffer_type_instances.filter(buffer_type_id = buffer['bt_id']).first()
+                        logger.info('fetched buffer type instance from  buffer_type_instances')
+                    
+                        buffers_to_create.append(
+                                        BufferMaster(
+                                            buffer_id = new_buffer_id,
+                                            buffer_code = buffer['bcd'],
+                                            buffer_desc = buffer['bd'],
+                                            buffer_size = buffer['bsz'],
+                                            slt = buffer['slt'],
+                                            mlt = buffer['mlt'],
+                                            is_blue = buffer['ib'],
+                                            is_valid = True,
+                                            buffer_type = buffer_type_instance
+                                        )
+                                )
+                        new_buffer_id += 1
+                    else:
+                        buffer_instance = BufferMaster.objects.filter(buffer_id = buffer['bid']).first()
+                        buffer_instance.is_valid = buffer['iv']
+                        buffers_to_update.append(buffer_instance)
 
                     for task in buffer_master_tasks:
                         if task.id == tbmId:
@@ -1171,6 +1178,8 @@ class AddBufferMasterView(APIView):
                 TaskBufferMaster.objects.bulk_update(buffer_master_tasks, fields_to_update_buffer_tasks)
                 if len(buffers_to_create) > 0:
                     BufferMaster.objects.bulk_create(buffers_to_create)
+                if(len(buffers_to_update) > 0):
+                    BufferMaster.objects.bulk_update(buffers_to_update, ['is_valid'])
 
             logger.info('Added buffers to buffer master')
 
@@ -1328,9 +1337,9 @@ class SaveBufferMasterDraftView(APIView):
                                 'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
                                 'err': openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
                                 'bid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Id'),
-                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
+                                'iv': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Valid'), # Active/Inactive
                             },
-                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt']
+                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt','bid','iv']
                         )
                     )
                 },
@@ -1399,7 +1408,7 @@ class SaveBufferMasterDraftView(APIView):
                                                     draft_instance_id = new_draft_id,
                                                     error = buffer['err'],
                                                     buffer_id = buffer['bid'],
-                                                    is_active = buffer['ia']
+                                                    is_active = buffer['iv']
                                                 )
                         buffer_draft_data_instances.append(buffer_draft_data_instance)
                         row_id +=1
@@ -1502,7 +1511,7 @@ class GetBufferDraftDataView(APIView):
                             'bt': buffer['buffer_type__buffer_type_id'],
                             'err': buffer['error'],
                             'bid': buffer['buffer_id'],
-                            'ia': buffer['is_active']
+                            'iv': buffer['is_active']
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -1538,9 +1547,9 @@ class SaveBufferMasterTaskView(APIView):
                             'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
                             'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
                             'bid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Id'),
-                            'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
+                            'iv': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Valid'), # Active/ Inactive Status
                         },
-                        required=['bcd', 'bsz', 'bd', 'slt', 'mlt', 'ib', 'bt']
+                        required=['bcd', 'bsz', 'bd', 'slt', 'mlt', 'ib', 'bt','bid','iv']
                     )
                 )
             },
@@ -1618,7 +1627,7 @@ class SaveBufferMasterTaskView(APIView):
                                                     mlt = buffer['mlt'],
                                                     is_blue = buffer['ib'],
                                                     buffer = buffer_instance,
-                                                    is_active = buffer['ia'],
+                                                    is_active = buffer['iv'],
                                                     buffer_type = buffer_type_instance,
                                                     status = task_status_instance,
                                                     comments = None,
@@ -1662,9 +1671,9 @@ class UpdateBufferMasterDraftView(APIView):
                                 'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
                                 'err': openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
                                 'bid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Id'),
-                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
+                                'iv': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
                             },
-                            required=['rid','bcd', 'bsz','bd','slt','mlt','ib','bt']
+                            required=['rid','bcd', 'bsz','bd','slt','mlt','ib','bt','bid','iv']
                         )
                     )
                 },
@@ -1712,7 +1721,7 @@ class UpdateBufferMasterDraftView(APIView):
                 buffer_draft_instance.mlt = buffer['mlt']
                 buffer_draft_instance.is_blue = buffer['ib']
                 buffer_draft_instance.buffer = buffer_instance
-                buffer_draft_instance.is_active = buffer['ia']
+                buffer_draft_instance.is_active = buffer['iv']
                 buffer_draft_instance.buffer_type = buffer_type_instances.filter(buffer_type_id = buffer['bt']).first()
                 buffer_draft_instance.error = buffer['err']
                 buffer_draft_instances_to_update.append(buffer_draft_instance)
@@ -1954,14 +1963,14 @@ class SaveCCRMasterTaskView(APIView):
                         properties={
                             'ccd': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Code'),
                             'cnm': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Name'),
-                            'cpd': openapi.Schema(type=openapi.TYPE_STRING, description='Capacity per day'),
-                            'whpd': openapi.Schema(type=openapi.TYPE_STRING, description='Working hrs per day'),
+                            'cpd': openapi.Schema(type=openapi.TYPE_NUMBER, description='Capacity per day'),
+                            'whpd': openapi.Schema(type=openapi.TYPE_NUMBER, description='Working hrs per day'),
                             'sh': openapi.Schema(type=openapi.TYPE_INTEGER, description='Scheduling Horizon'),
                             'fh': openapi.Schema(type=openapi.TYPE_INTEGER, description='FOL Horizon'),
-                            'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Residual Buffer'),
-                            'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant'),
-                            'dp': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department'),
-                            'cg': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
+                            'rb': openapi.Schema(type=openapi.TYPE_NUMBER, description='Residual Buffer'),
+                            'plid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                            'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
+                            'cgid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
                             'a1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
                             'a2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
                             'a3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
@@ -1972,10 +1981,12 @@ class SaveCCRMasterTaskView(APIView):
                             'a8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
                             'a9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
                             'a10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
-                            'cwl': openapi.Schema(type=openapi.TYPE_STRING, description='Cumulative WIP Limit'),
+                            'cwl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
+                            'cid' : openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                            'iv' : openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
                         },
-                        required=['ccd', 'cnm', 'cpd', 'whpd', 'sh', 'fh', 'rb', 'pl',
-                                  'dp', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10','cwl']
+                        required=['ccd', 'cnm', 'cpd', 'whpd', 'sh', 'fh', 'rb', 'plid',
+                                  'dpid','cgid', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10','cwl','cid','iv']
                     )
                 )
             },
@@ -1998,11 +2009,11 @@ class SaveCCRMasterTaskView(APIView):
             user_name = request.data.get('unm')
             param_master_id = request.data.get('mid')  # 502
             ccrs_to_be_added = request.data.get('ccrData', [])
-            approvers = request.data.get('all_users')
+            # approvers = request.data.get('all_users')
             logger.info('Read parameters for API')
 
             #get comma separated approver id list from approvers
-            approver_id_list = ','.join(str(approver['id']) for approver in approvers)
+            # approver_id_list = ','.join(str(approver['id']) for approver in approvers)
 
             # get master mapper instance
             master_mapper_instance = MasterMapper.objects.filter(is_valid=True, master_id=param_master_id).first()
@@ -2034,7 +2045,7 @@ class SaveCCRMasterTaskView(APIView):
                         task_id=new_task_id,
                         created_on=datetime.now(),
                         task_name='Add - CCR Master',
-                        approver_ids=approver_id_list,
+                        approver_ids='approver_id', #approver_id_list,
                         requester_id=user_id,
                         requester_name=user_name,
                         task_status=task_status_instance,
@@ -2046,11 +2057,14 @@ class SaveCCRMasterTaskView(APIView):
                     logger.info('Fetched new Task Instance')
 
                     for ccr in ccrs_to_be_added:
-                        ccr_grp_instance = ccr_grp_instances.filter(ccr_group_id = ccr['cg']).first()
+                        ccr_instance = None
+                        if ccr['cid'] is not None:
+                            ccr_instance = CCRMaster.objects.filter(ccr_id = ccr['cid']).first()
+                        ccr_grp_instance = ccr_grp_instances.filter(ccr_group_id = ccr['cgid']).first()
                         logger.info('Fetched CCR Group instance')
-                        plant_instance = plant_instances.filter(plant_id = ccr['pl']).first()
+                        plant_instance = plant_instances.filter(plant_id = ccr['plid']).first()
                         logger.info('Fetched plant instance')
-                        dept_instance = dept_instances.filter(dept_id = ccr['dp']).first()
+                        dept_instance = dept_instances.filter(dept_id = ccr['dpid']).first()
                         logger.info('Fetched department instance')
                         ccr_task_instance =  TaskCCRMaster(
                                                     task_instance = new_task_instance,
@@ -2080,7 +2094,9 @@ class SaveCCRMasterTaskView(APIView):
                                                     approver_id = None,
                                                     approver_name = None,
                                                     is_approved = False,
-                                                    approved_on = None
+                                                    approved_on = None,
+                                                    ccr = ccr_instance,
+                                                    is_active = ccr['iv']
                                                 )
                         ccr_task_instances.append(ccr_task_instance)
                     
@@ -2089,6 +2105,7 @@ class SaveCCRMasterTaskView(APIView):
             logger.info('CCR master tasks saved')
 
             return api_response(msg='CCR master tasks saved successfully', status_code=status.HTTP_200_OK)
+
         except Exception as ex:
             logger.error(f"Exception occurred in SaveCCRMasterTaskView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
@@ -2099,9 +2116,7 @@ class GetTaskByIdView(APIView):
         operation_description='Get Task by Id for Master Management UI',
         manual_parameters=[
             openapi.Parameter('tid', openapi.IN_QUERY,
-                              type=openapi.TYPE_STRING, description='task id'), # requesterId_datetime
-            openapi.Parameter('mmid', openapi.IN_QUERY,
-                              type=openapi.TYPE_STRING, description='master mapper id') #1/2/3....
+                              type=openapi.TYPE_STRING, description='task id'), # requesterId_datetime           
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -2124,7 +2139,8 @@ class GetTaskByIdView(APIView):
             filter_condition = {}
             if task_id is not None:
                 filter_condition = {'task_id' : task_id}
-            task_instance = TaskInstances.objects.filter(master_mapper_id = master_mapper_id, **filter_condition).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
+            #master_mapper_id = master_mapper_id,
+            task_instance = TaskInstances.objects.filter(**filter_condition).prefetch_related('master_mapper').values('id','task_id','master_mapper__master_name','master_mapper__display_name')
             logger.info('Fetched task data based on task id and master mapper id')
 
             #get master name
@@ -2218,9 +2234,10 @@ class GetBufferTaskByIdView(APIView):
                             'anm': task['approver_name'],
                             'aon': task['approved_on'],
                             'ti_id': task['task_instance__id'],
+                            'tid': task['task_instance__task_id'],
                             'mmid': task['task_instance__master_mapper_id'],
                             'bid': task['buffer_id'],
-                            'ia': task['is_active']
+                            'iv': task['is_active']
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -2255,9 +2272,10 @@ class GetCCRTaskByIdView(APIView):
 
             response_data = []
             #create response data            
-            tasks = TaskCCRMaster.objects.prefetch_related('ccr_group').prefetch_related('task_instance').filter(**filter_condition).prefetch_related('plant').prefetch_related('dept').values('id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hrs_per_day', 'scheduling_horizon', 'fol_horizon',
-                                                                                                                                                                                                           'residual_buffer', 'ccr_attr1', 'ccr_attr2', 'ccr_attr3', 'ccr_attr4', 'ccr_attr5', 'ccr_attr6', 'ccr_attr7', 'ccr_attr8', 'ccr_attr9', 'ccr_attr10', 'cumulative_wip_limit', 
-                                                                                                                                                                                                           'ccr_group__ccr_group_id', 'ccr_group__ccr_group_code', 'ccr_group__ccr_group_name', 'plant__plant_id', 'plant__plant_code', 'plant__plant_name', 'dept__dept_id', 'dept__dept_code', 'dept__dept_name')
+            tasks = TaskCCRMaster.objects.prefetch_related('ccr_group').prefetch_related('task_instance').filter(**filter_condition).prefetch_related('plant').prefetch_related('dept').values('id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hrs_per_day', 'scheduling_horizon', 'fol_horizon',               
+                                                                                                                                                                                                     'residual_buffer', 'ccr_attr1', 'ccr_attr2', 'ccr_attr3', 'ccr_attr4', 'ccr_attr5', 'ccr_attr6', 'ccr_attr7', 'ccr_attr8', 'ccr_attr9', 'ccr_attr10', 'cumulative_wip_limit', 'comments',
+                                                                                                                                                                                                           'ccr_group__ccr_group_id', 'ccr_group__ccr_group_code', 'ccr_group__ccr_group_name', 'plant__plant_id', 'plant__plant_code', 'plant__plant_name', 'dept__dept_id', 'dept__dept_code', 'dept__dept_name','ccr_id','is_active',
+                                                                                                                                                                                                           'is_approved','approver_id','approver_name','approved_on')
             for task in tasks:
                 row =   {
                             'tcmId': task['id'],  
@@ -2294,8 +2312,9 @@ class GetCCRTaskByIdView(APIView):
                             'anm': task['approver_name'],
                             'aon': task['approved_on'],
                             'tid': task['task_instance__task_id'],
-                            'ti_id': task['task_instance__id'],
                             'mmid': task['task_instance__master_mapper_id'],
+                            'cid': task['ccr_id'],
+                            'iv': task['is_active'],
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -2324,14 +2343,14 @@ class AddCCRMasterView(APIView):
                         items=openapi.Schema(
                             type=openapi.TYPE_OBJECT,
                             properties={
-                                'tcmId': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Master Task Id'),
+                                'tcmId': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Master Task Id'),
                                 'ccd': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Code'),
                                 'cnm': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Name'),
                                 'cpd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Capacity Per day'),
                                 'whpd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Working hrs per day'),
                                 'sh': openapi.Schema(type=openapi.TYPE_INTEGER, description='Scheduling Horizon'),
                                 'fh': openapi.Schema(type=openapi.TYPE_INTEGER, description='FOL Horizon'),
-                                'rb': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Resodual Buffer'),
+                                'rb': openapi.Schema(type=openapi.TYPE_NUMBER, description='Residual Buffer'),
                                 'a1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
                                 'a2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
                                 'a3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
@@ -2347,8 +2366,10 @@ class AddCCRMasterView(APIView):
                                 'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
                                 'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
                                 'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
+                                'cid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                                'iv': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Valid'), # Active / Inactive
                             },
-                            required=['tcmId', 'ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','ia'] #,'st'
+                            required=['tcmId', 'ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','ia','cid','iv']
                         )
                     )
                 },
@@ -2409,40 +2430,46 @@ class AddCCRMasterView(APIView):
             logger.info('Fetched all valid Department instances')
             
             ccrs_to_create = []
+            ccrs_to_update = []
             for ccr in ccrs_to_be_added:
                 tcmId = ccr['tcmId'] #task ccr master id
                 if ccr['ia'] is True:
-                    ccr_group_instance = ccr_group_instances.filter(ccr_group_id = ccr['cgid']).first()
-                    plant_instance = plant_instances.filter(plant_id = ccr['plid']).first()
-                    dept_instance = dept_instances.filter(dept_id = ccr['dpid']).first()
-                    ccrs_to_create.append(
-                                    CCRMaster(
-                                        ccr_id = new_ccr_id, 
-                                        ccr_code = ccr['ccd'],
-                                        ccr_name = ccr['cnm'],
-                                        capacity_per_day = ccr['cpd'],
-                                        working_hours_per_day = ccr['whpd'],
-                                        schedule_horizon = ccr['sh'],
-                                        fol_horizon = ccr['fh'],
-                                        residual_buffer = ccr['rb'],
-                                        ccr_attr1 = ccr['a1'],
-                                        ccr_attr2 = ccr['a2'],
-                                        ccr_attr3 = ccr['a3'],
-                                        ccr_attr4 = ccr['a4'],
-                                        ccr_attr5 = ccr['a5'],
-                                        ccr_attr6 = ccr['a6'],
-                                        ccr_attr7 = ccr['a7'],
-                                        ccr_attr8 = ccr['a8'],
-                                        ccr_attr9 = ccr['a9'],
-                                        ccr_attr10 = ccr['a10'],
-                                        is_valid = True,
-                                        ccr_group = ccr_group_instance,
-                                        plant = plant_instance,
-                                        dept = dept_instance,
-                                        cumulative_wip_limit = ccr['cwl']
-                                    )
-                            )
-                    new_ccr_id += 1
+                    if ccr['cid'] is None:
+                        ccr_group_instance = ccr_group_instances.filter(ccr_group_id = ccr['cgid']).first()
+                        plant_instance = plant_instances.filter(plant_id = ccr['plid']).first()
+                        dept_instance = dept_instances.filter(dept_id = ccr['dpid']).first()
+                        ccrs_to_create.append(
+                                        CCRMaster(
+                                            ccr_id = new_ccr_id,
+                                            ccr_code = ccr['ccd'],
+                                            ccr_name = ccr['cnm'],
+                                            capacity_per_day = ccr['cpd'],
+                                            working_hours_per_day = ccr['whpd'],
+                                            schedule_horizon = ccr['sh'],
+                                            fol_horizon = ccr['fh'],
+                                            residual_buffer = ccr['rb'],
+                                            ccr_attr1 = ccr['a1'],
+                                            ccr_attr2 = ccr['a2'],
+                                            ccr_attr3 = ccr['a3'],
+                                            ccr_attr4 = ccr['a4'],
+                                            ccr_attr5 = ccr['a5'],
+                                            ccr_attr6 = ccr['a6'],
+                                            ccr_attr7 = ccr['a7'],
+                                            ccr_attr8 = ccr['a8'],
+                                            ccr_attr9 = ccr['a9'],
+                                            ccr_attr10 = ccr['a10'],
+                                            is_valid = True,
+                                            ccr_group = ccr_group_instance,
+                                            plant = plant_instance,
+                                            dept = dept_instance,
+                                            cumulative_wip_limit = ccr['cwl']
+                                        )
+                                )
+                        new_ccr_id += 1
+                    else:
+                        ccr_instance = CCRMaster.objects.filter(ccr_id = ccr['cid']).first()
+                        ccr_instance.is_valid = ccr['iv']
+                        ccrs_to_update.append(ccr_instance)
 
                     for task in ccr_master_tasks:
                         if task.id == tcmId:
@@ -2466,6 +2493,7 @@ class AddCCRMasterView(APIView):
                                             'status',
                                             'approved_on'
                                         }
+
             logger.info('collected new buffers to be added')
 
             #update task Instance
@@ -2485,7 +2513,8 @@ class AddCCRMasterView(APIView):
                 TaskCCRMaster.objects.bulk_update(ccr_master_tasks, fields_to_update_ccr_tasks)
                 if len(ccrs_to_create) > 0:
                     CCRMaster.objects.bulk_create(ccrs_to_create)
-
+                if len(ccrs_to_update) > 0:
+                    CCRMaster.objects.bulk_update(ccrs_to_update,['is_valid'])
             logger.info('Added ccrs to ccr master')
 
             return api_response(msg='CCR(s) added successfully', status_code=status.HTTP_200_OK)
@@ -2533,8 +2562,10 @@ class SaveCCRMasterDraftView(APIView):
                                 'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
                                 'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
                                 'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
+                                'cid' : openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                                'iv' : openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
                             },
-                            required=['ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl']
+                            required=['ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','cid','iv']
                         )
                     )
                 },
@@ -2599,6 +2630,9 @@ class SaveCCRMasterDraftView(APIView):
                     new_row_id = 1
                     ccr_draft_data_instances = []
                     for ccr in ccrs_to_be_added:
+                        ccr_instance = None
+                        if ccr['cid'] is not None:
+                            ccr_instance = CCRMaster.objects.filter(ccr_id = ccr['cid']).first()
                         ccr_group_instance = ccr_group_instances.filter(ccr_group_id = ccr['cgid']).first()
                         plant_instance = plant_instances.filter(plant_id = ccr['plid']).first()
                         dept_instance = dept_instances.filter(dept_id = ccr['dpid']).first()
@@ -2627,6 +2661,8 @@ class SaveCCRMasterDraftView(APIView):
                                                     cumulative_wip_limit = ccr['cwl'],
                                                     draft_instance_id = new_draft_id,
                                                     error = ccr['err'],
+                                                    ccr = ccr_instance,
+                                                    is_active= ccr['iv'],
                                                 )
                         ccr_draft_data_instances.append(ccr_draft_data_instance)
                         new_row_id +=1
@@ -2664,7 +2700,7 @@ class GetCCRDraftDataView(APIView):
                 'row_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hrs_per_day', 'scheduling_horizon', 'fol_horizon', 'residual_buffer', 
                 'ccr_attr1', 'ccr_attr2','ccr_attr3','ccr_attr4','ccr_attr5','ccr_attr6','ccr_attr7','ccr_attr8','ccr_attr9','ccr_attr10','cumulative_wip_limit',
                 'ccr_group__ccr_group_id','ccr_group__ccr_group_code','ccr_group__ccr_group_name','plant__plant_id','plant__plant_code','plant__plant_name',
-                'dept__dept_id','dept__dept_code','dept__dept_name','draft_instance_id', 'error')
+                'dept__dept_id','dept__dept_code','dept__dept_name','draft_instance_id', 'error','ccr_id','is_active')
             logger.info('Fetched buffer draft data')
 
             #create response data
@@ -2700,7 +2736,9 @@ class GetCCRDraftDataView(APIView):
                             'dpcd': ccr['dept__dept_code'],
                             'dpnm': ccr['dept__dept_name'],
                             'did': ccr['draft_instance_id'],
-                            'err': ccr['error']
+                            'err': ccr['error'],
+                            'cid': ccr['ccr_id'],
+                            'iv': ccr['is_active']
                         }
                 response_data.append(row)
             logger.info("Response data created")
@@ -2751,8 +2789,11 @@ class UpdateCCRMasterDraftView(APIView):
                                 'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
                                 'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
                                 'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
+                                'cid' : openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                                'iv' : openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Valid/ Is Active'),
+
                             },
-                            required=['rid','ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','err']
+                            required=['rid','ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','err','cid','iv']
                         )
                     )
                 },
@@ -2792,32 +2833,37 @@ class UpdateCCRMasterDraftView(APIView):
 
             ccr_draft_instances_to_update = []
             for ccr in ccrs_to_be_updated:
+                ccr_instance = None
+                if ccr['cid'] is not None:
+                    ccr_instance = CCRMaster.objects.filter(ccr_id = ccr['cid']).first()
                 ccr_draft_instance = ccr_draft_data_instances.filter(row_id=ccr['rid']).first()
                 ccr_group_instance = ccr_group_instances.filter(ccr_group_id=ccr['cgid']).first()
                 plant_instance = plant_instances.filter(plant_id=ccr['plid']).first()
                 dept_instance = dept_instances.filter(dept_id=ccr['dpid']).first()
-                ccr_draft_instance.ccr_code = ccr['ccd'],
-                ccr_draft_instance.ccr_name = ccr['cnm'],
-                ccr_draft_instance.capacity_per_day = ccr['cpd'],
-                ccr_draft_instance.working_hrs_per_day = ccr['whpd'],
-                ccr_draft_instance.scheduling_horizon = ccr['sh'],
-                ccr_draft_instance.fol_horizon = ccr['fh'],
-                ccr_draft_instance.residual_buffer = ccr['rb'],
-                ccr_draft_instance.ccr_attr1 = ccr['a1'],
-                ccr_draft_instance.ccr_attr2 = ccr['a2'],
-                ccr_draft_instance.ccr_attr3 = ccr['a3'],
-                ccr_draft_instance.ccr_attr4 = ccr['a4'],
-                ccr_draft_instance.ccr_attr5 = ccr['a5'],
-                ccr_draft_instance.ccr_attr6 = ccr['a6'],
-                ccr_draft_instance.ccr_attr7 = ccr['a7'],
-                ccr_draft_instance.ccr_attr8 = ccr['a8'],
-                ccr_draft_instance.ccr_attr9 = ccr['a9'],
-                ccr_draft_instance.ccr_attr10 = ccr['a10'],
-                ccr_draft_instance.ccr_group = ccr_group_instance,
-                ccr_draft_instance.plant = plant_instance,
-                ccr_draft_instance.dept = dept_instance,
+                ccr_draft_instance.ccr_code = ccr['ccd']
+                ccr_draft_instance.ccr_name = ccr['cnm']
+                ccr_draft_instance.capacity_per_day = ccr['cpd']
+                ccr_draft_instance.working_hrs_per_day = ccr['whpd']
+                ccr_draft_instance.scheduling_horizon = ccr['sh']
+                ccr_draft_instance.fol_horizon = ccr['fh']
+                ccr_draft_instance.residual_buffer = ccr['rb']
+                ccr_draft_instance.ccr_attr1 = ccr['a1']
+                ccr_draft_instance.ccr_attr2 = ccr['a2']
+                ccr_draft_instance.ccr_attr3 = ccr['a3']
+                ccr_draft_instance.ccr_attr4 = ccr['a4']
+                ccr_draft_instance.ccr_attr5 = ccr['a5']
+                ccr_draft_instance.ccr_attr6 = ccr['a6']
+                ccr_draft_instance.ccr_attr7 = ccr['a7']
+                ccr_draft_instance.ccr_attr8 = ccr['a8']
+                ccr_draft_instance.ccr_attr9 = ccr['a9']
+                ccr_draft_instance.ccr_attr10 = ccr['a10']
+                ccr_draft_instance.ccr_group = ccr_group_instance
+                ccr_draft_instance.plant = plant_instance
+                ccr_draft_instance.dept = dept_instance
                 ccr_draft_instance.cumulative_wip_limit = ccr['cwl']
-                ccr_draft_instance.error = ccr['err'],
+                ccr_draft_instance.error = ccr['err']
+                ccr_draft_instance.ccr = ccr_instance
+                ccr_draft_instance.is_active = ccr['iv']
                 ccr_draft_instances_to_update.append(ccr_draft_instance)
 
             fields_to_update_ccr_draft = {'ccr_code',
@@ -2837,11 +2883,13 @@ class UpdateCCRMasterDraftView(APIView):
                                           'ccr_attr8',
                                           'ccr_attr9',
                                           'ccr_attr10',
-                                          'ccr_group',
-                                          'plant',
-                                          'dept',
+                                          'ccr_group_id',
+                                          'plant_id',
+                                          'dept_id',
                                           'cumulative_wip_limit',
-                                          'error'}
+                                          'error',
+                                          'ccr_id',
+                                          'is_active'}
             with transaction.atomic():
                 DraftInstances.objects.bulk_update(draft_instance_to_update, ['last_modified_on'])
                 CCRMasterDraft.objects.bulk_update(ccr_draft_instances_to_update, fields_to_update_ccr_draft)

@@ -2129,6 +2129,8 @@ class TaskCCRMaster(models.Model):
     approver_id = models.IntegerField(null= True, blank=True)
     approver_name = models.CharField(max_length=100, null= True, blank=True)
     approved_on = models.DateTimeField(null= True, blank=True)
+    ccr = models.ForeignKey(CCRMaster,on_delete=models.RESTRICT, related_name='task_ccr_master_ccr_master', null=True, blank=True)
+    is_active = models.BooleanField(default=False, null=True, blank=True)
 
     class Meta:
         db_table = 'Task_CCRMaster'
@@ -2164,6 +2166,8 @@ class CCRMasterDraft(models.Model):
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='ccr_draft_master_plant_master')
     dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='ccr_draft_master_dept_master')
     cumulative_wip_limit = models.IntegerField(null=True, blank=True)
+    ccr = models.ForeignKey(CCRMaster,on_delete=models.RESTRICT, related_name='draft_ccr_master_ccr_master', null=True, blank=True)
+    is_active = models.BooleanField(default=False, null=True, blank=True)
 
     class Meta:
         db_table = 'Draft_CCRMaster'
