@@ -325,8 +325,13 @@ class RunDateTimeView(APIView):
 
     def get(self, request):
         try:
-            date = RunDateTime.objects.latest('run_date')
-            response_data = str(date.run_date)
+            date = RunDateTime.objects.latest('run_date_success')
+            response_data = None
+
+            if date.run_date_success:
+                run_date = date.run_date_success.date() # get only date and remove time stamp
+                response_data = str(run_date)
+
             if response_data:
                 logger.info("Fetched run date from RunDateTime")
                 return api_response(data=response_data, msg="RunDateTime data fetched successfully", status_code=status.HTTP_200_OK)
