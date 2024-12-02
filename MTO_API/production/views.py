@@ -21,7 +21,7 @@ from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_
 from collections import defaultdict
 from dateutil.relativedelta import relativedelta
 import numpy as np
-from mto_app.utils import OTIFTags, DBR_Settings
+from mto_app.utils import  OTIFTags, DBR_Settings
 from django.db.models.functions import Coalesce
 
 #Create your views here.
@@ -155,6 +155,17 @@ class UpdateOrderDueDateView(APIView):
                     OrderBufferMapping.objects.bulk_update(order_buffer_date_to_update,['buffer_date'])
                     OverallBMReport.objects.filter(order_key__in=order_key_list).delete()
                     DDQChangesLog.objects.bulk_create(orders_log_instances)
+
+                    update_order_wip_data_view = UpdateOrderWIPDataView()
+                    update_order_wip_data_request_data = {'order_keys': order_key_list}
+                    update_order_wip_data_request = request._request  
+                    update_order_wip_data_request.POST = update_order_wip_data_request.POST.copy()
+                    update_order_wip_data_request.POST.update(update_order_wip_data_request_data)
+                    update_order_wip_data_request.GET = update_order_wip_data_request.GET.copy()
+                    update_order_wip_data_request.GET['unscheduled'] = 1
+                    update_order_wip_data_response = update_order_wip_data_view.put(request=update_order_wip_data_request)
+                    if update_order_wip_data_response.status_code != status.HTTP_200_OK:
+                        raise Exception("Order WIP Data updation failed")
                     #update stpl and FOL
                     logger.info('Unschedule data updated in Order Data table and log data inserted')
  
@@ -2332,6 +2343,13 @@ class ScheduleOrdersView(APIView):#DDQ assign due date , bpp and FOL and STPL
                 fol_response = fol_api_view.put(request=fol_request)
                 if fol_response.status_code != status.HTTP_200_OK:
                     raise Exception("FOl update data failed")
+
+                update_order_wip_data_view = UpdateOrderWIPDataView()
+                update_order_wip_data_request = request
+                update_order_wip_data_request.data['order_keys'] = order_keys
+                update_order_wip_data_response = update_order_wip_data_view.put(request=update_order_wip_data_request)
+                if update_order_wip_data_response.status_code != status.HTTP_200_OK:
+                    raise Exception("Order WIP Data updation failed")   
 
             return api_response(msg='Bpp,due date,BM report and fol and stpl assigned successfully', status_code=status.HTTP_200_OK)
 
@@ -4993,3 +5011,116 @@ class UpdateBMReportOrdersView(APIView):
         except Exception as ex:
             logger.info(f'An Exception has occurred in close bm report order due to {str(ex)}')
             return api_response(msg=f'An Exception has occurred in close bm report order API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class UpdateOrderWIPDataView(APIView):
+    @swagger_auto_schema(
+        operation_description='Update order WIP data',
+        manual_parameters=[
+            openapi.Parameter(
+                "unscheduled",
+                openapi.IN_QUERY,
+                description="Set to true to include unscheduled orders",
+                type=openapi.TYPE_INTEGER,
+            )
+        ],
+        request_body=openapi.Schema(
+            type=openapi.TYPE_ARRAY,
+            items=openapi.Schema(
+                type=openapi.TYPE_STRING,
+                description="Array of order keys to update"
+            ),
+            description="Array of order keys to update",      
+        )
+    )
+    def put(self, request):
+        try:
+            if(request.POST):
+                order_keys = request.POST.get('order_keys')
+            else:
+                order_keys = request.data.get('order_keys')
+            Bom_active_flag = "BOMActive"
+            unscheduled = request.GET.get('unscheduled')
+            unscheduled_param = bool(int(unscheduled)) if unscheduled else False
+            if not order_keys:
+                return api_response(msg='Order keys are required', status_code=status.HTTP_400_BAD_REQUEST)
+            with transaction.atomic():
+                Order_WIPDetails.objects.filter(order__in=order_keys).delete()
+                if unscheduled_param:
+                    return api_response(msg="Order WIP details have been deleted for the unscheduled order", status_code=status.HTTP_200_OK)
+                else:
+                    bom_active = DBRSettings.objects.get(flag = Bom_active_flag).value
+                    order_data_instances = OrderData.objects.filter(order_key__in=order_keys)
+                    order_data_instance_map = {order.order_key : order for order in order_data_instances}
+                    ccr_data_instances = CCRMaster.objects.all()
+                    ccr_instance_map = {ccr_instance.ccr_id : ccr_instance for ccr_instance in ccr_data_instances}
+                    route_ids = [order.route for order in order_data_instances]
+                    route_details_instances = RouteDetails.objects.filter(route_id__in=route_ids)
+                    batchwise_component_allocation = BatchwiseComponentAllocation.objects.filter(order_id__in = [order.order_id for order in order_data_instances] , line_item__in = [order.line_id for order in order_data_instances])
+                    item_dept_mapping = ItemDeptMapping.objects.all()
+                    item_dept_mapping_map = {item_dept.current_dept_id : item_dept for item_dept in item_dept_mapping}
+                    order_wip_data_to_be_created = [ ]
+                    for order_key in order_keys:
+                        order_instance = order_data_instance_map.get(order_key)
+                        if not order_instance:
+                            return api_response(msg=f'Order is not found with order key {str(order_key)}',status_code=status.HTTP_400_BAD_REQUEST)
+                        actual_release_date = order_instance.actual_released_date
+                        route_detail_instance_with_ccrs = route_details_instances.filter(route = order_instance.route)
+                        if int(bom_active) == 1 or bom_active == 'True':
+                            batchwise_component_allocation_of_order = batchwise_component_allocation.filter(order_id = order_instance.order_id, line_item = order_instance.line_id)
+                            for route_detail_ccr in route_detail_instance_with_ccrs:
+                                ccr = route_detail_ccr.ccr.ccr_id
+                                ccr_instance = ccr_instance_map.get(ccr)
+                                if not ccr_instance:
+                                    continue
+                                ccr_dept = ccr_instance.dept
+                                item_code = item_dept_mapping_map.get(ccr_dept.dept_id).item_code
+                                batchwise_component_to_be_considered = batchwise_component_allocation_of_order.filter(parent_code = item_code)
+                                total_values = batchwise_component_to_be_considered.aggregate(
+                                    total_stock_in_qc=Sum('stock_in_qc'),
+                                    total_stock_in_transit=Sum('stock_in_transit'),
+                                    total_order_remaining=Sum('order_remaining'),
+                                )
+                                total_stock_in_qc = total_values['total_stock_in_qc'] or 0
+                                total_stock_in_transit = total_values['total_stock_in_transit'] or 0
+                                total_order_remaining = total_values['total_order_remaining'] or 0
+                                order_wip_data_to_be_created.append(
+                                    Order_WIPDetails(
+                                        order = order_instance,
+                                        item_code  = item_code,
+                                        wip_on_hand = total_stock_in_qc+total_stock_in_transit,
+                                        dept = ccr_dept,
+                                        mfg_balance = total_order_remaining,
+                                        dispatch_balance = order_instance.total_qty,
+                                        elapsed_days = 0,
+                                        exited_on = None,
+                                        entered_on = date.today() if order_instance.is_rm_released and actual_release_date == date.today() else None
+                                    )       
+                                )
+                        else:
+                            item_code  =  order_instance.item.item_code
+                            for route_detail_ccr in route_detail_instance_with_ccrs:
+                                ccr = route_detail_ccr.ccr.ccr_id
+                                ccr_instance = ccr_instance_map.get(ccr)
+                                if not ccr_instance:
+                                    continue
+                                ccr_dept = ccr_instance.dept
+                                order_wip_data_to_be_created.append(
+                                    Order_WIPDetails(
+                                        order = order_instance,
+                                        item_code  = item_code,
+                                        wip_on_hand = 0,
+                                        dept = ccr_dept,
+                                        mfg_balance = order_instance.pending_ccr_qty,
+                                        dispatch_balance = order_instance.total_qty,
+                                        elapsed_days = 0,
+                                        exited_on = None,
+                                        entered_on = date.today() if order_instance.is_rm_released and actual_release_date == date.today() else None
+                                    )       
+                                )
+                    if order_wip_data_to_be_created:
+                        Order_WIPDetails.objects.bulk_create(order_wip_data_to_be_created)
+                        return api_response(msg="Order WIP details have been updated successfully", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.info(f'An Exception has occurred in update order wip data due to {str(e)}')
+            return api_response(msg=f'An Exception has occurred in update order wip data API due to {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)
