@@ -1546,6 +1546,7 @@ class RunDateTime(models.Model):
     run_date = models.DateField(null=False, primary_key=True)
     dbr_run_time = models.DateTimeField(null=True)
     bom_run_time = models.DateTimeField(null=True)
+    run_date_success = models.DateTimeField(null=True)
 
     class Meta:
         db_table = 'Run_DateTime'
@@ -2191,6 +2192,9 @@ class TaskPoogiMajorReason(models.Model):
     approver_name = models.CharField(max_length=100, null= True, blank=True)
     approved_on = models.DateTimeField(null= True, blank=True)
     is_existing = models.BooleanField(default=False)
+    is_deleted = models.BooleanField(default=False)
+    is_updated = models.BooleanField(default=False)
+    major = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='task_poogi_major_reason_Poogi_major_reason', null=True, blank= True)
 
     class Meta:
         db_table = 'Task_PoogiMajorReason'
@@ -2211,6 +2215,10 @@ class TaskPoogiMinorReason(models.Model):
     approver_id = models.IntegerField(null= True, blank=True)
     approver_name = models.CharField(max_length=100, null= True, blank=True)
     approved_on = models.DateTimeField(null= True, blank=True)
+    is_deleted = models.BooleanField(default= False)
+    is_updated = models.BooleanField(default=False)
+    minor = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='task_poogi_minor_reason_Poogi_minor_reason', null=True, blank= True)
+
     class Meta:
         db_table = 'Task_PoogiMinorReason'
  
@@ -2228,9 +2236,12 @@ class PoogiMajorReasonDraft(models.Model):
     major_reason_desc = models.CharField(max_length=200)
     plant = models.ForeignKey(PlantMaster,on_delete=models.RESTRICT, related_name='draft_poogi_major_reason_master_plant', null=True, blank= True)
     is_existing = models.BooleanField(default= False)
+    is_deleted = models.BooleanField(default= False)
+    is_updated = models.BooleanField(default=False)
+    major = models.ForeignKey(POOGIMajorReason, on_delete=models.RESTRICT, related_name='draft_poogi_major_reason_Poogi_major_reason', null=True, blank= True)
     
     class Meta:
-        db_table = 'Draft_PoogiMajorReason'
+        db_table = 'Draft_PoogiMajorReason' 
 
     def __str__(self):
         return f'{self.draft_instance}'
@@ -2244,7 +2255,10 @@ class PoogiMinorReasonDraft(models.Model):
     error = models.CharField(max_length=1000, null= True, blank=True)
     minor_reason_code = models.CharField(max_length=50)
     minor_reason_desc = models.CharField(max_length=200)
-    
+    is_deleted = models.BooleanField(default= False)
+    is_updated = models.BooleanField(default=False)
+    minor = models.ForeignKey(POOGIMinorReason, on_delete=models.RESTRICT, related_name='draft_poogi_minor_reason_Poogi_minor_reason', null=True, blank= True)
+
     class Meta:
         db_table = 'Draft_PoogiMinorReason'
 

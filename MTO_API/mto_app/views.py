@@ -325,8 +325,13 @@ class RunDateTimeView(APIView):
 
     def get(self, request):
         try:
-            date = RunDateTime.objects.latest('run_date')
-            response_data = str(date.run_date)
+            date = RunDateTime.objects.latest('run_date_success')
+            response_data = None
+
+            if date.run_date_success:
+                run_date = date.run_date_success.date() # get only date and remove time stamp
+                response_data = str(run_date)
+
             if response_data:
                 logger.info("Fetched run date from RunDateTime")
                 return api_response(data=response_data, msg="RunDateTime data fetched successfully", status_code=status.HTTP_200_OK)
@@ -1567,8 +1572,7 @@ class SaveBufferMasterTaskView(APIView):
         try:
             # this api will save data in TaskInstances and TaskBufferMaster model
             # read data sent in parameters
-            #approvers = request.data.get('all_users')
-            #print(approvers)
+            approvers = request.data.get('all_users')
             user_id = request.data.get('uid')
             user_name = request.data.get('unm')
             param_master_id = request.data.get('mid') #501
@@ -1576,7 +1580,7 @@ class SaveBufferMasterTaskView(APIView):
             logger.info('Read parameters for API')
 
             #get comma separated approver id list from approvers
-            #approver_id_list = ','.join(str(approver['id']) for approver in approvers)
+            approver_id_list = ','.join(str(approver['id']) for approver in approvers)
             # get master mapper instance
             master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).first()
             logger.info('Fetched Master Mapper instance')
@@ -1602,7 +1606,7 @@ class SaveBufferMasterTaskView(APIView):
                         task_id=new_task_id,
                         created_on=datetime.now(),
                         task_name='Add - Buffer Master',
-                        approver_ids = 'ids', # approver_id_list,
+                        approver_ids = approver_id_list,
                         requester_id=user_id,
                         requester_name=user_name,
                         task_status=task_status_instance,
@@ -3024,16 +3028,24 @@ class SavePoogiReasonMasterTaskView(APIView):
                             'majdsc': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Description'),
                             'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                             'ie': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing major reason'),
+                            'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Deleted'),
+                            'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Updated'),
+                            'majid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Major Reason Id'),
                             'minData':  openapi.Schema(
                                 type=openapi.TYPE_ARRAY,
                                 items=openapi.Schema(type=openapi.TYPE_OBJECT,
                                     properties={
                                         'mincd': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Code'),
                                         'mindsc': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Description'),
+                                        'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Deleted'),
+                                        'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Updated'),
+                                        'minid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Minor Reason Id'),
                                     },
+                                    required=['mincd', 'mindsc', 'id', 'iu','minid']
                                 )
                             )
                         },
+                        required=['majcd', 'majdsc', 'pl', 'ie','id', 'iu', 'majid','minData']
                     )
                 )
             },
@@ -3055,11 +3067,11 @@ class SavePoogiReasonMasterTaskView(APIView):
             user_name = request.data.get('unm')
             param_master_id = request.data.get('mid') #503
             reasons_to_be_added = request.data.get('reasonData', [])
-            approvers = request.data.get('all_users')
+            #approvers = request.data.get('all_users')
             logger.info('Read parameters for API')
 
             #get comma separated approver id list from approvers
-            approver_id_list = ','.join(str(approver['id']) for approver in approvers)
+            #approver_id_list = ','.join(str(approver['id']) for approver in approvers)
 
             # get master mapper instance
             master_mapper_instance = MasterMapper.objects.filter(is_valid = True, master_id = param_master_id).first()
@@ -3087,7 +3099,7 @@ class SavePoogiReasonMasterTaskView(APIView):
                         task_id=new_task_id,
                         created_on=datetime.now(),
                         task_name='Add - Poogi Reason Master',
-                        approver_ids=approver_id_list,
+                        approver_ids='ids', #approver_id_list,
                         requester_id=user_id,
                         requester_name=user_name,
                         task_status=task_status_instance,
@@ -3096,16 +3108,22 @@ class SavePoogiReasonMasterTaskView(APIView):
                     )
                     logger.info('Task Instance created')
                     new_task_instance = TaskInstances.objects.filter(task_id = new_task_id).first()
-                    logger.info('Fetched new Task Instance')
-                    
-                    for major_reason in reasons_to_be_added:                        
+                    logger.info('Fetched new Task Instance')                    
+
+                    for major_reason in reasons_to_be_added:                    
                         plant_instance = plant_instances.filter(plant_id = major_reason['pl']).first()
+                        major_instance = None
+                        if major_reason['ie'] or major_reason['id'] or major_reason['iu']:
+                            major_instance = POOGIMajorReason.objects.filter(is_valid = True, major_reason_id = major_reason['majid']).first()
                         TaskPoogiMajorReason.objects.create(
                                                     task_instance = new_task_instance,
                                                     major_reason_code = major_reason['majcd'],
                                                     major_reason_desc = major_reason['majdsc'],
                                                     plant = plant_instance,
                                                     is_existing = major_reason['ie'],
+                                                    is_deleted = major_reason['id'],
+                                                    is_updated = major_reason['iu'],
+                                                    major = major_instance,
                                                     status = task_status_instance,
                                                     comments = None,
                                                     approver_id = None,
@@ -3113,13 +3131,19 @@ class SavePoogiReasonMasterTaskView(APIView):
                                                     is_approved = False,
                                                     approved_on = None
                                                 )
-                        new_major_reason_instance = TaskPoogiMajorReason.objects.order_by('id').last()
+                        new_major_reason_task_instance = TaskPoogiMajorReason.objects.order_by('id').last()
                         poogi_minor_reason_task_instances = []
                         for minor_reason in major_reason['minData']:
+                            minor_reason_instance = None
+                            if minor_reason['id'] or minor_reason['iu']:
+                                minor_reason_instance = POOGIMinorReason.objects.filter(is_valid = True, minor_reason_id = minor_reason['minid']).first()
                             poogi_minor_reason_task_instance = TaskPoogiMinorReason(
-                                                        task_major_reason = new_major_reason_instance,
+                                                        task_major_reason = new_major_reason_task_instance,
                                                         minor_reason_code = minor_reason['mincd'],
                                                         minor_reason_desc = minor_reason['mindsc'],
+                                                        is_deleted = minor_reason['id'],
+                                                        is_updated = minor_reason['iu'],
+                                                        minor = minor_reason_instance,
                                                         status = task_status_instance,
                                                         comments = None,
                                                         approver_id = None,
@@ -3247,20 +3271,27 @@ class AddPOOGIReasonMasterView(APIView):
                                 'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                                 'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
                                 'ie': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing major Reason'),
+                                'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Deleted'),
+                                'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Updated'),
+                                'majid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Major Reason Id'),                              
                                 'minData':  openapi.Schema(
                                     type=openapi.TYPE_ARRAY,
                                     items=openapi.Schema(
                                         type=openapi.TYPE_OBJECT,
                                         properties={
-                                            'minid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Min reason task id'),
+                                            'mintid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Min reason task id'),
                                             'mincd': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Code'),
                                             'mindsc': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Description'),
                                             'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
+                                            'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Deleted'),
+                                            'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Updated'),
+                                            'minid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Minor Reason Id'),
                                         },
-                                        required=['mincd','mindsc','ia']
+                                        required=['mintid','mincd','mindsc','ia','ie','id','iu','minid']
                                     )
                                 )
                             },
+                            required=['trmId','majcd','majdsc','pl','ia','id','iu','minid']
                         )
                     )
                 },
@@ -3291,7 +3322,7 @@ class AddPOOGIReasonMasterView(APIView):
                 reasons_to_be_added = data.get('reasonData', [])
             logger.info('Read parameters for API')
 
-            task_action_status_instances = TaskActionStatusMaster.objects.all() #.filter(task_status_desc__in = ['Approved','Rejected','Partially Approved'])
+            task_action_status_instances = TaskActionStatusMaster.objects.all()
             logger.info('Fetched task_action_status_instances from TaskActionStatusMaster')
 
             task_action_status_dict = {instance.task_status_desc: instance for instance in task_action_status_instances}
@@ -3301,7 +3332,7 @@ class AddPOOGIReasonMasterView(APIView):
             task_action_status_instance_Partially_Approved = task_action_status_dict['Partially Approved']#2
             logger.info('fetched action status instance for action Approved, Rejected and Partially Approved')
 
-            poogi_major_reason_master_tasks = TaskPoogiMajorReason.objects.filter(task_instance_id = task_instance_id) # all major reasons against this tasks
+            poogi_major_reason_master_tasks = TaskPoogiMajorReason.objects.filter(task_instance_id = task_instance_id) #all major reasons against this tasks
             logger.info('Fetched all major reasons against this task instance')
            
             #update POOGIMajorReason # no need to send poogi reason data # get poogi reason data from poogi major reason task table and insert into Poogi major Reason
@@ -3321,24 +3352,48 @@ class AddPOOGIReasonMasterView(APIView):
                                                    'approved_on'
                                                    }
 
+            fields_to_update_poogi_minor_reason = {'minor_reason_code',
+                                                   'minor_reason_desc'
+                                                   }
+            fields_to_update_poogi_major_reason = {'major_reason_code',
+                                                   'major_reason_desc'
+                                                   }
+
             plant_instances = PlantMaster.objects.filter(is_valid = True)
             min_reason_id_list = []
             for reason in reasons_to_be_added:
                 for minR in reason['minData']:
-                    min_reason_id_list.append(minR['minid'])
+                    min_reason_id_list.append(minR['mintid'])
 
             minor_reason_tasks = TaskPoogiMinorReason.objects.filter(id__in = min_reason_id_list)
 
             #start creating major minor reasons and update their statuses in respective table
             approved_major_reason_count = 0
             with transaction.atomic():
+                major_reasons_to_be_deleted = []
+                major_reasons_to_be_updated = []
+                minor_reasons_to_be_deleted = []
+                minor_reasons_to_be_updated = []
+                minor_reason_tasks_to_update = []
+                min_reasons_to_create = []
                 for reason in reasons_to_be_added:
                     trmId = reason['trmId'] #task poogi major reason master id
                     approved_min_r_cnt = 0
                     if reason['ia'] is True:
                         approved_major_reason_count +=1
-                        if reason['ie'] is True:
-                            major_reason_instance = POOGIMajorReason.objects.filter(major_reason_desc = reason['majdsc'], major_reason_code = reason['majcd']).first()
+                        if reason['ie'] or reason['id'] or reason['iu'] is True:
+                            major_reason_instance = POOGIMajorReason.objects.filter(major_reason_id = reason['majid']).first()
+                            if reason['id'] is True:
+                                major_reason_instance.is_valid = False
+                                major_reasons_to_be_deleted.append(major_reason_instance) #if major reason is deleted . delete its corresponding minor reasons
+                                minor_reason_instances = POOGIMinorReason.objects.filter(is_valid= True, major_reason_id = major_reason_instance.major_reason_id)
+                                for min_r in minor_reason_instances:
+                                    min_r.is_valid =False
+                                    minor_reasons_to_be_deleted.append(min_r)
+                            if reason['iu'] is True:
+                                major_reason_instance.major_reason_code = reason['majcd']
+                                major_reason_instance.major_reason_desc = reason['majdsc']
+                                major_reasons_to_be_updated.append(major_reason_instance)
                         else:
                             plant_instance = plant_instances.filter(plant_id = reason['pl']).first()
                             POOGIMajorReason.objects.create(
@@ -3347,70 +3402,87 @@ class AddPOOGIReasonMasterView(APIView):
                                                 major_reason_desc = reason['majdsc'],
                                                 is_valid = True,
                                                 plant = plant_instance
-                            )
+                            )                            
                             logger.info('major reason created')
                             major_reason_instance = POOGIMajorReason.objects.filter(major_reason_id = new_maj_r_id).first()
-                        min_reasons_to_create = []
+                            new_maj_r_id += 1
+                        
                         for minR in reason['minData']: # add minor reasons
                             if minR['ia'] is True:
-                                min_reason_to_create = POOGIMinorReason(
-                                            minor_reason_code = minR['mincd'],
-                                            minor_reason_desc = minR['mindsc'],
-                                            is_valid = True,
-                                            major_reason = major_reason_instance
-                                )
-                                logger.info('Minor reasons created')
+                                if minR['id'] or minR['iu'] is True:
+                                    minor_reason_instance = POOGIMinorReason.objects.filter(minor_reason_id = minR['minid']).first()
+                                    if minR['id'] is True:
+                                        minor_reason_instance.is_valid  = False
+                                        minor_reasons_to_be_deleted.append(minor_reason_instance)
+                                    if minR['iu'] is True:
+                                        minor_reason_instance.minor_reason_code = minR['mincd']
+                                        minor_reason_instance.minor_reason_desc = minR['mindsc']
+                                        minor_reasons_to_be_updated.append(minor_reason_instance)
+                                else:                                    
+                                    min_reason_to_create = POOGIMinorReason(
+                                                minor_reason_code = minR['mincd'],
+                                                minor_reason_desc = minR['mindsc'],
+                                                is_valid = True,
+                                                major_reason = major_reason_instance
+                                    )
+                                    min_reasons_to_create.append(min_reason_to_create)
 
-                                minor_reason_task = minor_reason_tasks.filter(id = minR['minid']).first()                                
+                                minor_reason_task = minor_reason_tasks.filter(id = minR['mintid']).first()
                                 if minor_reason_task is not None:
                                     minor_reason_task.is_approved = True
                                     minor_reason_task.approver_id = user_id
                                     minor_reason_task.approver_name =  user_name
                                     minor_reason_task.status = task_action_status_instance_Approved
                                     minor_reason_task.approved_on = date_time
-                                    minor_reason_task.save()
-                                approved_min_r_cnt +=1
-                            min_reasons_to_create.append(min_reason_to_create)
-                        new_maj_r_id += 1
-                        POOGIMinorReason.objects.bulk_create(min_reasons_to_create)
-                        logger.info('Minor reasons task updated')
+                                    minor_reason_tasks_to_update.append(minor_reason_task)
+                                approved_min_r_cnt +=1                               
+                    
+                if 0 < len(major_reasons_to_be_updated):
+                    POOGIMajorReason.objects.bulk_update(major_reasons_to_be_updated, fields_to_update_poogi_major_reason)
+                if 0 < len(major_reasons_to_be_deleted):
+                    POOGIMajorReason.objects.bulk_update(major_reasons_to_be_deleted, ['is_valid'])
+                if 0 < len(min_reasons_to_create):
+                    POOGIMinorReason.objects.bulk_create(min_reasons_to_create)        
+                if 0 < len(minor_reasons_to_be_updated):
+                    POOGIMinorReason.objects.bulk_update(minor_reasons_to_be_updated, fields_to_update_poogi_minor_reason)
+                if 0 < len(minor_reasons_to_be_deleted):
+                    POOGIMinorReason.objects.bulk_update(minor_reasons_to_be_deleted, ['is_valid'])
+                if 0 < len(minor_reason_tasks_to_update):
+                    TaskPoogiMinorReason.objects.bulk_update(minor_reason_tasks_to_update, fields_to_update_poogi_reason_tasks)
+                logger.info('Major Minor reasons task created/updated/deleted')
 
-                        #update tasks in TaskPoogiMajorReason
-                        for major_task in poogi_major_reason_master_tasks:
-                            if major_task.id == int(trmId):
-                                minor_reason_tasks_count = TaskPoogiMinorReason.objects.filter(task_major_reason_id = major_task.id).count() #get minor tasks for major task
-                                if minor_reason_tasks_count == approved_min_r_cnt:
-                                    major_task.is_approved = True
-                                    major_task.approver_id = user_id
-                                    major_task.approver_name =  user_name
-                                    major_task.status = task_action_status_instance_Approved
-                                    major_task.approved_on = date_time
-                                elif 0 == approved_min_r_cnt:
-                                    major_task.is_approved = False
-                                    major_task.approver_id = user_id
-                                    major_task.approver_name =  user_name
-                                    major_task.status = task_action_status_instance_Rejected
-                                    major_task.approved_on = date_time
-                                else:
-                                    major_task.is_approved = False
-                                    major_task.approver_id = user_id
-                                    major_task.approver_name =  user_name
-                                    major_task.status = task_action_status_instance_Partially_Approved
-                                    major_task.approved_on = date_time
+                #update tasks in TaskPoogiMajorReason
+                for major_task in poogi_major_reason_master_tasks:
+                    if major_task.id == int(trmId):
+                        minor_reason_tasks_count = TaskPoogiMinorReason.objects.filter(task_major_reason_id = major_task.id).count() #get minor tasks for major task
+                        major_task.approver_id = user_id
+                        major_task.approver_name =  user_name
+                        major_task.approved_on = date_time
+                        if minor_reason_tasks_count == approved_min_r_cnt:
+                            major_task.is_approved = True
+                            major_task.status = task_action_status_instance_Approved
+                        elif 0 == approved_min_r_cnt:
+                            major_task.is_approved = False
+                            major_task.status = task_action_status_instance_Rejected
+                        else:
+                            major_task.is_approved = False
+                            major_task.status = task_action_status_instance_Partially_Approved
 
-                        TaskPoogiMajorReason.objects.bulk_update(poogi_major_reason_master_tasks, fields_to_update_poogi_reason_tasks)                
-                logger.info('collected new reasons to be added')                
+                TaskPoogiMajorReason.objects.bulk_update(poogi_major_reason_master_tasks, fields_to_update_poogi_reason_tasks)                
+                logger.info('update major reason tasks')                
 
                 #update task Instance
-                task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
+                task_instances = []
+                task_instance = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id).first()
+                task_instances.append(task_instance)
                 logger.info('Fetched task instance to be updated and assigned task status')
-                for major_task in task_instances:
+                for task_instance in task_instances:
                     if approved_major_reason_count == len(reasons_to_be_added):
-                        major_task.task_status = task_action_status_instance_Approved
+                        task_instance.task_status = task_action_status_instance_Approved
                     elif approved_major_reason_count == 0:
-                        major_task.task_status = task_action_status_instance_Rejected
+                        task_instance.task_status = task_action_status_instance_Rejected
                     else:
-                        major_task.task_status = task_action_status_instance_Partially_Approved  
+                        task_instance.task_status = task_action_status_instance_Partially_Approved  
                 TaskInstances.objects.bulk_update(task_instances, ['task_status'])
                 logger.info('Task Instance updated')
 
@@ -3421,6 +3493,7 @@ class AddPOOGIReasonMasterView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in AddPOOGIReasonMasterView: {str(ex)}")
             return api_response(error=f"Exception occurred in AddPOOGIReasonMasterView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class SavePoogiReasonDraftView(APIView):
     @swagger_auto_schema(
@@ -3444,6 +3517,9 @@ class SavePoogiReasonDraftView(APIView):
                                 'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                                 'err': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Error'),
                                 'ie': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing Major Reason'),
+                                'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Deleted'),
+                                'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Updated'),
+                                'majid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Major Reason Id'),
                                 'minData':  openapi.Schema(
                                     type=openapi.TYPE_ARRAY,
                                     items=openapi.Schema(type=openapi.TYPE_OBJECT,
@@ -3451,10 +3527,15 @@ class SavePoogiReasonDraftView(APIView):
                                                              'mincd': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Code'),
                                                              'mindsc': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Description'),
                                                              'err': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Error'),
+                                                             'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Deleted'),
+                                                             'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Updated'),
+                                                             'minid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Minor Reason Id'),
                                                          },
+                                                         required=['mincd','mindsc','err','id','iu','minid']
                                                          )
                                 )
                             },
+                            required=['majcd','majdsc','pl','err','ie','id','iu','minData','majid']
                         )
                     )
                 },
@@ -3510,6 +3591,9 @@ class SavePoogiReasonDraftView(APIView):
                     minor_reason_draft_data_instances = []
                     for major_reason in reasons_to_be_added:
                         plant_instance = plant_instances.filter(plant_id = major_reason['pl']).first()
+                        major_instance = None
+                        if major_reason['ie'] or major_reason['id'] or major_reason['iu']:
+                            major_instance = POOGIMajorReason.objects.filter(is_valid = True, major_reason_id = major_reason['majid']).first()
                         PoogiMajorReasonDraft.objects.create(
                                                     row_id=new_row_id,
                                                     major_reason_code = major_reason['majcd'],
@@ -3517,19 +3601,28 @@ class SavePoogiReasonDraftView(APIView):
                                                     plant = plant_instance,
                                                     draft_instance_id = new_draft_id,
                                                     error = major_reason['err'],
-                                                    is_existing = major_reason['ie']
+                                                    is_existing = major_reason['ie'],
+                                                    is_deleted = major_reason['id'],
+                                                    is_updated = major_reason['iu'],
+                                                    major = major_instance
                                                 )                        
 
                         major_reason_draft_instance = PoogiMajorReasonDraft.objects.filter(draft_instance_id = new_draft_id, row_id = new_row_id).first()
                         new_row_id +=1
                         min_res_row_id = 1
                         for min_res in major_reason['minData']:
+                            minor_reason_instance = None
+                            if min_res['id'] or min_res['iu']:
+                                minor_reason_instance = POOGIMinorReason.objects.filter(is_valid = True, minor_reason_id = min_res['minid']).first()
                             minor_reason_draft_data_instance = PoogiMinorReasonDraft(
                                 row_id = min_res_row_id,
                                 minor_reason_code = min_res['mincd'],
                                 minor_reason_desc = min_res['mindsc'],
                                 major_reason_draft = major_reason_draft_instance,
                                 error = min_res['err'],
+                                is_deleted = min_res['id'],
+                                is_updated = min_res['iu'],
+                                minor = minor_reason_instance
                             )
                             min_res_row_id +=1
                             minor_reason_draft_data_instances.append(minor_reason_draft_data_instance)
@@ -3541,6 +3634,7 @@ class SavePoogiReasonDraftView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred SavePoogiReasonDraftView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class UpdatePoogiReasonDraftView(APIView):
     @swagger_auto_schema(
@@ -3571,9 +3665,11 @@ class UpdatePoogiReasonDraftView(APIView):
                                                              'mindsc': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Description'),
                                                              'err': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Error'),
                                                          },
+                                                         required=['mincd','mindsc','err']
                                                          )
                                 )
                             },
+                            required=['majcd','majdsc','pl','err','ie','minData']
                         )
                     )
                 },
@@ -3646,7 +3742,7 @@ class UpdatePoogiReasonDraftView(APIView):
                                           'major_reason_desc',
                                           'is_existing',
                                           'plant',
-                                          'error'
+                                          'error',
                                           }
 
             fields_to_update_minor_reason_draft = {'minor_reason_code',
@@ -3666,6 +3762,7 @@ class UpdatePoogiReasonDraftView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred UpdatePoogiReasonDraftView: {str(ex)}")
             return api_response(error=str(ex), status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class GetPoogiReasonDraftDataView(APIView):
     pagination = CustomPagination
@@ -3689,7 +3786,7 @@ class GetPoogiReasonDraftDataView(APIView):
 
             #get poogi draft data
             poogi_major_reason_draft_data = PoogiMajorReasonDraft.objects.filter(draft_instance_id=poogi_reason_draft_id).prefetch_related('plant').values(
-                'id','row_id', 'major_reason_code', 'major_reason_desc','plant__plant_id','plant__plant_code','plant__plant_name','draft_instance_id', 'error')
+                'id','row_id', 'major_reason_code', 'major_reason_desc','plant__plant_id','plant__plant_code','plant__plant_name','draft_instance_id', 'error','is_deleted','is_updated','is_existing')
             logger.info('Fetched buffer draft data')
 
             #create response data
@@ -3704,11 +3801,14 @@ class GetPoogiReasonDraftDataView(APIView):
                             'plnm': major_reason['plant__plant_name'],
                             'did': major_reason['draft_instance_id'],
                             'err': major_reason['error'],
+                            'ie': major_reason['is_existing'],
+                            'id': major_reason['is_deleted'],
+                            'iu': major_reason['is_updated'],
                             'minData': []
                         }
 
                 minor_reason_tasks = PoogiMinorReasonDraft.objects.filter(major_reason_draft_id=major_reason['id']).values(
-                    'id','row_id','minor_reason_code', 'minor_reason_desc', 'error')
+                    'id','row_id','minor_reason_code', 'minor_reason_desc', 'error','is_deleted')
                 minData = []
                 for min_task in minor_reason_tasks:
                     minor_reason = {
@@ -3716,7 +3816,9 @@ class GetPoogiReasonDraftDataView(APIView):
                                         'minrid': min_task['row_id'],
                                         'mincd': min_task['minor_reason_code'],
                                         'mindsc': min_task['minor_reason_desc'],
-                                        'err': min_task['error']
+                                        'err': min_task['error'],
+                                        'id': min_task['is_deleted'],
+                                        'iu': major_reason['is_updated'],
                                     }
                     minData.append(minor_reason)
                 row['minData'] = minData
