@@ -475,6 +475,7 @@ class PlantHolidayList(models.Model):
     description = models.CharField(max_length=200)
     repeatation_bucket = models.CharField(max_length=100, null= True, blank= True)
     repeat_duration_in_weeks = models.IntegerField(null= True, blank= True)
+    is_valid = models.BooleanField(default=True)
 
     class Meta:
         db_table = 'Plant_Holiday_List'   
@@ -2286,6 +2287,9 @@ class TaskCalendarMaster(models.Model):
     approver_id = models.IntegerField(null= True, blank=True)
     approver_name = models.CharField(max_length=100, null= True, blank=True)
     approved_on = models.DateTimeField(null= True, blank=True)
+    is_updated = models.BooleanField(default=False, null=True, blank=True)
+    is_deleted = models.BooleanField(default=False, null=True, blank=True)
+    plant_holiday = models.ForeignKey(PlantHolidayList, on_delete=models.RESTRICT,related_name='task_calendar_master_plant_holiday_list', null=True, blank=True)
 
     class Meta:
         db_table = 'Task_CalendarMaster'   
@@ -2307,9 +2311,12 @@ class CalendarMasterDraft(models.Model):
     is_working_day = models.BooleanField(default= False)    
     description = models.CharField(max_length=200)
     repeatation_bucket = models.CharField(max_length=100, null= True, blank= True)
-    repeat_duration_in_weeks = models.IntegerField(null= True, blank= True)    
+    repeat_duration_in_weeks = models.IntegerField(null= True, blank= True)
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='draft_calendar_master_master_plant')
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='draft_calendar_master_master_ccr')
+    is_updated = models.BooleanField(default=False, null=True, blank=True)
+    is_deleted = models.BooleanField(default=False, null=True, blank=True)
+    plant_holiday = models.ForeignKey(PlantHolidayList, on_delete=models.RESTRICT, related_name='draft_calendar_master_plant_holiday_list', null=True, blank=True)
     
     class Meta:
         db_table = 'Draft_CalendarMaster'
