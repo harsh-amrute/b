@@ -1008,6 +1008,9 @@ class AssignBufferAndEstimatedDueDateView(APIView):
 class AssignRouteView(APIView):
     @swagger_auto_schema(
         operation_description="route assignment",
+        manual_parameters=[
+            openapi.Parameter('update_order_wip', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='parameter to check that the request is from DDQ or from Full kit and dynamic Release'),
+        ],
         request_body=openapi.Schema(
             type=openapi.TYPE_OBJECT,
             properties={
@@ -1052,6 +1055,8 @@ class AssignRouteView(APIView):
             order_keys = [order['ok'] for order in order_data]
             ccr_id_set = set()
             ccrgrp_set = set()
+            Update_Order_Wip = request.GET.get('update_order_wip')
+            Update_Order_Wip_params = bool(int(Update_Order_Wip)) if Update_Order_Wip else False 
             for data in order_data:
                 ccr_data = data['ccrdetails']
                 for details in ccr_data:
@@ -1129,6 +1134,14 @@ class AssignRouteView(APIView):
 
                 if new_ccr_details_records:
                     LineCCRDetails.objects.bulk_create(new_ccr_details_records)
+                
+                if Update_Order_Wip_params:
+                    update_order_wip_data_view = UpdateOrderWIPDataView()
+                    update_order_wip_data_request = request
+                    update_order_wip_data_request.data['order_keys'] = order_keys
+                    update_order_wip_data_response = update_order_wip_data_view.put(request=update_order_wip_data_request)
+                    if update_order_wip_data_response.status_code != status.HTTP_200_OK:
+                        raise Exception("Order WIP Data updation failed")   
 
             return api_response(msg='The Route has been assigned to the orders', status_code=status.HTTP_200_OK)
 
@@ -5075,6 +5088,8 @@ class UpdateOrderWIPDataView(APIView):
                                     continue
                                 ccr_dept = ccr_instance.dept
                                 item_code = item_dept_mapping_map.get(ccr_dept.dept_id).item_code
+                                if not item_code:
+                                    continue
                                 batchwise_component_to_be_considered = batchwise_component_allocation_of_order.filter(parent_code = item_code)
                                 total_values = batchwise_component_to_be_considered.aggregate(
                                     total_stock_in_qc=Sum('stock_in_qc'),
