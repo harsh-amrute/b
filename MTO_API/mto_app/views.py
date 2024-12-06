@@ -1275,7 +1275,7 @@ class GetBufferMasterForMasterMgmtView(APIView):
             #read MDM confog data
             mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
             logger.info('Fetched MDM Config data')
-            buffer_data = BufferMaster.objects.prefetch_related('buffer_type').filter(is_valid = True).values('buffer_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','buffer_type_id')
+            buffer_data = BufferMaster.objects.prefetch_related('buffer_type').filter(is_valid = True).values('buffer_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','buffer_type_id','buffer_type__buffer_type')
             logger.info('Fetched buffer master data')
 
             #get filtered buffer data
@@ -1310,6 +1310,7 @@ def filter_buffer_data_by_params_master_mgmt(queryset, filters):
         'mlt': filters.get('mlt', {}),
         'is_blue': filters.get('ib', {}),
         'buffer_type_id' : filters.get('bt', {}),
+        'buffer_type__buffer_type' : filters.get('btype', {}),
     }
     if buffer_filters:
         return filter_data_by_params(queryset, buffer_filters)
