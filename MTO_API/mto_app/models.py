@@ -2324,6 +2324,50 @@ class CalendarMasterDraft(models.Model):
     def __str__(self):
         return f'{self.draft_instance}'
 
+# ==================================================================
+# MTOPermissionType model
+# ==================================================================
+class MTOPermissionType(models.Model):
+    type_id = models.IntegerField(primary_key= True)
+    type_name = models.CharField(max_length=250)
+    sequence = models.IntegerField()
+
+    class Meta:
+        db_table = 'MTO_Permission_Type'
+
+    def __str__(self):
+        return f'{self.sequence} - {self.type_name}'
+
+# =====================================================================
+# MTOPermissionHeader model
+# =====================================================================
+class MTOPermissionHeader(models.Model):
+    header_id = models.IntegerField(primary_key=True)
+    mto_permission_type = models.ForeignKey(MTOPermissionType, on_delete=models.RESTRICT, related_name='mto_permission_header_mto_permission_type')
+    header_name = models.CharField(max_length=250)
+    level = models.IntegerField()
+    
+    class Meta:
+        db_table = 'MTO_Permission_Header'
+
+    def __str__(self):
+        return f'{self.mto_permission_type} - {self.level} - {self.header_name}'
+
+# ==================================================================
+# MTOPermissionData model
+# ==================================================================
+class MTOPermissionData(models.Model):
+    data_id = models.IntegerField(primary_key=True)
+    mto_permission_header = models.ForeignKey(MTOPermissionHeader, on_delete=models.RESTRICT, related_name='mto_permission_data_mto_permission_header')
+    data = models.CharField(max_length=250)
+    parent_data_id = models.IntegerField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'MTO_Permission_Data'
+
+    def __str__(self):
+        return f'{self.mto_permission_header} - {self.data} - {self.parent_data_id}'
+
 # =======================================================
 # BOM Tables
 # ======================================================== 
