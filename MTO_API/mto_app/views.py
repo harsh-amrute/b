@@ -4605,7 +4605,17 @@ class UpdateCalendarMasterDraftView(APIView):
 
 class GetAllPermission(APIView):
     def get(self, request):
-        return api_response(data = [] , msg= "permission data fetched successfully", status_code=status.HTTP_200_OK)
+        return api_response({'location' : [{
+            "id": 1,
+                "location_heirarchy_1": "Dept1",
+                "location_heirarchy_2": "",
+                "location_heirarchy_3": ""
+        }] , 'product' : [{
+            "id": 1,
+                "product_hierarchy_1": "RM1",
+                "product_hierarchy_2": "",
+                "product_hierarchy_3": ""
+        }]} , msg= "permission data fetched successfully", status_code=status.HTTP_200_OK)
 
 class DeleteDraftView(APIView):
     @swagger_auto_schema(
