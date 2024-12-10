@@ -110,6 +110,8 @@ def apply_filter_condition(queryset, field_name, filter_data, conditional_operat
                 queryset = queryset.exclude(**{f'{field_name}__iendswith': val})
             elif op == 'hv':  
                 queryset = queryset.filter(**{f'{field_name}__isnull': False})
+            elif op == 'et':
+                queryset = queryset.filter(**{f'{field_name}__iexact': val.lower()})
             else:
                 queryset = queryset.filter(**{f'{field_name}__{lookup}': val})
         except FieldError:
