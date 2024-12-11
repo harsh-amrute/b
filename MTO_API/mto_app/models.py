@@ -3025,4 +3025,4 @@ class ActivateReportModule(models.Model):
         db_table = 'Activate_Report_Module'
 
     def __str__(self):
-        return f'{self.report_module} - {"Active" if self.active else "Inactive"}'
+        return f'{self.report_module} - {self.active}'
