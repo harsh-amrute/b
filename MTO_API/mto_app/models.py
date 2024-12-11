@@ -270,7 +270,7 @@ class RouteMaster(models.Model):
 # ========================================================
 class ItemTypeMaster(models.Model):
     item_type_id = models.IntegerField(primary_key=True)
-    item_type = models.CharField(max_length=100)
+    item_type = models.CharField(max_length=500)
  
     class Meta:
         db_table = 'Master_ItemType'
@@ -2481,6 +2481,7 @@ class BOMDetail(models.Model):
     component_uom = models.CharField(max_length=50, null=True, blank=True)
     conversion = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
     component_qty = models.DecimalField(max_digits=13, decimal_places=5)
+    fixed_multiplier_flag = models.BooleanField(null=False,default = False)
 
  
     class Meta:
@@ -2897,8 +2898,8 @@ class BMReportAnalytics(models.Model):
 # ========================================================
 class RuntimeReports(models.Model):
     reportName = models.CharField(max_length=50)
-    query = models.CharField(max_length=500)
-    headerList = models.CharField(max_length=500)
+    query = models.TextField()
+    headerList = models.TextField()
     fileName = models.CharField(max_length=50)
     destinationFolder = models.CharField(max_length=500)
     compression = models.BooleanField()
@@ -2927,3 +2928,101 @@ class EmailDetails(models.Model):
 
     def __str__(self):
         return f"{self.email_from}  {self.email_to}"
+
+
+# ========================================================
+# BatchwiseAlternateComponentAllocation
+# ========================================================
+class BatchwiseAlternateComponentAllocation(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    srl_no = models.CharField(max_length=50, unique=True)  
+    order_id = models.CharField(max_length=200, unique=True)  
+    line_item = models.CharField(max_length=200, unique=True) 
+    item_code = models.CharField(max_length=50, null=False)  
+    plant_code = models.CharField(max_length=50, null=False) 
+    parent_code = models.CharField(max_length=50, null=False)
+    bom_level = models.IntegerField(null=False)  
+    order_qty = models.DecimalField(max_digits=13, decimal_places=3, null=False) 
+    stock_on_hand = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+    stock_in_qc = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+    stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3, null=False)
+    order_remaining = models.DecimalField(max_digits=13, decimal_places=3, null=False) 
+    identifier = models.CharField(max_length=50, null=False)  
+    simulated_qty = models.DecimalField(max_digits=13, decimal_places=3, null=False)
+    open_po = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+    item_srl_no = models.CharField(max_length=100, null=False)  
+
+    class Meta:
+        db_table = 'Batchwise_Alternate_ComponentAllocation'
+
+    def __str__(self):
+        return f'{self.order_id} - {self.line_item}'
+
+
+# ========================================================
+# BatchwiseAlternateOrderAllocation
+# ========================================================
+class BatchwiseAlternateOrderAllocation(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    srl_no = models.CharField(max_length=50, unique=True)  
+    order_id = models.CharField(max_length=200, unique=True) 
+    line_item = models.CharField(max_length=200, unique=True)  
+    item_code = models.CharField(max_length=50, null=False)  
+    plant_code = models.CharField(max_length=50, null=False)  
+    order_qty = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+    stock_on_hand = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+    stock_in_qc = models.DecimalField(max_digits=13, decimal_places=3, null=False) 
+    stock_in_transit = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+    order_remaining = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+    identifier = models.CharField(max_length=50, null=False) 
+    open_po = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+
+    class Meta:
+        db_table = 'Batchwise_Alternate_OrderAllocation'
+
+    def __str__(self):
+        return f'{self.order_id} - {self.line_item}'
+
+
+# ========================================================
+# MapAltcodewiseAllocation
+# ========================================================
+class MapAltcodewiseAllocation(models.Model):
+    plant_code = models.CharField(max_length=50, null=False)
+    item_codes = ArrayField(models.CharField(max_length=50), null=False)  
+    class Meta:
+        db_table = 'Map_Altcodewise_Allocation'
+        constraints = [
+            models.UniqueConstraint(fields=['plant_code', 'item_codes'], name='map_alt_code_wise_allocation_pk')
+        ]
+    
+    def __str__(self):
+        return f'{self.plant_code} - {", ".join(self.item_codes)}'
+
+# ========================================================
+# MasterParentItemTransportBatchSize
+# ========================================================
+class MasterParentItemTransportBatchSize(models.Model):
+    parent_code = models.CharField(max_length=200, unique=True, null=False)  
+    item_code = models.CharField(max_length=200, unique=True, null=False)  
+    batch_transport = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+
+    class Meta:
+        db_table = 'Master_Parent_ItemTransportBatchSize'
+
+    def __str__(self):
+        return f'{self.parent_code} - {self.item_code}'
+
+
+# ========================================================
+# ActivateReportModule
+# ========================================================
+class ActivateReportModule(models.Model):
+    report_module = models.CharField(max_length=50, primary_key=True, null=False) 
+    active = models.BooleanField(null=False) 
+
+    class Meta:
+        db_table = 'Activate_Report_Module'
+
+    def __str__(self):
+        return f'{self.report_module} - {self.active}'
