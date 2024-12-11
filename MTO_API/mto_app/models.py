@@ -2368,6 +2368,20 @@ class MTOPermissionData(models.Model):
     def __str__(self):
         return f'{self.mto_permission_header} - {self.data} - {self.parent_data_id}'
 
+# ==================================================================
+# MTOPermissionDetails model
+# ==================================================================
+class MTOPermissionDetails(models.Model):
+    permission_details_id = models.IntegerField(primary_key=True)
+    mto_permission_type = models.ForeignKey(MTOPermissionType, on_delete=models.RESTRICT, related_name='mto_permission_details_mto_permission_type')
+    details = models.CharField(max_length=1000)
+
+    class Meta:
+        db_table = 'MTO_Permission_Details'
+
+    def __str__(self):
+        return f'{self.permission_details_id} - {self.details}'
+
 # =======================================================
 # BOM Tables
 # ======================================================== 
