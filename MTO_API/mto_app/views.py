@@ -1059,9 +1059,10 @@ class AddBufferMasterView(APIView):
                                 'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
                                 'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
                                 'bid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Id'),
-                                'iv': openapi.Schema(type=openapi.TYPE_BOOLEAN, description="Is Valid") # Active / Inactive
+                                'iv': openapi.Schema(type=openapi.TYPE_BOOLEAN, description="Is Valid"), # Active / Inactive,                                
+                                'cm': openapi.Schema(type=openapi.TYPE_STRING, description='Comment if any row is rejected')
                             },
-                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt_id','bid','iv']
+                            required=['bcd', 'bsz','bd','slt','mlt','ib','bt_id','bid','iv','cm']
                         )
                     )
                 },
@@ -1115,9 +1116,13 @@ class AddBufferMasterView(APIView):
             logger.info('fetched all valid buffer type instances')
             buffers_to_create = []
             buffers_to_update = []
+            buffer_master_tasks_to_update = []
             for buffer in buffers_to_be_added:
-                tbmId = buffer['tbmId'] #task buffer master id
-                # buffer_master_task = buffer_master_tasks.filter(id = tbmId) # check if required
+                buffer_master_task = buffer_master_tasks.filter(id = buffer['tbmId']).first()
+                buffer_master_task.approver_id = user_id
+                buffer_master_task.approver_name =  user_name
+                buffer_master_task.approved_on = date_time
+                buffer_master_task.comments = buffer['cm']
                 if buffer['ia'] is True:
                     if buffer['bid'] is None:
                         buffer_type_instance = buffer_type_instances.filter(buffer_type_id = buffer['bt_id']).first()
@@ -1142,27 +1147,20 @@ class AddBufferMasterView(APIView):
                         buffer_instance.is_valid = buffer['iv']
                         buffers_to_update.append(buffer_instance)
 
-                    for task in buffer_master_tasks:
-                        if task.id == tbmId:
-                            task.is_approved = True
-                            task.approver_id = user_id
-                            task.approver_name =  user_name
-                            task.status = task_action_status_instance_Approved
-                            task.approved_on = date_time                    
+                    buffer_master_task.is_approved = True
+                    buffer_master_task.status = task_action_status_instance_Approved             
                 else:
-                    for task in buffer_master_tasks:
-                        if task.id == tbmId:
-                            task.is_approved = False
-                            task.approver_id = user_id
-                            task.approver_name =  user_name
-                            task.status = task_action_status_instance_Rejected
-                            task.approved_on = date_time
+                    buffer_master_task.is_approved = False
+                    buffer_master_task.status = task_action_status_instance_Rejected
+
+                buffer_master_tasks_to_update.append(buffer_master_task)
 
             fields_to_update_buffer_tasks = {   'is_approved',
                                                 'approver_id',
                                                 'approver_name',
                                                 'status',
-                                                'approved_on'
+                                                'approved_on',
+                                                'comments'
                                             }
             logger.info('collected new buffers to be added')
 
@@ -1180,7 +1178,7 @@ class AddBufferMasterView(APIView):
 
             with transaction.atomic():
                 TaskInstances.objects.bulk_update(task_instances, ['task_status'])
-                TaskBufferMaster.objects.bulk_update(buffer_master_tasks, fields_to_update_buffer_tasks)
+                TaskBufferMaster.objects.bulk_update(buffer_master_tasks_to_update, fields_to_update_buffer_tasks)
                 if len(buffers_to_create) > 0:
                     BufferMaster.objects.bulk_create(buffers_to_create)
                 if(len(buffers_to_update) > 0):
@@ -1193,6 +1191,7 @@ class AddBufferMasterView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in AddBufferMasterView: {str(ex)}")
             return api_response(error=f"Exception occurred in AddBufferMasterView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class GetMasterManagementDataView(APIView):
 
@@ -1897,11 +1896,14 @@ class GetCCRMasterForMasterMgmtView(APIView):
             #read MDM confog data
             mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
             logger.info('Fetched MDM Config data')
-            ccr_data = CCRMaster.objects.filter(is_valid = True).prefetch_related('ccr_group').prefetch_related('plant').prefetch_related('dept').values('ccr_id','ccr_code','ccr_name','capacity_per_day','working_hours_per_day','schedule_horizon','fol_horizon','residual_buffer','ccr_attr1','ccr_attr2','ccr_attr3','ccr_attr4','ccr_attr5','ccr_attr6','ccr_attr7','ccr_attr8','ccr_attr9','ccr_attr10','ccr_group','plant','dept','cumulative_wip_limit')
+            ccr_data = CCRMaster.objects.filter(is_valid=True).prefetch_related('ccr_group').prefetch_related('plant').prefetch_related('dept').values('ccr_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hours_per_day', 'schedule_horizon',
+                                 'fol_horizon', 'residual_buffer', 'ccr_attr1', 'ccr_attr2', 'ccr_attr3', 'ccr_attr4', 'ccr_attr5', 
+                                  'ccr_attr6', 'ccr_attr7', 'ccr_attr8', 'ccr_attr9', 'ccr_attr10', 'ccr_group', 'plant', 'dept', 
+                                   'cumulative_wip_limit','plant__plant_name','dept__dept_name','ccr_group__ccr_group_name')
             logger.info('Fetched ccr master data')
     
            #get filtered buffer data
-            filtered_ccr_data = filter_buffer_data_by_params_master_mgmt(ccr_data, filter_data)
+            filtered_ccr_data = filter_ccr_data_by_params_master_mgmt(ccr_data, filter_data)
             logger.info('Fetched filtered buffer data')
 
             # map table fields and get data according to col_code for each field 
@@ -1923,7 +1925,6 @@ class GetCCRMasterForMasterMgmtView(APIView):
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
 def filter_ccr_data_by_params_master_mgmt(queryset, filters):
-
     ccr_filters = {
         'ccr_code': filters.get('ccd', {}),
         'ccr_name': filters.get('cnm', {}),
@@ -1944,7 +1945,10 @@ def filter_ccr_data_by_params_master_mgmt(queryset, filters):
         'ccr_attr10' : filters.get('a10', {}),
         'plant' : filters.get('pl', {}),
         'dept' : filters.get('dp', {}),
-        'ccr_group' : filters.get('cg', {}),
+        'ccr_group' : filters.get('cgid', {}),
+        'plant__plant_name' : filters.get('plnm', {}),
+        'dept__dept_name' : filters.get('dpnm', {}),
+        'ccr_group__ccr_group_name' : filters.get('cgnm', {}),
         'cumulative_wip_limit' : filters.get('cwl',{})
     }
     if ccr_filters:
@@ -2220,7 +2224,7 @@ class GetBufferTaskByIdView(APIView):
 
             response_data = []
             #create response data            
-            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(**filter_condition).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type','buffer_type__buffer_type_desc','comments','approver_id','approver_name','approved_on','buffer_id','is_active')
+            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(**filter_condition).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type_desc','comments','approver_id','approver_name','approved_on','buffer_id','is_active')
             for task in tasks:
                 row =   {
                             'tbmId': task['id'],  
@@ -2231,8 +2235,7 @@ class GetBufferTaskByIdView(APIView):
                             'mlt': task['mlt'],
                             'ib': task['is_blue'],
                             'bt_id': task['buffer_type_id'],
-                            'bt': task['buffer_type__buffer_type'],
-                            'btd': task['buffer_type__buffer_type_desc'],
+                            'bt': task['buffer_type__buffer_type_desc'],
                             'cm': task['comments'],
                             'ia': task['is_approved'],
                             'aid': task['approver_id'],
@@ -2373,8 +2376,9 @@ class AddCCRMasterView(APIView):
                                 'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
                                 'cid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
                                 'iv': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Valid'), # Active / Inactive
+                                'cm': openapi.Schema(type=openapi.TYPE_STRING, description='Comment if any task is rejected')
                             },
-                            required=['tcmId', 'ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','ia','cid','iv']
+                            required=['tcmId', 'ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','ia','cid','iv','cm']
                         )
                     )
                 },
@@ -2436,8 +2440,13 @@ class AddCCRMasterView(APIView):
             
             ccrs_to_create = []
             ccrs_to_update = []
+            ccr_master_task_to_update = []
             for ccr in ccrs_to_be_added:
-                tcmId = ccr['tcmId'] #task ccr master id
+                ccr_master_task = ccr_master_tasks.filter(id = ccr['tcmId']).first()
+                ccr_master_task.approver_id = user_id
+                ccr_master_task.approver_name =  user_name
+                ccr_master_task.approved_on = date_time
+                ccr_master_task.comments = ccr['cm']
                 if ccr['ia'] is True:
                     if ccr['cid'] is None:
                         ccr_group_instance = ccr_group_instances.filter(ccr_group_id = ccr['cgid']).first()
@@ -2476,27 +2485,20 @@ class AddCCRMasterView(APIView):
                         ccr_instance.is_valid = ccr['iv']
                         ccrs_to_update.append(ccr_instance)
 
-                    for task in ccr_master_tasks:
-                        if task.id == tcmId:
-                            task.is_approved = True
-                            task.approver_id = user_id
-                            task.approver_name =  user_name
-                            task.status = task_action_status_instance_Approved
-                            task.approved_on = date_time                    
+                    ccr_master_task.is_approved = True
+                    ccr_master_task.status = task_action_status_instance_Approved
                 else:
-                    for task in ccr_master_tasks:
-                        if task.id == tcmId:
-                            task.is_approved = False
-                            task.approver_id = user_id
-                            task.approver_name =  user_name
-                            task.status = task_action_status_instance_Rejected
-                            task.approved_on = date_time
+                    ccr_master_task.is_approved = False
+                    ccr_master_task.status = task_action_status_instance_Rejected
+
+                ccr_master_task_to_update.append(ccr_master_task)
 
             fields_to_update_ccr_tasks = {  'is_approved',
                                             'approver_id',
                                             'approver_name',
                                             'status',
-                                            'approved_on'
+                                            'approved_on',
+                                            'comments'
                                         }
 
             logger.info('collected new buffers to be added')
@@ -2515,7 +2517,7 @@ class AddCCRMasterView(APIView):
 
             with transaction.atomic():
                 TaskInstances.objects.bulk_update(task_instances, ['task_status'])
-                TaskCCRMaster.objects.bulk_update(ccr_master_tasks, fields_to_update_ccr_tasks)
+                TaskCCRMaster.objects.bulk_update(ccr_master_task_to_update, fields_to_update_ccr_tasks)
                 if len(ccrs_to_create) > 0:
                     CCRMaster.objects.bulk_create(ccrs_to_create)
                 if len(ccrs_to_update) > 0:
@@ -2527,6 +2529,7 @@ class AddCCRMasterView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in AddCCRMasterView: {str(ex)}")
             return api_response(error=f"Exception occurred in AddCCRMasterView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
 
 class SaveCCRMasterDraftView(APIView):
     @swagger_auto_schema(
@@ -3266,8 +3269,8 @@ class AddPOOGIReasonMasterView(APIView):
                     'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),# requesterId_datetime                    
                     'ti_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Task Instance Id'),# 1 , 2...
                     'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
-                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),# 1 for Buffer Master                    
-                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'),
+                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),                  
+                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'),# 3 for Poogi Reason Master  
                     'reasonData':  openapi.Schema(
                         type=openapi.TYPE_ARRAY,
                         items=openapi.Schema(
@@ -3281,7 +3284,8 @@ class AddPOOGIReasonMasterView(APIView):
                                 'ie': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing major Reason'),
                                 'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Deleted'),
                                 'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Updated'),
-                                'majid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Major Reason Id'),                              
+                                'majid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Major Reason Id'), 
+                                'cm': openapi.Schema(type=openapi.TYPE_STRING, description='Comment if reason is rejected'),                          
                                 'minData':  openapi.Schema(
                                     type=openapi.TYPE_ARRAY,
                                     items=openapi.Schema(
@@ -3294,6 +3298,7 @@ class AddPOOGIReasonMasterView(APIView):
                                             'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Deleted'),
                                             'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Updated'),
                                             'minid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Minor Reason Id'),
+                                            'cm': openapi.Schema(type=openapi.TYPE_STRING, description='Comment if reason is rejected'),
                                         },
                                         required=['mintid','mincd','mindsc','ia','ie','id','iu','minid']
                                     )
@@ -3357,7 +3362,8 @@ class AddPOOGIReasonMasterView(APIView):
                                                    'approver_id',
                                                    'approver_name',
                                                    'status',
-                                                   'approved_on'
+                                                   'approved_on',
+                                                   'comments'
                                                    }
 
             fields_to_update_poogi_minor_reason = {'minor_reason_code',
@@ -3380,13 +3386,21 @@ class AddPOOGIReasonMasterView(APIView):
             with transaction.atomic():
                 major_reasons_to_be_deleted = []
                 major_reasons_to_be_updated = []
+                major_reason_tasks_to_update = []
+
                 minor_reasons_to_be_deleted = []
                 minor_reasons_to_be_updated = []
-                minor_reason_tasks_to_update = []
+                minor_reason_tasks_to_update = []                
                 min_reasons_to_create = []
                 for reason in reasons_to_be_added:
-                    trmId = reason['trmId'] #task poogi major reason master id
                     approved_min_r_cnt = 0
+
+                    major_reason_task = poogi_major_reason_master_tasks.filter(id = reason['trmId']).first() # reason['trmId'] is task poogi major reason master id
+                    major_reason_task.approver_id = user_id
+                    major_reason_task.approver_name =  user_name
+                    major_reason_task.approved_on = date_time
+                    major_reason_task.comments = reason['cm']
+                    
                     if reason['ia'] is True:
                         approved_major_reason_count +=1
                         if reason['ie'] or reason['id'] or reason['iu'] is True:
@@ -3414,70 +3428,75 @@ class AddPOOGIReasonMasterView(APIView):
                             logger.info('major reason created')
                             major_reason_instance = POOGIMajorReason.objects.filter(major_reason_id = new_maj_r_id).first()
                             new_maj_r_id += 1
+                        major_reason_task.is_approved = True
+                        major_reason_task.status = task_action_status_instance_Approved                        
+                    else:
+                        major_reason_task.is_approved = False
+                        major_reason_task.status = task_action_status_instance_Rejected
+
+                    for minR in reason['minData']: # add minor reasons
+                        minor_reason_task = minor_reason_tasks.filter(id = minR['mintid']).first()
                         
-                        for minR in reason['minData']: # add minor reasons
-                            if minR['ia'] is True:
-                                if minR['id'] or minR['iu'] is True:
-                                    minor_reason_instance = POOGIMinorReason.objects.filter(minor_reason_id = minR['minid']).first()
-                                    if minR['id'] is True:
-                                        minor_reason_instance.is_valid  = False
-                                        minor_reasons_to_be_deleted.append(minor_reason_instance)
-                                    if minR['iu'] is True:
-                                        minor_reason_instance.minor_reason_code = minR['mincd']
-                                        minor_reason_instance.minor_reason_desc = minR['mindsc']
-                                        minor_reasons_to_be_updated.append(minor_reason_instance)
-                                else:                                    
-                                    min_reason_to_create = POOGIMinorReason(
-                                                minor_reason_code = minR['mincd'],
-                                                minor_reason_desc = minR['mindsc'],
-                                                is_valid = True,
-                                                major_reason = major_reason_instance
-                                    )
-                                    min_reasons_to_create.append(min_reason_to_create)
+                        minor_reason_task.approver_id = user_id
+                        minor_reason_task.approver_name =  user_name                            
+                        minor_reason_task.approved_on = date_time
+                        minor_reason_task.comments = minR['cm']
+                        
+                        if minR['ia'] is True:
+                            if minR['id'] or minR['iu'] is True:
+                                minor_reason_instance = POOGIMinorReason.objects.filter(minor_reason_id = minR['minid']).first()
+                                if minR['id'] is True:
+                                    minor_reason_instance.is_valid  = False
+                                    minor_reasons_to_be_deleted.append(minor_reason_instance)
+                                if minR['iu'] is True:
+                                    minor_reason_instance.minor_reason_code = minR['mincd']
+                                    minor_reason_instance.minor_reason_desc = minR['mindsc']
+                                    minor_reasons_to_be_updated.append(minor_reason_instance)
+                            else:                                    
+                                min_reason_to_create = POOGIMinorReason(
+                                            minor_reason_code = minR['mincd'],
+                                            minor_reason_desc = minR['mindsc'],
+                                            is_valid = True,
+                                            major_reason = major_reason_instance
+                                )
+                                min_reasons_to_create.append(min_reason_to_create)
 
-                                minor_reason_task = minor_reason_tasks.filter(id = minR['mintid']).first()
-                                if minor_reason_task is not None:
-                                    minor_reason_task.is_approved = True
-                                    minor_reason_task.approver_id = user_id
-                                    minor_reason_task.approver_name =  user_name
-                                    minor_reason_task.status = task_action_status_instance_Approved
-                                    minor_reason_task.approved_on = date_time
-                                    minor_reason_tasks_to_update.append(minor_reason_task)
-                                approved_min_r_cnt +=1                               
-                    
-                if 0 < len(major_reasons_to_be_updated):
-                    POOGIMajorReason.objects.bulk_update(major_reasons_to_be_updated, fields_to_update_poogi_major_reason)
-                if 0 < len(major_reasons_to_be_deleted):
-                    POOGIMajorReason.objects.bulk_update(major_reasons_to_be_deleted, ['is_valid'])
-                if 0 < len(min_reasons_to_create):
-                    POOGIMinorReason.objects.bulk_create(min_reasons_to_create)        
-                if 0 < len(minor_reasons_to_be_updated):
-                    POOGIMinorReason.objects.bulk_update(minor_reasons_to_be_updated, fields_to_update_poogi_minor_reason)
-                if 0 < len(minor_reasons_to_be_deleted):
-                    POOGIMinorReason.objects.bulk_update(minor_reasons_to_be_deleted, ['is_valid'])
-                if 0 < len(minor_reason_tasks_to_update):
-                    TaskPoogiMinorReason.objects.bulk_update(minor_reason_tasks_to_update, fields_to_update_poogi_reason_tasks)
-                logger.info('Major Minor reasons task created/updated/deleted')
+                            approved_min_r_cnt +=1                            
+                            minor_reason_task.is_approved = True
+                            minor_reason_task.status = task_action_status_instance_Approved                            
+                        else: 
+                            minor_reason_task.is_approved = False
+                            minor_reason_task.status = task_action_status_instance_Rejected
+                        minor_reason_tasks_to_update.append(minor_reason_task)
 
-                #update tasks in TaskPoogiMajorReason
-                for major_task in poogi_major_reason_master_tasks:
-                    if major_task.id == int(trmId):
-                        minor_reason_tasks_count = TaskPoogiMinorReason.objects.filter(task_major_reason_id = major_task.id).count() #get minor tasks for major task
-                        major_task.approver_id = user_id
-                        major_task.approver_name =  user_name
-                        major_task.approved_on = date_time
-                        if minor_reason_tasks_count == approved_min_r_cnt:
-                            major_task.is_approved = True
-                            major_task.status = task_action_status_instance_Approved
-                        elif 0 == approved_min_r_cnt:
-                            major_task.is_approved = False
-                            major_task.status = task_action_status_instance_Rejected
+                    if (reason['ie'] is True) and (reason['id'] or reason['iu'] is False) and (reason['ia'] is False):
+                        if approved_min_r_cnt < len(reason['minData']):
+                            major_reason_task.is_approved = False
+                            major_reason_task.status = task_action_status_instance_Rejected
+                        if approved_min_r_cnt == len(reason['minData']):
+                            approved_major_reason_count +=1
+                            major_reason_task.is_approved = True
+                            major_reason_task.status = task_action_status_instance_Approved
                         else:
-                            major_task.is_approved = False
-                            major_task.status = task_action_status_instance_Partially_Approved
+                            major_reason_task.is_approved = False
+                            major_reason_task.status = task_action_status_instance_Partially_Approved
+                    major_reason_tasks_to_update.append(major_reason_task)
 
-                TaskPoogiMajorReason.objects.bulk_update(poogi_major_reason_master_tasks, fields_to_update_poogi_reason_tasks)                
-                logger.info('update major reason tasks')                
+                    if 0 < len(major_reasons_to_be_updated):
+                        POOGIMajorReason.objects.bulk_update(major_reasons_to_be_updated, fields_to_update_poogi_major_reason)
+                    if 0 < len(major_reasons_to_be_deleted):
+                        POOGIMajorReason.objects.bulk_update(major_reasons_to_be_deleted, ['is_valid'])
+                    if 0 < len(major_reason_tasks_to_update):
+                        TaskPoogiMajorReason.objects.bulk_update(major_reason_tasks_to_update, fields_to_update_poogi_reason_tasks)
+                    if 0 < len(min_reasons_to_create):
+                        POOGIMinorReason.objects.bulk_create(min_reasons_to_create)        
+                    if 0 < len(minor_reasons_to_be_updated):
+                        POOGIMinorReason.objects.bulk_update(minor_reasons_to_be_updated, fields_to_update_poogi_minor_reason)
+                    if 0 < len(minor_reasons_to_be_deleted):
+                        POOGIMinorReason.objects.bulk_update(minor_reasons_to_be_deleted, ['is_valid'])
+                    if 0 < len(minor_reason_tasks_to_update):
+                        TaskPoogiMinorReason.objects.bulk_update(minor_reason_tasks_to_update, fields_to_update_poogi_reason_tasks)
+                    logger.info('Major Minor reasons task created/updated/deleted')
 
                 #update task Instance
                 task_instances = []
@@ -3501,7 +3520,6 @@ class AddPOOGIReasonMasterView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in AddPOOGIReasonMasterView: {str(ex)}")
             return api_response(error=f"Exception occurred in AddPOOGIReasonMasterView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-
 
 class SavePoogiReasonDraftView(APIView):
     @swagger_auto_schema(
@@ -3871,12 +3889,12 @@ class GetCalendarDataForMasterMgmtView(APIView):
             mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
             logger.info('Fetched MDM Config data')
             holiday_data = PlantHolidayList.objects.filter(is_valid = True).prefetch_related('ccr_group').prefetch_related('plant').values('id', 'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day', 'description',
-                                                                                                                    'ccr_id', 'ccr__ccr_name', 'plant_id', 'plant__plant_name', 'repeatation_bucket', 'repeat_duration_in_weeks')
+                                                                                                                    'ccr', 'ccr__ccr_name', 'plant', 'plant__plant_name', 'repeatation_bucket', 'repeat_duration_in_weeks')
             logger.info('Fetched holiday list data')
 
     
            #get filtered buffer data
-            filtered_calendar_data = filter_buffer_data_by_params_master_mgmt(holiday_data, filter_data)
+            filtered_calendar_data = filter_calendar_data_by_params_master_mgmt(holiday_data, filter_data)
             logger.info('Fetched filtered buffer data')
 
             # map table fields and get data according to col_code for each field 
@@ -3906,8 +3924,10 @@ def filter_calendar_data_by_params_master_mgmt(queryset, filters):
         'holiday_end_date': filters.get('ed', {}),
         'is_working_day': filters.get('iwd', {}),
         'description': filters.get('dsc', {}),
-        'ccr_id' : filters.get('cid', {}),
-        'plani_id' : filters.get('pid', {}),
+        'ccr' : filters.get('cid', {}),
+        'ccr__ccr_name': filters.get('cnm', {}),
+        'plant' : filters.get('pl', {}),
+        'plant__plant_name' : filters.get('plnm', {}),
         'repeatation_bucket' : filters.get('rb', {}),
         'repeat_duration_in_weeks' : filters.get('rw', {}),
 
@@ -4151,8 +4171,9 @@ class AddCalendarMasterView(APIView):
                                 'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data updated'),
                                 'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data deleted'),
                                 'hlid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List table Id if updated and deleted'),
+                                'cm': openapi.Schema(type=openapi.TYPE_STRING, description='Comment if any row is rejected')
                             },
-                            required=['tcmId', 'iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'ia','iu', 'id','hlid']
+                            required=['tcmId', 'iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'ia','iu', 'id','hlid', 'cm']
                         )
                     )
                 },
@@ -4221,7 +4242,7 @@ class AddCalendarMasterView(APIView):
                 task.approver_id = user_id
                 task.approver_name =  user_name
                 task.approved_on = date_time
-
+                task.comments = calendar_data['cm']
                 if calendar_data['ia'] is True:
                     approved_record_count +=1
                     if calendar_data['id'] or calendar_data['iu'] is True:
@@ -4279,7 +4300,8 @@ class AddCalendarMasterView(APIView):
                                                'approver_id',
                                                'approver_name',
                                                'status',
-                                               'approved_on'
+                                               'approved_on',
+                                               'comments'
                                                }
             logger.info('collected new calendar tasks to be added')
 
