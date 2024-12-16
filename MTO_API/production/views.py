@@ -2747,7 +2747,7 @@ class DeptWiseBMReportView(APIView):
                         'pending_qty','allocated_qty', 'route_name',  'ccr_name',  'expected_due_date',  
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
-                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type'
+                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type__close_type'
             ).annotate(
                     in_batchwise_allocation=Exists(
                         BatchwiseComponentAllocation.objects.filter(
@@ -2875,7 +2875,7 @@ class DeptWiseBMReportView(APIView):
                     'da': order['dept_ageing'],
                     'r' : order_remarks.get('r',None),
                     'lr' : order_remarks.get('lr',None),
-                    'ct' : order['close_type'],
+                    'ct' : order['close_type__close_type'],
                     'rm': []
                 }
                 line_attribute = order['line_order_attributes']
