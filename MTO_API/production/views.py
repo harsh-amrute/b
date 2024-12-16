@@ -2747,7 +2747,7 @@ class DeptWiseBMReportView(APIView):
                         'pending_qty','allocated_qty', 'route_name',  'ccr_name',  'expected_due_date',  
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
-                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type'
+                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type__close_type'
             ).annotate(
                     in_batchwise_allocation=Exists(
                         BatchwiseComponentAllocation.objects.filter(
@@ -2875,7 +2875,7 @@ class DeptWiseBMReportView(APIView):
                     'da': order['dept_ageing'],
                     'r' : order_remarks.get('r',None),
                     'lr' : order_remarks.get('lr',None),
-                    'ct' : order['close_type'],
+                    'ct' : order['close_type__close_type'],
                     'rm': []
                 }
                 line_attribute = order['line_order_attributes']
@@ -4980,8 +4980,8 @@ class UpdateBMReportOrdersView(APIView):
         request_body=openapi.Schema(
             type=openapi.TYPE_OBJECT,
             properties={
-                'close_type': openapi.Schema(type=openapi.TYPE_STRING, description="string value (short close or complete close)"),
-                'order_ids': openapi.Schema(
+                'close_type': openapi.Schema(type=openapi.TYPE_STRING, description="string value (short close or complete close) remove close type parameter during the undo operation"),
+                'order_keys': openapi.Schema(
                     type=openapi.TYPE_ARRAY,
                     items=openapi.Schema(
                         type=openapi.TYPE_STRING
@@ -4999,12 +4999,14 @@ class UpdateBMReportOrdersView(APIView):
         try:
             input_params = request.data
             close_type_param = input_params.get('close_type')
-            order_ids = input_params.get('order_ids')
+            order_keys = input_params.get('order_keys')
+            if not order_keys:
+                return api_response(msg='order keys are required to update bm report', status_code=status.HTTP_400_BAD_REQUEST)
             is_closed_orders_from_ui = DBRSettings.objects.filter(flag = DBR_Settings.close_orders_from_ui).values_list('value', flat=True).first()
             logger.info("close orders from ui value has been fetched")
             if is_closed_orders_from_ui:
                 close_type = None
-                overall_bm_report_orders = OverallBMReport.objects.filter(order_id__in = order_ids).all()
+                overall_bm_report_orders = OverallBMReport.objects.filter(order_key__in = order_keys).all()
                 if close_type_param:
                     close_type = CloseTypeMaster.objects.get(close_type = close_type_param)
                     orders_to_update = self.get_orders_to_update(overall_bm_report_orders, True, close_type)
