@@ -2965,14 +2965,20 @@ class GetPoogiReasonMasterForMasterMgmtView(APIView):
 
             poogi_minor_reason_data = POOGIMinorReason.objects.filter(is_valid = True).values('minor_reason_id','minor_reason_code','minor_reason_desc','major_reason_id')
             logger.info('Fetched poogi minor reasons')
-            for majReason in poogi_major_reason_data:
-                majId = majReason['major_reason_id']
-                minor_reasons = [item for item in poogi_minor_reason_data if item['major_reason_id'] == majId]
-                majReason['minData']= minor_reasons
 
-           # get filtered buffer data
-            filtered_poogi_reason_data = filter_poogi_reason_data_by_params_master_mgmt(poogi_major_reason_data, filter_data)
+            filtered_poogi_minor_reason_data = filter_poogi_reason_data_by_params_master_mgmt(poogi_minor_reason_data, filter_data)
             logger.info('Fetched filtered poogi reason data')
+
+            filtered_poogi_major_reason_data = filter_poogi_reason_data_by_params_master_mgmt(poogi_major_reason_data, filter_data)
+            logger.info('Fetched filtered poogi reason data')
+
+            filtered_poogi_reason_data = []
+            for majReason in filtered_poogi_major_reason_data:
+                majId = majReason['major_reason_id']
+                minor_reasons = [item for item in filtered_poogi_minor_reason_data if item['major_reason_id'] == majId]
+                if 0 < len(minor_reasons):
+                    majReason['minData']= minor_reasons
+                    filtered_poogi_reason_data.append(majReason)
 
             # map table fields and get data according to col_code for each field 
             field_to_code_mapping = {entry['table_field']: entry['col_code'] for entry in mdm_config_data}
@@ -3007,7 +3013,9 @@ def filter_poogi_reason_data_by_params_master_mgmt(queryset, filters):
     poogi_reason_filters = {
         'major_reason_code': filters.get('majcd', {}),
         'major_reason_desc': filters.get('majdsc', {}),
-        'plant_id': filters.get('pl', {})
+        'minor_reason_code': filters.get('mincd', {}),
+        'minor_reason_desc': filters.get('mindsc', {}),
+        'plnm': filters.get('plnm', {})
     }
     if poogi_reason_filters:
         return filter_data_by_params(queryset, poogi_reason_filters)
