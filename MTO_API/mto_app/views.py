@@ -2320,6 +2320,7 @@ class GetCCRTaskByIdView(APIView):
                             'anm': task['approver_name'],
                             'aon': task['approved_on'],
                             'tid': task['task_instance__task_id'],
+                            'ti_id': task['task_instance__id'],
                             'mmid': task['task_instance__master_mapper_id'],
                             'cid': task['ccr_id'],
                             'iv': task['is_active'],
