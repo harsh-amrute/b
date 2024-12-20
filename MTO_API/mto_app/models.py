@@ -2374,7 +2374,9 @@ class MTOPermissionData(models.Model):
 class MTOPermissionDetails(models.Model):
     permission_details_id = models.IntegerField(primary_key=True)
     mto_permission_type = models.ForeignKey(MTOPermissionType, on_delete=models.RESTRICT, related_name='mto_permission_details_mto_permission_type')
-    details = models.CharField(max_length=1000)
+    level1 = models.CharField(max_length=500)
+    level2 = models.CharField(max_length=500)
+    level3 = models.CharField(max_length=500)
 
     class Meta:
         db_table = 'MTO_Permission_Details'
