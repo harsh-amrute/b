@@ -4655,7 +4655,7 @@ class DeleteDraftView(APIView):
             properties={
                 'did': openapi.Schema(type=openapi.TYPE_STRING, description='Draft Instance Id')
             },
-            required=['did']   #'mid',         
+            required=['did']   #'mid',
         ),
         responses={
             200: openapi.Response(description="Successful response"),
@@ -4701,3 +4701,32 @@ class DeleteDraftView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred DeleteBufferMasterDraftView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetMTOHeadersView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get all headers for permissions",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self,request):
+        try:
+            permission_type = MTOPermissionType.objects.values('type_id','type_name').order_by('sequence')
+            logger.info('Fetched MTO Permission Type')
+            permission_headers = MTOPermissionHeader.objects.values('mto_permission_type_id','header_id','header_name').order_by('level')
+            logger.info('Fetched MTO Permission Headers')
+            dict_permission_header = {}
+            for type in permission_type:
+                permission_header_data = permission_headers.filter(mto_permission_type_id = type['type_id'])
+                dict_permission_header[type['type_name']] = []
+                for header in permission_header_data:
+                   dict_permission_header[type['type_name']].append(header['header_name'])
+
+            logger.info('Created dictionary as output data')   
+
+            return api_response(data= dict_permission_header, msg='MTO Permission Headers fetched successfully', status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.error(f"Exception occurred while fetching MTO Permission headers: {str(ex)}")
+            return api_response(error=str(ex), status_code=status.HTTP_400_BAD_REQUEST)
