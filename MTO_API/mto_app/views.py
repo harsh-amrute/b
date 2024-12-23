@@ -4731,3 +4731,35 @@ class GetMTOHeadersView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred while fetching MTO Permission headers: {str(ex)}")
             return api_response(error=str(ex), status_code=status.HTTP_400_BAD_REQUEST)
+
+class GetMTOPermissionDetailsView(APIView):
+    @swagger_auto_schema(
+        operation_description="Get MTO Permission Details",
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self, request):
+        try:
+            # Get MTO Permission Details
+            permission_type = MTOPermissionType.objects.values('type_id','type_name').order_by('sequence')
+            logger.info('Fetched MTO Permission Type')
+            permission_details = MTOPermissionDetails.objects.annotate(id = F('permission_details_id')).values('id','level1','level2','level3','mto_permission_type_id')
+            logger.info('Fetched MTO Permission Details')
+
+            response_data = {}
+            for type in permission_type:
+                response_data[type['type_name']] = []
+                if 'order' in type['type_name'].lower():
+                    permission_details_for_type = permission_details.filter(mto_permission_type_id = type['type_id']).annotate(product_hierarchy_1 = F('level1'), product_hierarchy_2 = F('level2'), product_hierarchy_3 = F('level3')).values('id','product_hierarchy_1','product_hierarchy_2','product_hierarchy_3')
+                else:
+                    permission_details_for_type = permission_details.filter(mto_permission_type_id = type['type_id']).annotate(location_heirarchy_1 = F('level1'), location_heirarchy_2 = F('level2'), location_heirarchy_3 = F('level3')).values('id','location_heirarchy_1','location_heirarchy_2','location_heirarchy_3')
+                response_data[type['type_name']].append(permission_details_for_type)
+
+            return api_response(data=response_data, msg='MTO permission details fetched successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f"Exception occurred while fetching MTO permission details: {str(ex)}")
+            return api_response(error=str(ex), status_code=status.HTTP_400_BAD_REQUEST)

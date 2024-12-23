@@ -2354,21 +2354,6 @@ class MTOPermissionHeader(models.Model):
         return f'{self.mto_permission_type} - {self.level} - {self.header_name}'
 
 # ==================================================================
-# MTOPermissionData model
-# ==================================================================
-class MTOPermissionData(models.Model):
-    data_id = models.IntegerField(primary_key=True)
-    mto_permission_header = models.ForeignKey(MTOPermissionHeader, on_delete=models.RESTRICT, related_name='mto_permission_data_mto_permission_header')
-    data = models.CharField(max_length=250)
-    parent_data_id = models.IntegerField(null=True, blank=True)
-
-    class Meta:
-        db_table = 'MTO_Permission_Data'
-
-    def __str__(self):
-        return f'{self.mto_permission_header} - {self.data} - {self.parent_data_id}'
-
-# ==================================================================
 # MTOPermissionDetails model
 # ==================================================================
 class MTOPermissionDetails(models.Model):
