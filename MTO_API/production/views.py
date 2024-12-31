@@ -5002,7 +5002,7 @@ class UpdateBMReportOrdersView(APIView):
                 close_type = None
                 overall_bm_report_orders = OverallBMReport.objects.filter(order_key__in = order_keys).all()
                 if close_type_param:
-                    close_type = CloseTypeMaster.objects.get(close_type = close_type_param)
+                    close_type = CloseTypeMaster.objects.get(close_type_code = close_type_param)
                     orders_to_update = self.get_orders_to_update(overall_bm_report_orders, True, close_type)
                 else:
                     orders_to_update = self.get_orders_to_update(overall_bm_report_orders, False, close_type)
@@ -5016,7 +5016,7 @@ class UpdateBMReportOrdersView(APIView):
                     logger.info("orders details updated successfully")
                     return api_response(msg='orders from ui closed successfully',status_code=status.HTTP_200_OK)
             else:
-                return api_response(msg='Close orders from UI is not enabled',status_code=status.HTTP_200_OK)
+                return api_response(msg='Close orders from UI is not enabled',status_code=status.HTTP_400_BAD_REQUEST)
         except Exception as ex:
             logger.info(f'An Exception has occurred in close bm report order due to {str(ex)}')
             return api_response(msg=f'An Exception has occurred in close bm report order API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
