@@ -2993,6 +2993,7 @@ class MasterParentItemTransportBatchSize(models.Model):
     parent_code = models.CharField(max_length=200, unique=True, null=False)  
     item_code = models.CharField(max_length=200, unique=True, null=False)  
     batch_transport = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+    location_code = models.CharField(null=True,max_length=10)
 
     class Meta:
         db_table = 'Master_Parent_ItemTransportBatchSize'
