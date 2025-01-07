@@ -2437,7 +2437,7 @@ class CreateOverallBMReportView(APIView):
                                 item_code = order_data.item.item_code,
                                 item_desc = order_data.item.item_description,
                                 item_group = order_data.item.item_type.item_type,
-                                order_type = order_data.order_type,
+                                order_type = order_data.vf_order_type,
                                 can_finish_from_ui = order_data.can_finish_from_ui,
                                 is_finished = order_data.is_line_finished,
                                 delay_days = order_data.delay_days,
