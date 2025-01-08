@@ -166,7 +166,13 @@ class UpdateOrderDueDateView(APIView):
                     update_order_wip_data_response = update_order_wip_data_view.put(request=update_order_wip_data_request)
                     if update_order_wip_data_response.status_code != status.HTTP_200_OK:
                         raise Exception("Order WIP Data updation failed")
-                    #update stpl and FOL
+                    
+                    fol_api_view = UpdateFOLandSTPL()
+                    fol_request = request
+                    fol_response = fol_api_view.put(request=fol_request)
+                    if fol_response.status_code != status.HTTP_200_OK:
+                        raise Exception("FOl update data failed")
+                    
                     logger.info('Unschedule data updated in Order Data table and log data inserted')
  
             else: #Overwrite DD
@@ -3970,13 +3976,13 @@ class UpdateFOLandSTPL(APIView):
                     capacity = ccr_detail['capacity']
                     mto_fol_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
                     # else data['total_order_load'] is not done in script but here its done to handle error on UI
-
             # orders for MTO STPL
             mto_order_for_stpl = mto_scheduled_order_data.filter(is_rm_released = True, actual_released_date__lte = todays_date)
             mto_stpl_order_keys = [data['order_key'] for data in mto_order_for_stpl]
             stpl_mto_orders_to_be_considered = []
+            
             for keys in mto_stpl_order_keys:
-                stpl_mto_orders_to_be_considered.append(key)
+                stpl_mto_orders_to_be_considered.append(keys)
             # line ccr details for MTO STPL
             mto_stpl_filter_line_ccr_data = mto_scheduled_orders_line_ccr_details.filter(order__in = stpl_mto_orders_to_be_considered)
             mto_stpl_ccr_order_loads = mto_stpl_filter_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
@@ -3987,7 +3993,7 @@ class UpdateFOLandSTPL(APIView):
                     capacity = ccr_detail['capacity']
                     mto_stpl_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
                     # else data['total_order_load'] is not done in script but here its done to handle error on UI
-           # start calculating FOL and STPL for MTA orders
+            #start calculating FOL and STPL for MTA orders
             is_mta_capacity_reserved = DBRSettings.objects.get(flag = 'IsMTACapacityReserved').value
             logger.info('Fetched DBR setting value for flag IsMTACapacityReserved')
             mta_fol_in_days = {}
