@@ -1231,7 +1231,7 @@ class AssignDueDateView(APIView):
                 # Changes requested by Soumya as it is observed in Mallcom Shoes , future actual release date was captured
                 if int(auto_release.value) == 1 or auto_release.value == 'True':
                     order.actual_released_date = release_date if release_date == date.today() else None
-                    order.is_rm_released = True if release_date == date.today() else False
+                    order.is_rm_released = True 
                 else:
                     order.actual_released_date = None
                     order.is_rm_released = False
