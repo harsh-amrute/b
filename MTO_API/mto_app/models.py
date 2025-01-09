@@ -1951,10 +1951,6 @@ class MasterMapper(models.Model):
     master_id = models.IntegerField()
     master_name = models.CharField(max_length=100, null= True, blank=True)
     display_name = models.CharField(max_length=100, null= True, blank=True)
-    vf_table_name = models.CharField(max_length=200, null= True, blank=True)
-    draft_table_name = models.CharField(max_length=200, null= True, blank=True)
-    task_table_name = models.CharField(max_length=200, null= True, blank=True)
-    change_log_tbl_name = models.CharField(max_length=200, null= True, blank=True)
     is_valid = models.BooleanField() 
   
     class Meta:
@@ -1976,7 +1972,8 @@ class MDMConfiguration(models.Model):
     cell_alignment = models.CharField(max_length=10, null= True, blank=True)
     is_valid = models.BooleanField()
     data_type = models.CharField(max_length=50, null=True, blank=True)
-
+    header = models.CharField(max_length=50, null= True, blank=True)
+    
     class Meta:
         db_table = 'MDM_Configuration'
 
