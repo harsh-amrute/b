@@ -347,8 +347,10 @@ class GetOrderReschedulingDataView(APIView):
             #prepare response data
             response_data = []
             for order in scheduledOrders:
-                if len(order_id_buffer_map) > 0:
-                    order.update(order_id_buffer_map.get(order['odk']))
+                if len(order_id_buffer_map) > 0  and order is not None:
+                    buffer_map_value = order_id_buffer_map.get(order['odk'])
+                    if buffer_map_value is not None:  # Only update if a valid value is found
+                        order.update(buffer_map_value)
                 response_data.append(order)
             logger.info('Response data for Get Order Rescheduling view created')
 
