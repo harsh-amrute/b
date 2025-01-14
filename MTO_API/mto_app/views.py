@@ -1084,7 +1084,7 @@ class AddBufferMasterView(APIView):
             date_time = datetime.now()
 
             # read data sent in parameters
-            for data in request.data:
+            for data in request.data.get('data'):
                 task_id = data.get('tid')
                 task_instance_id = data.get('ti_id')
                 user_id = data.get('uid')
@@ -1361,7 +1361,7 @@ class SaveBufferMasterDraftView(APIView):
     def put(self, request):
         try:
             # read data sent in parameters
-            for data in request.data:
+            for data in request.data.get('data'):
                 user_name = data.get('unm')
                 user_id = data.get('uid')
                 param_master_id = data.get('mid')
@@ -1650,106 +1650,6 @@ class SaveBufferMasterTaskView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in SaveBufferMasterTaskView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-
-class UpdateBufferMasterDraftView(APIView):
-    @swagger_auto_schema(
-        operation_description="Update Buffer Master Draft for Master Mgmt UI",
-        request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'did': openapi.Schema(type=openapi.TYPE_STRING, description='Draft instance id'),
-                    'buffData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id of particular instance'),
-                                'bcd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Code'),
-                                'bsz': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Size'),
-                                'bd': openapi.Schema(type=openapi.TYPE_STRING, description='Buffer Description'),
-                                'slt': openapi.Schema(type=openapi.TYPE_INTEGER, description='SLT'),
-                                'mlt': openapi.Schema(type=openapi.TYPE_INTEGER, description='MLT'),
-                                'ib': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Blue Buffer'),
-                                'bt': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Type Id'),
-                                'err': openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
-                                'bid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Buffer Id'),
-                                'iv': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Active'),
-                            },
-                            required=['rid','bcd', 'bsz','bd','slt','mlt','ib','bt','bid','iv']
-                        )
-                    )
-                },
-                required=['did','buffData']
-            )
-        ),
-
-        responses={
-            200: openapi.Response(description="Successful response"),
-            404: openapi.Response(description="No Record Found"),
-            400: openapi.Response(description="Bad Request"),
-        }
-    )        
-    
-    def put(self, request):
-        try:
-            # this api will update buffer draft saved
-            # read data sent in parameters
-            for data in request.data:
-                draft_instance_id = data.get('did')
-                buffers_to_be_updated = data.get('buffData', [])
-            logger.info('Read parameters for API')
-         
-            draft_instance_to_update =[]
-            draft_instance = DraftInstances.objects.filter(draft_id=draft_instance_id).first()
-            logger.info('Fetched draft instance to be updated')
-            draft_instance.last_modified_on = datetime.now()
-            draft_instance_to_update.append(draft_instance)
-
-            buffer_type_instances = BufferTypeMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid buffer type instances')
-            buffer_draft_data_instances = BufferMasterDraft.objects.filter(draft_instance_id=draft_instance_id)
-            logger.info('Fetched buffer draft data instances to be updated')
-
-            buffer_draft_instances_to_update = []
-            for buffer in buffers_to_be_updated:
-                buffer_instance = None
-                if buffer['bid'] is not None:
-                    buffer_instance = BufferMaster.objects.filter(buffer_id = buffer['bid']).first()
-                buffer_draft_instance = buffer_draft_data_instances.filter(row_id = buffer['rid']).first()
-                buffer_draft_instance.buffer_code = buffer['bcd']
-                buffer_draft_instance.buffer_desc = buffer['bd']
-                buffer_draft_instance.buffer_size = buffer['bsz']
-                buffer_draft_instance.slt = buffer['slt']
-                buffer_draft_instance.mlt = buffer['mlt']
-                buffer_draft_instance.is_blue = buffer['ib']
-                buffer_draft_instance.buffer = buffer_instance
-                buffer_draft_instance.is_active = buffer['iv']
-                buffer_draft_instance.buffer_type = buffer_type_instances.filter(buffer_type_id = buffer['bt']).first()
-                buffer_draft_instance.error = buffer['err']
-                buffer_draft_instances_to_update.append(buffer_draft_instance)
-
-            fields_to_update_buffer_draft = {'buffer_code',
-                                             'buffer_desc',
-                                             'buffer_size',
-                                             'mlt',
-                                             'is_blue',
-                                             'buffer_type',
-                                             'error',
-                                             'buffer_id',
-                                             'is_active'
-                                             }
-            with transaction.atomic():
-                DraftInstances.objects.bulk_update(draft_instance_to_update, ['last_modified_on'])
-                BufferMasterDraft.objects.bulk_update(buffer_draft_instances_to_update, fields_to_update_buffer_draft)
-                logger.info('Updated draft instance and buffer draft data')
-
-            return api_response(msg='Buffer master draft updated successfully', status_code=status.HTTP_200_OK)
-
-        except Exception as e:
-            logger.error(f"Exception occurred UpdateBufferMasterDraftView: {str(e)}")
-            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
 class GetTasksView(APIView):
     @swagger_auto_schema(
@@ -2401,7 +2301,7 @@ class AddCCRMasterView(APIView):
             date_time = datetime.now()
 
             # read data sent in parameters
-            for data in request.data:
+            for data in request.data.get('data'):
                 task_id = data.get('tid')
                 task_instance_id = data.get('ti_id')
                 user_id = data.get('uid')
@@ -2591,7 +2491,7 @@ class SaveCCRMasterDraftView(APIView):
     def put(self, request):
         try:
             # read data sent in parameters
-            for data in request.data:
+            for data in request.data.get('data'):
                 user_name = data.get('unm')
                 user_id = data.get('uid')
                 param_master_id = data.get('mid')
@@ -2761,155 +2661,6 @@ class GetCCRDraftDataView(APIView):
             logger.error(f"Exception occurred in GetCCRDraftDataView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
 
-class UpdateCCRMasterDraftView(APIView):
-    @swagger_auto_schema(
-        operation_description="Update CCR Master Draft for Master Mgmt UI",
-        request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'did': openapi.Schema(type=openapi.TYPE_STRING, description='Draft Instance Id'), #502
-                    'ccrData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id of particular instance'),
-                                'ccd': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Code'),
-                                'cnm': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Name'),
-                                'cpd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Capacity Per day'),
-                                'whpd': openapi.Schema(type=openapi.TYPE_NUMBER, description='Working hrs per day'),
-                                'sh': openapi.Schema(type=openapi.TYPE_INTEGER, description='Scheduling Horizon'),
-                                'fh': openapi.Schema(type=openapi.TYPE_INTEGER, description='FOL Horizon'),
-                                'rb': openapi.Schema(type=openapi.TYPE_NUMBER, description='Residual Buffer'),
-                                'a1': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 1'),
-                                'a2': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 2'),
-                                'a3': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 3'),
-                                'a4': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 4'),
-                                'a5': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 5'),
-                                'a6': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 6'),
-                                'a7': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 7'),
-                                'a8': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 8'),
-                                'a9': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 9'),
-                                'a10': openapi.Schema(type=openapi.TYPE_STRING, description='CCR Attr 10'),
-                                'cgid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Group Id'),
-                                'plid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
-                                'dpid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Department Id'),
-                                'cwl' : openapi.Schema(type=openapi.TYPE_INTEGER, description='Cumulative WIP Limit'),
-                                'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
-                                'cid' : openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
-                                'iv' : openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Valid/ Is Active'),
-
-                            },
-                            required=['rid','ccd','cnm','cpd','whpd','sh','fh','rb','a1','a2','a3','a4','a5','a6','a7','a8','a9','a10','cgid','plid','dpid','cwl','err','cid','iv']
-                        )
-                    )
-                },
-                required=['did', 'ccrData']
-            )
-        ),
-        responses={
-            200: openapi.Response(description="Successful response"),
-            404: openapi.Response(description="No Record Found"),
-            400: openapi.Response(description="Bad Request"),
-        }
-    )        
-    
-    def put(self, request):
-        try:
-            # this api will update buffer draft saved
-            # read data sent in parameters
-            for data in request.data:
-                draft_instance_id = data.get('did')
-                ccrs_to_be_updated = data.get('ccrData', [])
-            logger.info('Read parameters for API')
-         
-            draft_instance_to_update =[]
-            draft_instance = DraftInstances.objects.filter(draft_id=draft_instance_id).first()
-            logger.info('Fetched draft instance to be updated')
-            draft_instance.last_modified_on = datetime.now()
-            draft_instance_to_update.append(draft_instance)
-
-            ccr_group_instances = CCRGroupMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid CCR Group instances')
-            plant_instances = PlantMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid Plant instances')
-            dept_instances = DeptMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid Department instances')
-            ccr_draft_data_instances = CCRMasterDraft.objects.filter(draft_instance_id=draft_instance_id)
-            logger.info('Fetched ccr draft data instances to be updated')
-
-            ccr_draft_instances_to_update = []
-            for ccr in ccrs_to_be_updated:
-                ccr_instance = None
-                if ccr['cid'] is not None:
-                    ccr_instance = CCRMaster.objects.filter(ccr_id = ccr['cid']).first()
-                ccr_draft_instance = ccr_draft_data_instances.filter(row_id=ccr['rid']).first()
-                ccr_group_instance = ccr_group_instances.filter(ccr_group_id=ccr['cgid']).first()
-                plant_instance = plant_instances.filter(plant_id=ccr['plid']).first()
-                dept_instance = dept_instances.filter(dept_id=ccr['dpid']).first()
-                ccr_draft_instance.ccr_code = ccr['ccd']
-                ccr_draft_instance.ccr_name = ccr['cnm']
-                ccr_draft_instance.capacity_per_day = ccr['cpd']
-                ccr_draft_instance.working_hrs_per_day = ccr['whpd']
-                ccr_draft_instance.scheduling_horizon = ccr['sh']
-                ccr_draft_instance.fol_horizon = ccr['fh']
-                ccr_draft_instance.residual_buffer = ccr['rb']
-                ccr_draft_instance.ccr_attr1 = ccr['a1']
-                ccr_draft_instance.ccr_attr2 = ccr['a2']
-                ccr_draft_instance.ccr_attr3 = ccr['a3']
-                ccr_draft_instance.ccr_attr4 = ccr['a4']
-                ccr_draft_instance.ccr_attr5 = ccr['a5']
-                ccr_draft_instance.ccr_attr6 = ccr['a6']
-                ccr_draft_instance.ccr_attr7 = ccr['a7']
-                ccr_draft_instance.ccr_attr8 = ccr['a8']
-                ccr_draft_instance.ccr_attr9 = ccr['a9']
-                ccr_draft_instance.ccr_attr10 = ccr['a10']
-                ccr_draft_instance.ccr_group = ccr_group_instance
-                ccr_draft_instance.plant = plant_instance
-                ccr_draft_instance.dept = dept_instance
-                ccr_draft_instance.cumulative_wip_limit = ccr['cwl']
-                ccr_draft_instance.error = ccr['err']
-                ccr_draft_instance.ccr = ccr_instance
-                ccr_draft_instance.is_active = ccr['iv']
-                ccr_draft_instances_to_update.append(ccr_draft_instance)
-
-            fields_to_update_ccr_draft = {'ccr_code',
-                                          'ccr_name',
-                                          'capacity_per_day',
-                                          'working_hrs_per_day',
-                                          'scheduling_horizon',
-                                          'fol_horizon',
-                                          'residual_buffer',
-                                          'ccr_attr1',
-                                          'ccr_attr2',
-                                          'ccr_attr3',
-                                          'ccr_attr4',
-                                          'ccr_attr5',
-                                          'ccr_attr6',
-                                          'ccr_attr7',
-                                          'ccr_attr8',
-                                          'ccr_attr9',
-                                          'ccr_attr10',
-                                          'ccr_group_id',
-                                          'plant_id',
-                                          'dept_id',
-                                          'cumulative_wip_limit',
-                                          'error',
-                                          'ccr_id',
-                                          'is_active'}
-            with transaction.atomic():
-                DraftInstances.objects.bulk_update(draft_instance_to_update, ['last_modified_on'])
-                CCRMasterDraft.objects.bulk_update(ccr_draft_instances_to_update, fields_to_update_ccr_draft)
-                logger.info('Updated draft instance and ccr draft data')
-
-            return api_response(msg='CCR master draft updated successfully', status_code=status.HTTP_200_OK)
-
-        except Exception as e:
-            logger.error(f"Exception occurred UpdateCCRMasterDraftView: {str(e)}")
-            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
-
 class CloseTypeMasterView(APIView):
     @swagger_auto_schema(
         operation_description="Get records from CloseTypeMaster table",
@@ -2966,10 +2717,8 @@ class GetPoogiReasonMasterForMasterMgmtView(APIView):
 
             poogi_minor_reason_data = POOGIMinorReason.objects.filter(is_valid = True).values('minor_reason_id','minor_reason_code','minor_reason_desc','major_reason_id')
             logger.info('Fetched poogi minor reasons')
-
             filtered_poogi_minor_reason_data = filter_poogi_reason_data_by_params_master_mgmt(poogi_minor_reason_data, filter_data)
             logger.info('Fetched filtered poogi reason data')
-
             filtered_poogi_major_reason_data = filter_poogi_reason_data_by_params_master_mgmt(poogi_major_reason_data, filter_data)
             logger.info('Fetched filtered poogi reason data')
 
@@ -2994,12 +2743,13 @@ class GetPoogiReasonMasterForMasterMgmtView(APIView):
                     new_min_entry = {}
                     if 'minData' == key:
                         for dict in value:
+                            new_min_entry = {}
                             for key, value in dict.items():
-                            # If the key matches a table_field, replace it with col_code
+                                # If the key matches a table_field, replace it with col_code
                                 new_min_key = field_to_code_mapping.get(key, key)
                                 new_min_entry[new_min_key] = value
-                                col_code_wise_min_reason_data.append(new_min_entry)
-                    new_entry['minData'] = col_code_wise_min_reason_data
+                            col_code_wise_min_reason_data.append(new_min_entry)
+                        new_entry['minData'] = col_code_wise_min_reason_data
                 col_code_wise_reason_data.append(new_entry)
             logger.info("created a poogi reason data collection based on column code")
 
@@ -3335,7 +3085,7 @@ class AddPOOGIReasonMasterView(APIView):
             date_time = datetime.now()
 
             # read data sent in parameters
-            for data in request.data:
+            for data in request.data.get('data'):
                 task_id = data.get('tid')
                 task_instance_id = data.get('ti_id')
                 user_id = data.get('uid')   
@@ -3591,7 +3341,7 @@ class SavePoogiReasonDraftView(APIView):
     def put(self, request):
         try:
             # read data sent in parameters
-            for data in request.data:
+            for data in request.data.get('data'):
                 user_name = data.get('unm')
                 user_id = data.get('uid')
                 param_master_id = data.get('mid')
@@ -3673,135 +3423,6 @@ class SavePoogiReasonDraftView(APIView):
         except Exception as e:
             logger.error(f"Exception occurred SavePoogiReasonDraftView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
-
-
-class UpdatePoogiReasonDraftView(APIView):
-    @swagger_auto_schema(
-        operation_description="Update Poogi Reason Draft for Master Mgmt UI",
-        request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'did': openapi.Schema(type=openapi.TYPE_STRING, description='Draft Instance Id'), #503
-                    'reasonData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id of particular instance'),
-                                'majcd': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Code'),
-                                'majdsc': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Description'),
-                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
-                                'err': openapi.Schema(type=openapi.TYPE_STRING, description='Major Reason Error'),
-                                'ie': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing Major Reason'),
-                                'minData':  openapi.Schema(
-                                    type=openapi.TYPE_ARRAY,
-                                    items=openapi.Schema(type=openapi.TYPE_OBJECT,
-                                                         properties={
-                                                             'rid': openapi.Schema(type=openapi.TYPE_STRING, description='row id of particular instance'),
-                                                             'mincd': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Code'),
-                                                             'mindsc': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Description'),
-                                                             'err': openapi.Schema(type=openapi.TYPE_STRING, description='Minor Reason Error'),
-                                                         },
-                                                         required=['mincd','mindsc','err']
-                                                         )
-                                )
-                            },
-                            required=['majcd','majdsc','pl','err','ie','minData']
-                        )
-                    )
-                },
-                required=['did','reasonData']
-            )
-        ),
-        responses={
-            200: openapi.Response(description="Successful response"),
-            404: openapi.Response(description="No Record Found"),
-            400: openapi.Response(description="Bad Request"),
-        }
-    )
-    
-    def put(self, request):
-        try:
-            # this api will update buffer draft saved
-            # read data sent in parameters
-            for data in request.data:
-                draft_instance_id = data.get('did')
-                reasons_to_be_updated = data.get('reasonData', [])
-            logger.info('Read parameters for API')
-            
-            draft_instance_to_update =[]
-            draft_instance = DraftInstances.objects.filter(draft_id=draft_instance_id).first()
-            logger.info('Fetched draft instance to be updated')
-            draft_instance.last_modified_on = datetime.now()
-            draft_instance_to_update.append(draft_instance)
-
-            plant_instances = PlantMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid Plant instances')
-            major_reason_draft_data_instances = PoogiMajorReasonDraft.objects.filter(draft_instance_id=draft_instance_id)
-            logger.info('Fetched major reason draft data instances to be updated')
-
-            major_reason_draft_data = PoogiMajorReasonDraft.objects.filter(draft_instance_id=draft_instance_id).values('id')
-            logger.info('Fetched major reason draft data for Ids')
-
-            # collect major rrason ids
-            major_reason_id_list =[]
-            for reason in major_reason_draft_data:
-                major_reason_id_list.append(reason['id'])
-
-            all_minor_reason_draft_data_instances = PoogiMinorReasonDraft.objects.filter(major_reason_draft_id__in = major_reason_id_list)
-            logger.info('Fetched major reason draft data instances to be updated')
-
-            major_reason_draft_instances_to_update = []
-            minor_reason_draft_instances_to_update = []
-            for maj_reason in reasons_to_be_updated:
-                major_reason_draft_instance = major_reason_draft_data_instances.filter(row_id=maj_reason['rid']).first()
-                plant_instance = plant_instances.filter(plant_id=maj_reason['pl']).first()
-                major_reason_draft_instance.major_reason_code = maj_reason['majcd']
-                major_reason_draft_instance.major_reason_desc = maj_reason['majdsc']
-                major_reason_draft_instance.is_existing = maj_reason['ie']
-                major_reason_draft_instance.plant = plant_instance
-                major_reason_draft_instance.error = maj_reason['err']
-
-                major_reason_draft_instances_to_update.append(major_reason_draft_instance)
-
-                minor_reason_draft_data_instances = all_minor_reason_draft_data_instances.filter(major_reason_draft_id = major_reason_draft_instance.id)
-                for min_reason in maj_reason['minData']:
-                    minor_reason_draft_instance = minor_reason_draft_data_instances.filter(row_id=min_reason['rid']).first()
-                    minor_reason_draft_instance.major_reason_draft = major_reason_draft_instance
-                    minor_reason_draft_instance.minor_reason_code = min_reason['mincd']
-                    minor_reason_draft_instance.minor_reason_desc = min_reason['mindsc']
-                    minor_reason_draft_instance.error = min_reason['err']
-
-                    minor_reason_draft_instances_to_update.append(minor_reason_draft_instance)
-               
-
-            fields_to_update_major_reason_draft = {'major_reason_code',
-                                          'major_reason_desc',
-                                          'is_existing',
-                                          'plant',
-                                          'error',
-                                          }
-
-            fields_to_update_minor_reason_draft = {'minor_reason_code',
-                                          'minor_reason_desc',
-                                          'major_reason_draft_id',
-                                          'error'
-                                          }
-
-            with transaction.atomic():
-                DraftInstances.objects.bulk_update(draft_instance_to_update, ['last_modified_on'])
-                PoogiMajorReasonDraft.objects.bulk_update(major_reason_draft_instances_to_update, fields_to_update_major_reason_draft)
-                PoogiMinorReasonDraft.objects.bulk_update(minor_reason_draft_instances_to_update, fields_to_update_minor_reason_draft)
-            logger.info('Updated draft instance and major minor reason draft data')
-
-            return api_response(msg='Poogi Reason draft updated successfully', status_code=status.HTTP_200_OK)
-
-        except Exception as ex:
-            logger.error(f"Exception occurred UpdatePoogiReasonDraftView: {str(ex)}")
-            return api_response(error=str(ex), status_code=status.HTTP_400_BAD_REQUEST)
-
 
 class GetPoogiReasonDraftDataView(APIView):
     pagination = CustomPagination
@@ -4208,7 +3829,7 @@ class AddCalendarMasterView(APIView):
             date_time = datetime.now()
 
             # read data sent in parameters
-            for data in request.data:
+            for data in request.data.get('data'):
                 task_id = data.get('tid')
                 task_instance_id = data.get('ti_id')
                 user_id = data.get('uid')

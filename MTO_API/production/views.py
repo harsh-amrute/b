@@ -65,7 +65,7 @@ class UpdateOrderDueDateView(APIView):
         try:
             logger.info("Order Rescheduling Processing started")
 
-            for data in request.data:
+            for data in request.data.get('data'):
                 user_name = data.get('unm')
                 isUnScheduled = data.get('isUnSch')
                 orders_to_be_rescheduled = data.get('ordData', [])
