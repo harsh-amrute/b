@@ -2328,6 +2328,7 @@ class MTOPermissionType(models.Model):
     type_id = models.IntegerField(primary_key= True)
     type_name = models.CharField(max_length=250)
     sequence = models.IntegerField()
+    mapped_attribute_type = models.CharField(max_length=50,null=True,blank = True)
 
     class Meta:
         db_table = 'MTO_Permission_Type'
@@ -2343,6 +2344,7 @@ class MTOPermissionHeader(models.Model):
     mto_permission_type = models.ForeignKey(MTOPermissionType, on_delete=models.RESTRICT, related_name='mto_permission_header_mto_permission_type')
     header_name = models.CharField(max_length=250)
     level = models.IntegerField()
+    mapped_attribute = models.CharField(max_length=50,null=True,blank = True)
     
     class Meta:
         db_table = 'MTO_Permission_Header'
