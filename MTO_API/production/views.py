@@ -2939,7 +2939,7 @@ class DepartmentWiseWIPForOrdersView(APIView):
         return self.getdeptwisewipdata(request, method='PUT')
 
     def getdeptwisewipdata(self,request,method='GET'):
-        # try:
+        try:
             if method == 'GET':
                 order_keys = request.GET.getlist('ok')
             elif request.POST:
@@ -2981,9 +2981,9 @@ class DepartmentWiseWIPForOrdersView(APIView):
             logger.info('Assigned the out date to the parent dept of order')
 
             return api_response(data=dept_wise_wip,msg='dept wise wip has been fetched',status_code=status.HTTP_200_OK)
-        # except Exception as ex:
-        #     logger.info(f'An Exception has occured in getting dept wise wip due to {str(ex)}')
-        #     return api_response(msg=f'An Exception has occured in getting dept wise wip due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+        except Exception as ex:
+            logger.info(f'An Exception has occured in getting dept wise wip due to {str(ex)}')
+            return api_response(msg=f'An Exception has occured in getting dept wise wip due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 class UpdateBMReportRemarksView(APIView):
     @swagger_auto_schema(
