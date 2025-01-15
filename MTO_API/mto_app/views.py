@@ -395,7 +395,7 @@ class UpdateUserwiseUIReportConfigurationView(APIView):
 
     def put(self, request, *args, **kwargs):
         try:
-            serializer = self.serializer_class(data=request.data, many=True)
+            serializer = self.serializer_class(data=request.data.get('data'), many=True)
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
             user_name = ''
