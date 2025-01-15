@@ -191,7 +191,7 @@ class AssignPoogiReasonForOrdersView(APIView):
     )
     def put(self,request):
         try:
-            data = request.data
+            data = request.data.get('data')
             order_keys = [order['ok'] for order in data]
             major_reasons_ids = [order['majid'] for order in data]
             min_reasons_ids = [order['minid'] for order in data]

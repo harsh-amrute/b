@@ -2250,7 +2250,7 @@ class UpdateDynamicReleaseOrderView(APIView):
     )
     def put(self,request):
         try:
-            order_keys = request.data
+            order_keys = request.data.get('data')
             if not order_keys:
                 return api_response(msg='There must be atleast one order to be updated',status_code=status.HTTP_400_BAD_REQUEST)
             today = date.today()
@@ -3008,7 +3008,7 @@ class UpdateBMReportRemarksView(APIView):
     )
     def post(self,request):
         try:
-            remarks = request.data
+            remarks = request.data.get('data')
             order_keys = [data['ok'] for data in remarks]
             dept_ids = [data['dept'] for data in remarks]
             orders = OrderData.objects.filter(order_key__in = order_keys)
