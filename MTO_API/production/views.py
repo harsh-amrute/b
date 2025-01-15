@@ -13,7 +13,8 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, getOTIFStatusValue
+from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,
+filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, getOTIFStatusValue,DataPermissionFilter,GetUserDetails)
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -2431,8 +2432,8 @@ class CreateOverallBMReportView(APIView):
                                 release_date = order_data.planned_release_date,
                                 due_date = order_data.due_date,
                                 plant_id = order_data.plant.plant_id,
-                                dept_id = order_data.dept.dept_id,
-                                dept_code = order_data.dept.dept_code,
+                                dept_id = order_data.dept.dept_id if order_data.dept else None,
+                                dept_code = order_data.dept.dept_code if order_data.dept else None,
                                 pending_qty = order_data.pending_qty,
                                 pending_ccr_qty = order_data.pending_ccr_qty,
                                 allocated_qty = order_data.allocated_fg,
@@ -2441,18 +2442,18 @@ class CreateOverallBMReportView(APIView):
                                 major_r_desc = order_data.major_reason.major_reason_desc if order_data.major_reason else None,
                                 minor_r_desc = order_data.minor_reason.minor_reason_desc if order_data.minor_reason else None,
                                 route_name = order_data.route.route_name,
-                                ccr_name = order_data.ccr.ccr_name,
-                                item_code = order_data.item.item_code,
-                                item_desc = order_data.item.item_description,
-                                item_group = order_data.item.item_type.item_type,
+                                ccr_name = order_data.ccr.ccr_name if order_data.ccr else None,
+                                item_code = order_data.item.item_code if order_data.item else None,
+                                item_desc = order_data.item.item_description if order_data.item else None,
+                                item_group = order_data.item.item_type.item_type if order_data.item else None,
                                 order_type = order_data.vf_order_type,
                                 can_finish_from_ui = order_data.can_finish_from_ui,
                                 is_finished = order_data.is_line_finished,
                                 delay_days = order_data.delay_days,
-                                plant_name = order_data.plant.plant_name,
+                                plant_name = order_data.plant.plant_name if order_data.plant else None,
                                 expected_due_date  = order_data.expected_due_date,
                                 cust_code = customer_instance_map.get(order_data.customer,None),
-                                cust_name = order_data.customer.cust_name,
+                                cust_name = order_data.customer.cust_name if order_data.customer else None,
                                 actual_released_date = order_data.actual_released_date,
                                 order_entry_date = order_data.order_entry_date,
                                 order_value = order_data.order_value,
@@ -2460,9 +2461,9 @@ class CreateOverallBMReportView(APIView):
                                 trailing_dept = None,
                                 elapsed_days = 0,
                                 need_confirmation = False,
-                                order_attributes = order_data.order_attributes,
-                                line_order_attributes = order_data.line_order_attributes,
-                                item_attributes = order_data.item.attributes,
+                                order_attributes = order_data.order_attributes if order_data.order_attributes else None,
+                                line_order_attributes = order_data.line_order_attributes if order_data.line_order_attributes else None,
+                                item_attributes = order_data.item.attributes if order_data.item.attributes else None,
                                 customer_attributes = order_data.customer.attribute,
                                 oc01 = getattr(order_computed_attr, 'c01', None),
                                 oc02 = getattr(order_computed_attr, 'c02', None),
@@ -2747,6 +2748,7 @@ class DeptWiseBMReportView(APIView):
             else:
                 filter_data = None
             
+            product_permissions,location_permissions,is_admin = GetUserDetails(data)
             # Query the required fields from OrderData
             order_data = OverallBMReport.objects.all().values(
                         'order_id','line_id','order_key',  'item_code', 'plant_id',  
@@ -2765,6 +2767,7 @@ class DeptWiseBMReportView(APIView):
                         )
                     )
                 ).order_by('-in_batchwise_allocation', '-bpp', 'order_id')
+            # order_data = DataPermissionFilter(order_data,product_permissions,location_permissions,is_admin)  #currently commented because data generation for the permissions details is still pending in the Engine
             order_batch_details_map = {data['order_key'] : data for data in OrderBatchDetails.objects.filter(order_key__in=[data['order_key'] for data in order_data]).values('order_key')}
             dept_ids = [data['dept_id'] for data in order_data]
             dept_names_map = { data['dept_id'] : data['dept_name'] for data in DeptMaster.objects.filter(dept_id__in=dept_ids).values('dept_id','dept_name')}
