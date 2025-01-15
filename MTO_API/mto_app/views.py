@@ -1665,14 +1665,8 @@ class GetTasksView(APIView):
         try:
             logger.info("Get Task Instances for Master Management UI started") 
 
-            task_statuses = TaskActionStatusMaster.objects.values('task_status_id','task_status_desc')
-            task_status_list = []
-            for task_status in task_statuses:
-                if 'pending' in task_status['task_status_desc'].lower() or 'partial' in task_status['task_status_desc'].lower():
-                    task_status_list.append(task_status['task_status_desc'])
-          
             task_instances = TaskInstances.objects.prefetch_related('master_mapper').annotate(mmid=F('master_mapper__id'), mid=F('master_mapper__master_id'), mnm=F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('task_status').annotate(
-                tsd=F('task_status__task_status_desc')).filter(task_status__task_status_desc__in=task_status_list).values('id', 'task_id', 'task_name', 'approver_ids', 'requester_id', 'requester_name', 'task_status', 'tsd', 'created_on', 'mmid', 'mid', 'mnm', 'dnm')
+                tsd=F('task_status__task_status_desc')).values('id', 'task_id', 'task_name', 'approver_ids', 'requester_id', 'requester_name', 'task_status', 'tsd', 'created_on', 'mmid', 'mid', 'mnm', 'dnm')
             #create response data
             response_data = []
             for instance in task_instances:
