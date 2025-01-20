@@ -16,7 +16,7 @@ ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTA
 
 from .views import (AddBufferMasterView, AddCCRMasterView, AddCalendarMasterView, AddPOOGIReasonMasterView, BufferMasterView, CloseTypeMasterView, DeleteDraftView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView, GetCalendarDataForMasterMgmtView, GetCalendarMasterDraftView,
  GetDraftInstancesView, GetMasterManagementDataView, GetPoogiReasonDraftDataView, GetPoogiReasonMasterForMasterMgmtView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
- SaveCCRMasterDraftView, SaveCCRMasterTaskView, SaveCalendarMasterDraftView, SaveCalendarTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateCalendarMasterDraftView, UpdateUserwiseUIReportConfigurationView, 
+ SaveCCRMasterDraftView, SaveCCRMasterTaskView, SaveCalendarMasterDraftView, SaveCalendarTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView,GetAllReportDataView,DownloadReportFileView,GetAllPermission, GetMTOHeadersView, GetMTOPermissionDetailsView)
 
 urlpatterns = [
@@ -125,7 +125,6 @@ urlpatterns = [
     path('AddCalendarMaster/',AddCalendarMasterView.as_view(),name='Add Calendar Master to Plant Holiday List'),
     path('SaveCalendarMasterDraft/',SaveCalendarMasterDraftView.as_view(),name='Save Calendar Data Master draft'),
     path('GetCalendarMasterDraft/',GetCalendarMasterDraftView.as_view(),name='Get Calendar Master Draft data'),
-    path('UpdateCalendarMasterDraft/',UpdateCalendarMasterDraftView.as_view(),name='Update Calendar Master Draft'),
     path('GetAllPermission/',GetAllPermission.as_view(),name='Get All Permission'),
     path('DeleteDraft/',DeleteDraftView.as_view(),name='Delete Draft'),
     path('GetMTOHeaders/',GetMTOHeadersView.as_view(),name='Get MTO Permission Headers'),
