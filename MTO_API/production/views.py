@@ -2818,10 +2818,9 @@ class DeptWiseBMReportView(APIView):
                 added_on=date.today()
             ).order_by('-added_on').values('remark')[:1]
 
-            # Subquery for remarks with the maximum date less than today
             latest_remark_subquery = BMReportRemarks.objects.filter(
                 order=OuterRef('order'),
-                added_on__lt=date.today()
+                added_on__lte=datetime.now()
             ).order_by('-added_on').values('remark')[:1]
 
             # Annotate the queryset to get today's remark and the max date remark
@@ -2831,7 +2830,6 @@ class DeptWiseBMReportView(APIView):
             ).distinct()
             logger.info('Fetched today''s remark and latest remark for each order on BM report')
 
-            # Convert to list if needed or iterate directly
             remark_data = list(remarks)
             for data in remark_data:
                 if data['order'] not in order_remarks_map:
