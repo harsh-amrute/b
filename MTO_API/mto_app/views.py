@@ -4010,7 +4010,7 @@ class SaveCalendarMasterDraftView(APIView):
     def put(self, request):
         try:
             # read data sent in parameters
-            for data in request.data:
+            for data in request.data.get('data'):
                 user_name = data.get('unm')
                 user_id = data.get('uid')
                 param_master_id = data.get('mid')
@@ -4148,110 +4148,6 @@ class GetCalendarMasterDraftView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in GetCalendarMasterDraftView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-
-class UpdateCalendarMasterDraftView(APIView):
-    @swagger_auto_schema(
-        operation_description="Update Calendar Master Draft for Master Mgmt UI",
-        request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'did': openapi.Schema(type=openapi.TYPE_STRING, description='Draft instance id'),
-                    'cData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'rid': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Row Id of Particular Instance'),
-                                'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
-                                'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week'),
-                                'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
-                                'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
-                                'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
-                                'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
-                                'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
-                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
-                                'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
-                                'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
-                                'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
-                            },
-                            required=['rid','iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'err']
-                        )
-                    )
-                },
-                required=['did', 'cData']
-            )
-        ),
-        responses={
-            200: openapi.Response(description="Successful response"),
-            404: openapi.Response(description="No Record Found"),
-            400: openapi.Response(description="Bad Request"),
-        }
-    )
-        
-    
-    def put(self, request):
-        try:
-            # this api will update calendar draft saved
-            # read data sent in parameters
-            for data in request.data:
-                draft_instance_id = data.get('did')
-                calendar_data_to_be_updated = data.get('cData', [])
-            logger.info('Read parameters for API')
-         
-            draft_instance_to_update =[]
-            draft_instance = DraftInstances.objects.filter(draft_id=draft_instance_id).first()
-            logger.info('Fetched draft instance to be updated')
-            draft_instance.last_modified_on = datetime.now()
-            draft_instance_to_update.append(draft_instance)
-
-            plant_instances = PlantMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid plant instances')
-            ccr_instances = CCRMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid ccr instances')
-            calendar_draft_data_instances = CalendarMasterDraft.objects.filter(draft_instance_id=draft_instance_id)
-            logger.info('Fetched calendar draft data instances to be updated')
-
-            calendar_draft_instances_to_update = []
-            for calendar_data in calendar_data_to_be_updated:
-                calendar_draft_instance = calendar_draft_data_instances.filter(row_id = calendar_data['rid']).first()
-                calendar_draft_instance.is_week_day = calendar_data['iwkd']
-                calendar_draft_instance.day_of_week = calendar_data['dow']
-                calendar_draft_instance.holiday_start_date = calendar_data['sd']
-                calendar_draft_instance.holiday_end_date = calendar_data['ed']
-                calendar_draft_instance.is_working_day = calendar_data['iwd']
-                calendar_draft_instance.description = calendar_data['dsc']
-                calendar_draft_instance.repeatation_bucket = calendar_data['rb']
-                calendar_draft_instance.repeat_duration_in_weeks = calendar_data['rd']
-                calendar_draft_instance.ccr = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
-                calendar_draft_instance.plant = plant_instances.filter(plant_id = calendar_data['pl']).first()
-                calendar_draft_instance.error = calendar_data['err']
-                calendar_draft_instances_to_update.append(calendar_draft_instance)
-
-            fields_to_update_calendar_draft = {'is_week_day',
-                                             'day_of_week',
-                                             'holiday_start_date',
-                                             'holiday_end_date',
-                                             'is_working_day',
-                                             'description',
-                                             'repeatation_bucket',
-                                             'repeat_duration_in_weeks',
-                                             'ccr',
-                                             'plant',
-                                             'error'
-                                             }
-            with transaction.atomic():
-                DraftInstances.objects.bulk_update(draft_instance_to_update, ['last_modified_on'])
-                CalendarMasterDraft.objects.bulk_update(calendar_draft_instances_to_update, fields_to_update_calendar_draft)
-                logger.info('Updated draft instance and calendar draft data')
-
-
-            return api_response(msg='Calendar master draft updated successfully', status_code=status.HTTP_200_OK)
-
-        except Exception as e:
-            logger.error(f"Exception occurred UpdateCalendarMasterDraftView: {str(e)}")
-            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
 class GetAllPermission(APIView):
     def get(self, request):
