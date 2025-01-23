@@ -3100,16 +3100,14 @@ class AddPOOGIReasonMasterView(APIView):
 
             poogi_major_reason_master_tasks = TaskPoogiMajorReason.objects.filter(task_instance_id = task_instance_id) #all major reasons against this tasks
             logger.info('Fetched all major reasons against this task instance')
-           
+            
             #update POOGIMajorReason # no need to send poogi reason data # get poogi reason data from poogi major reason task table and insert into Poogi major Reason
-            max_maj_r_id =  POOGIMajorReason.objects.order_by('major_reason_id').last().major_reason_id
-            logger.info('Fetched max major reason id from POOGIMajorReason Master')
-
-            # set new buffer id
-            if max_maj_r_id:
-                new_maj_r_id = max_maj_r_id + 1
-            else:
-                new_maj_r_id = 1
+            poogi_major_reason_count = POOGIMajorReason.objects.count()
+            max_maj_r_id = 0
+            if 0 < poogi_major_reason_count:
+                max_maj_r_id =  POOGIMajorReason.objects.order_by('major_reason_id').last().major_reason_id
+                logger.info('Fetched max major reason id from POOGIMajorReason Master')
+            new_maj_r_id = max_maj_r_id + 1
 
             fields_to_update_poogi_reason_tasks = {'is_approved',
                                                    'approver_id',
@@ -3133,7 +3131,7 @@ class AddPOOGIReasonMasterView(APIView):
                     min_reason_id_list.append(minR['mintid'])
 
             minor_reason_tasks = TaskPoogiMinorReason.objects.filter(id__in = min_reason_id_list)
-
+            
             #start creating major minor reasons and update their statuses in respective table
             approved_major_reason_count = 0
             with transaction.atomic():
@@ -3181,7 +3179,7 @@ class AddPOOGIReasonMasterView(APIView):
                             logger.info('major reason created')
                             major_reason_instance = POOGIMajorReason.objects.filter(major_reason_id = new_maj_r_id).first()                            
                         major_reason_task.is_approved = True
-                        major_reason_task.status = task_action_status_instance_Approved 
+                        major_reason_task.status = task_action_status_instance_Approved
                                                
                     else:
                         major_reason_task.is_approved = False
@@ -3213,15 +3211,16 @@ class AddPOOGIReasonMasterView(APIView):
                                             major_reason = major_reason_instance
                                 )
                                 min_reasons_to_create.append(min_reason_to_create)
-
+                                
                             approved_min_r_cnt +=1                            
                             minor_reason_task.is_approved = True
                             minor_reason_task.status = task_action_status_instance_Approved                            
                         else: 
                             minor_reason_task.is_approved = False
                             minor_reason_task.status = task_action_status_instance_Rejected
-                        minor_reason_tasks_to_update.append(minor_reason_task)                    
-
+                            
+                        minor_reason_tasks_to_update.append(minor_reason_task)
+                        
                     if (reason['ie'] is True) and (reason['id'] or reason['iu'] is False) and (reason['ia'] is False):
                         if approved_min_r_cnt < len(reason['minData']):
                             major_reason_task.is_approved = False
@@ -3251,9 +3250,7 @@ class AddPOOGIReasonMasterView(APIView):
                     POOGIMinorReason.objects.bulk_update(minor_reasons_to_be_deleted, ['is_valid'])
                 if 0 < len(minor_reason_tasks_to_update):
                     TaskPoogiMinorReason.objects.bulk_update(minor_reason_tasks_to_update, fields_to_update_poogi_reason_tasks)
-                logger.info('Major Minor reasons task created/updated/deleted')
-
-                    
+                logger.info('Major Minor reasons task created/updated/deleted')                    
 
                 #update task Instance
                 task_instances = []
