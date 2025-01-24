@@ -2495,6 +2495,7 @@ class BatchwiseOrderAllocation(models.Model):
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50)
     open_po = models.DecimalField(max_digits=13, decimal_places=3)
+    purchase_gap = models.DecimalField(max_digits=13, decimal_places=3, null = True)
  
     class Meta:
         db_table = 'Batchwise_OrderAllocation'
@@ -2549,6 +2550,7 @@ class BatchwiseComponentAllocation(models.Model):
     simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
     open_po = models.DecimalField(max_digits=13, decimal_places=3)
     item_srl_no = models.CharField(max_length=100)
+    purchase_gap = models.DecimalField(max_digits=13, decimal_places=3, null=True)
 
     class Meta:
         db_table = 'Batchwise_ComponentAllocation'

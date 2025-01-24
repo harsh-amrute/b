@@ -836,7 +836,7 @@ def apply_filter_condtion_to_dict_data(data, attribute_name, attribute_condtion)
                 elif op == 'hv':  
                     if field_value is not None:
                         filtered_data.append(record)
-                elif is_field_value_numeric and is_val_numeric and lookup in numeric_comparator:
+                elif is_field_value_numeric or is_val_numeric and lookup in numeric_comparator:
                     field_value = float(field_value) if '.' in str(field_value) else int(field_value)
                     val = float(val) if '.' in str(val) else int(val)
                     filtered_data = comparater_for_numeric_field(field_value,val,filtered_data,record,op)
