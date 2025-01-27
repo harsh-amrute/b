@@ -43,7 +43,7 @@ stages:
             displayName: "Copy Backend Files to Staging Directory"
           - script: |
               echo "Contents of Staging Directory:"
-              dir "C:\agent\_work\b2\MTO_Backend"
+              dir "F:\VflowMTO_Backend_Pipeline"
             displayName: "Verify Staging Directory"
           - task: PublishBuildArtifacts@1
             inputs:
