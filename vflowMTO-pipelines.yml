@@ -26,15 +26,15 @@ stages:
             displayName: "Setup Backend Environment"
           - script: |
               echo "Cleaning up staging directory if it exists..."
-              IF EXIST "C:\agent\_work\b2" (
-                RMDIR /S /Q "C:\agent\_work\b2"
+              IF EXIST "C:\agent\_work\b2\MTO_Backend" (
+                RMDIR /S /Q "C:\agent\_work\b2\MTO_Backend"
               ) ELSE (
                 echo "No existing directory to delete."
               )
-              mkdir "C:\agent\_work\b2"
+              mkdir "C:\agent\_work\b2\MTO_Backend"
             displayName: "Cleanup and Prepare Staging Directory"
           - script: |
-              robocopy MTO_API "C:\agent\_work\b2" /E /XD venv
+              robocopy MTO_API "C:\agent\_work\b2\MTO_Backend" /E /XD venv
               IF %ERRORLEVEL% LSS 8 (
                 EXIT 0
               ) ELSE (
@@ -43,10 +43,10 @@ stages:
             displayName: "Copy Backend Files to Staging Directory"
           - script: |
               echo "Contents of Staging Directory:"
-              dir "C:\agent\_work\b2"
+              dir "C:\agent\_work\b2\MTO_Backend"
             displayName: "Verify Staging Directory"
           - task: PublishBuildArtifacts@1
             inputs:
-              PathtoPublish: 'C:\agent\_work\b2'
+              PathtoPublish: 'C:\agent\_work\b2\MTO_Backend'
               ArtifactName: 'VflowMTObackend'
             displayName: "Publish Backend Build Artifacts"
