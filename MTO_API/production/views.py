@@ -2294,7 +2294,7 @@ class GetLineCCRDetailsView(APIView):
     )
     def post(self,request):
         try:
-            order_keys = request.data
+            order_keys = request.data.get('data')
             if not order_keys:
                 return api_response(msg='The array of order keys cannot be empty',status_code=status.HTTP_400_BAD_REQUEST)
             line_ccr_details = LineCCRDetails.objects.filter(order__in = order_keys).values('order','order_load','ccr','pending_ccr_qty','route')

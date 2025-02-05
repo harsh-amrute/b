@@ -2364,6 +2364,11 @@ class MTOPermissionDetails(models.Model):
 
     class Meta:
         db_table = 'MTO_Permission_Details'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["level1", "level2", "level3"], name="pk_mto_permission_details"
+            )
+        ]
 
     def __str__(self):
         return f'{self.permission_details_id} - {self.details}'
