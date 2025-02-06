@@ -3209,7 +3209,13 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     kit_status = "PK"
                 order_info = orders_dict.get((order_id, line_item), {})
 
-                kits_before_simulation = round(order_info.get('total_qty') * (allocation / cum_ord_qty),0)
+                allocation = Decimal(allocation)  
+                cum_ord_qty = Decimal(cum_ord_qty)  
+
+                if cum_ord_qty == 0: 
+                    kits_before_simulation = 0  
+                else:
+                    kits_before_simulation = round(order_info.get('total_qty') * (allocation / cum_ord_qty), 0)
                 
                 item_description = sku_descriptions.get(order_info.get('item'), "Description not found")
                 item_code = order_info.get('item')
