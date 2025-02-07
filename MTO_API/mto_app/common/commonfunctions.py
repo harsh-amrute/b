@@ -967,12 +967,30 @@ def DataPermissionGenerator(product_permission, location_permission):
                 if header not in permission_header_with_data_list[attribute_type]:
                     permission_header_with_data_list[attribute_type][header] = []
                 permission_details_data_list = permission_details_with_type_map.get(permission_id)
-                permission_header_with_data_list[attribute_type][header] = list(set(
-                    [data[permission_levels.get(index + 1).value] for data in permission_details_data_list if
-                     data[permission_levels.get(index + 1).value] is not None]))
+                data_set = set()
+                for data in permission_details_data_list:
+                    if data[permission_levels.get(index + 1).value] is not None:
+                        if data[permission_levels.get(index + 1).value].isdigit():
+                            data_set.add(int(data[permission_levels.get(index + 1).value]))
+                        elif check_floating(data[permission_levels.get(index + 1).value]):
+                            data_set.add(float(data[permission_levels.get(index + 1).value]))
+                        elif data[permission_levels.get(index + 1).value].lower() == 'true':
+                            data_set.add(True)
+                        elif data[permission_levels.get(index + 1).value].lower() == 'false':
+                            data_set.add(False)
+                        else:
+                            data_set.add(data[permission_levels.get(index + 1).value])
+                permission_header_with_data_list[attribute_type][header] = list(data_set)
         
         logger.info("Generated permission  details with header and its  data for filtering")
         return permission_header_with_data_list
     else:
         logger.warning("No permission types found.")
         return {}
+
+def check_floating(value):
+    try:
+        float(value)
+        return True
+    except ValueError:
+        return False
