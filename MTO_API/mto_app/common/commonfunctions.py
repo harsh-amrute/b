@@ -994,3 +994,8 @@ def check_floating(value):
         return True
     except ValueError:
         return False
+
+def sort_color_priority(entry):
+    cp_dict = entry["cp"][0]
+    color_order = ["B", "R", "Y", "G", "W", "Bl"]
+    return tuple(-cp_dict.get(color, 0) for color in color_order)
