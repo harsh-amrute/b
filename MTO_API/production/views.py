@@ -3217,6 +3217,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 else:
                     kits_before_simulation = round(order_info.get('total_qty') * (allocation / cum_ord_qty), 0)
                 
+                if kits_before_simulation <=0 :
+                    continue
                 item_description = sku_descriptions.get(order_info.get('item'), "Description not found")
                 item_code = order_info.get('item')
                 batch_size = batch_size_data.get((item_code), 1)
