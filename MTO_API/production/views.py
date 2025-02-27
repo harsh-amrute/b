@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,
-filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, getOTIFStatusValue,DataPermissionFilter,GetUserDetails)
+filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData)
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -630,6 +630,8 @@ class GetOrdersForDDQView(APIView):
                 filter_condition = {'due_date__isnull': True}
             else:
                 filter_condition = {}
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Permission data is fetched from the payload')
 
             orders_for_scheduling = OrderData.objects.filter(**filter_condition, vf_order_type = 'MTO').values(
                 'order_id', 'line_id', 'order_key', 'item__attributes', 'item__item_code',
@@ -648,8 +650,11 @@ class GetOrdersForDDQView(APIView):
                         )
                     )
                 ).order_by('-in_batchwise_allocation', 'expected_due_date', 'order_id').distinct()
-
             logger.info('Fetched the orders for scheduling')
+            
+            orders_for_scheduling = DataPermissionFilterForOrderData(orders_for_scheduling,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
+
             orders_for_scheduling = filter_order_data_by_params(orders_for_scheduling, filter_data)
             order_keys = [order['order_key'] for order in orders_for_scheduling]
             buffer_data = OrderBufferMapping.objects.filter(order__in=order_keys).values(
@@ -1425,11 +1430,18 @@ class OrdersAtRiskView(APIView):
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
+
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Permission data is fetched from the payload')
+            
             # Fetch impacted orders (orders with red and black color)
             order_details = OrderData.objects.filter(color__in = ['Red','Black']).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values(
                 'color', 'bpp', 'plant__plant_name', 'dept__dept_name', 'order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 'total_qty',
                 'major_reason__major_reason_desc', 'minor_reason__minor_reason_desc', 'customer__cust_code', 'customer__cust_name','dept__dept_id','order_value','ccr__ccr_id'
             ).order_by('-bpp')
+
+            order_details = DataPermissionFilterForOrderData(order_details,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
 
             order_details = filter_order_data_by_params(order_details,filter_data)
             logger.info('Filtered order details fetched successfully')
@@ -2072,6 +2084,9 @@ class DynamicReleaseView(APIView):
             else:
                 filter_condition = {}
 
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Permission data is fetched from the payload')
+
             order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False,vf_order_type = 'MTO').exclude(**filter_condition).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name',
             'due_date','planned_release_date','actual_released_date',
             'order_entry_date','bpp','color','dept__dept_id',
@@ -2081,6 +2096,9 @@ class DynamicReleaseView(APIView):
             'delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name','order_attributes','line_order_attributes').order_by('-bpp','order_id')
             logger.info('Fetched the MTO Order data')
             
+            order_data = DataPermissionFilterForOrderData(order_data,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
+
             if not order_data:
                 return api_response(msg="There is no order  available for release",status_code=status.HTTP_200_OK)
 
@@ -2553,11 +2571,16 @@ class GetOrderBalanceView(APIView):
             headers =  filter_data.get('headers',{})
             response_data = []
             # bpp is null is for temporary
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Permission data is fetched from the payload')
+
             orders = OrderData.objects.filter(is_line_finished = False, is_rm_released = True, trailing_dept__isnull=False).values('color',
             'bpp', 'plant__plant_name', 'order_id', 'order_type__desc', 'line_id', 'item_id', 'item__item_description', 'total_qty','dept__dept_id',
             'customer__cust_code', 'customer__cust_name', 'ccr__ccr_id', 'ccr__ccr_name', 'order_key','order_value','item__item_code',
             'trailing_dept__dept_name', 'trailing_dept__dept_id', 'order_type__order_type').order_by('-bpp')
             logger.info("Orders fetched successfully")
+            orders = DataPermissionFilterForOrderData(order,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
 
             orders = filter_order_data_by_params(orders,filter_data)
 
@@ -2747,8 +2770,9 @@ class DeptWiseBMReportView(APIView):
                 filter_data = request.data
             else:
                 filter_data = None
-            
-            product_permissions,location_permissions,is_admin = GetUserDetails(data)
+            data_for_permission = request.data
+            product_permissions,location_permissions,is_admin = GetUserDetails(data_for_permission)
+            logger.info('Permission data is fetched from the payload')
             # Query the required fields from OrderData
             order_data = OverallBMReport.objects.all().values(
                         'order_id','line_id','order_key',  'item_code', 'plant_id',  
@@ -2767,7 +2791,9 @@ class DeptWiseBMReportView(APIView):
                         )
                     )
                 ).order_by('-in_batchwise_allocation', '-bpp', 'order_id')
-            # order_data = DataPermissionFilter(order_data,product_permissions,location_permissions,is_admin)  #currently commented because data generation for the permissions details is still pending in the Engine
+            order_data = DataPermissionFilter(order_data,product_permissions,location_permissions,is_admin)  #currently commented because data generation for the permissions details is still pending in the Engine
+            logger.info('Filtered the order data based on the permissions of the user')
+
             order_batch_details_map = {data['order_key'] : data for data in OrderBatchDetails.objects.filter(order_key__in=[data['order_key'] for data in order_data]).values('order_key')}
             dept_ids = [data['dept_id'] for data in order_data]
             dept_names_map = { data['dept_id'] : data['dept_name'] for data in DeptMaster.objects.filter(dept_id__in=dept_ids).values('dept_id','dept_name')}
@@ -3114,7 +3140,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
             excluded_orders = ExcludedOrders.objects.values('line_item','order_id')
             excluded_order_ids = [data['order_id'] for data in excluded_orders]
             exluded_line_ids = [data['line_item'] for data in excluded_orders]
-
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Permission data is fetched from the payload')
             # Fetch necessary fields using only
             orders = OrderData.objects.exclude(order_id__in = excluded_order_ids,line_id__in = exluded_line_ids).filter(is_rm_released=False,route__isnull = False).only('order_id', 'line_id').values('order_id', 'line_id', 'item',
              'total_qty', 'color', 'due_date','route',
@@ -3124,6 +3151,9 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
 
              )
             logger.info('Fetched Orders data records')
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
+
             orders = filter_order_data_by_params(orders,filter_data)
 
             # Create a dictionary for quick lookups
@@ -3683,6 +3713,9 @@ class STPLandFullkitInDaysView(APIView):
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{})
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Permission data is fetched from the payload')
+
             # Fetch order (fg) data
             orders = OrderData.objects.filter(is_rm_released = True).values('order_id', 'vf_order_type', 'line_id', 'item_id', 'item__item_description', 
                 'total_qty', 'pending_qty', 'is_rm_released', 'plant__plant_name', 'dept__dept_name','item__item_code','dept__dept_id','customer__cust_code','customer__cust_name',
@@ -3696,6 +3729,8 @@ class STPLandFullkitInDaysView(APIView):
                     )
                 ).order_by('-in_batchwise_allocation', 'order_id').distinct()
             logger.info("Order data fetched successfully")
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
 
             orders = filter_order_data_by_params(orders,filter_data)
 
@@ -4160,12 +4195,16 @@ class GetElapsedTimeDataView(APIView):
             order_id_set = set(data['order_key'] for data in order_wip_details_of_past_week)
             elapsed_days_details_for_dept = order_wip_details.filter(order_key__in = order_id_set)
             logger.info('Fetched the data for last 7 days for grid')
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Fetched the user details for the permissions')
 
             order_data = ClosedOrders.objects.filter(order_key__in = order_id_set).values('bpp','order_type__desc','plant','plant__plant_name',
             'line_id','item__item_code','total_qty','due_date','item__item_description','vf_order_type',
             'customer__cust_name','customer__cust_code','ccr__ccr_id','dept__dept_id','order_value',
             'order_id','order_key','color','closure_date','pending_qty')
-            
+            order_data = DataPermissionFilterForOrderData(order_data,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
+
             #Applying filters to the closed orders
             order_data = filter_order_data_by_params(order_data,filter_data)
 
@@ -4272,11 +4311,14 @@ class GetElapsedTimeDataView(APIView):
                 logger.info('Fetched the previous 1 month data for analysis')
 
                 order_keys_for_history_data = [data['order_key'] for data in elapsed_days_data_for_dept_for_last_four_weeks]
+
                 order_data_for_previous_month = ClosedOrders.objects.filter(order_key__in = order_keys_for_history_data).values('bpp','order_type__desc','plant','plant__plant_name',
                 'line_id','item__item_code','total_qty','due_date','item__item_description','vf_order_type',
                 'customer__cust_name','customer__cust_code','ccr__ccr_id','dept__dept_id','order_value',
                 'order_id','order_key','color','closure_date','pending_qty')
                 logger.info('Fetched the previous 1 month order data for analysis')
+                order_data_for_previous_month = DataPermissionFilterForOrderData(order_data_for_previous_month,product_permissions,location_permissions,is_admin)
+                logger.info('Filtered the closed order data based on the permissions of the user')
                 order_data_for_previous_month = filter_order_data_by_params(order_data_for_previous_month,filter_data)
 
                 order_plant_map_for_history_data = {data['order_key'] : data['plant__plant_name'] for data in order_data_for_previous_month}
@@ -4539,6 +4581,9 @@ class LeadTimeForOrdersView(APIView):
             three_months_ago_date = today - relativedelta(months=3)
             three_months_ago_date = three_months_ago_date.replace(day=1)
             filter_data = request.data
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Permission data is fetched from the payload')
+
             closed_orders = ClosedOrders.objects.filter(
                 actual_released_date__isnull=False,
                 closure_date__range=[three_months_ago_date, today]
@@ -4549,7 +4594,10 @@ class LeadTimeForOrdersView(APIView):
                 'line_order_attributes', 'item_attributes', 'customer_attributes','pending_qty','expected_due_date'
             ).annotate(lead_time=ExpressionWrapper(F('closure_date') - F('actual_released_date'), output_field=DurationField()))
             logger.info('Fetch the closed order data')
-
+            
+            closed_orders = DataPermissionFilterForOrderData(closed_orders,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the closed order data based on the permissions of the user')
+            
             #Applying filter on the closed order data
             closed_orders = filter_order_data_by_params(closed_orders,filter_data)
 

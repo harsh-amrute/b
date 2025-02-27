@@ -4,7 +4,7 @@ import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params, getOTIFStatusValue
+from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params, getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
@@ -65,6 +65,9 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
 
             filter_data = request.data
             colors_of_orders = ['Black']
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Permission data is fetched from the payload')
+
             order_data = OrderData.objects.filter(**filter_condition, color__in=colors_of_orders).values(
                 'order_id', 'line_id', 'order_key', 'item', 'ccr__ccr_id', 'item__item_description',
                 'item__item_code', 'plant', 'plant__plant_name', 'due_date', 'planned_release_date',
@@ -72,6 +75,8 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                 'major_reason', 'minor_reason', 'allocated_fg', 'vf_order_type', 'color', 'dept__dept_id'
             )
             logger.info('Fetched the data for the delayed orders')
+            order_data = DataPermissionFilterForOrderData(order_data, product_permissions, location_permissions, is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
 
             order_data = filter_order_data_by_params(order_data, filter_data)
 
@@ -82,6 +87,8 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                 'major_reason', 'minor_reason', 'allocated_fg', 'closure_date', 'vf_order_type', 'color', 'dept__dept_id'
             )
             logger.info('Fetched the order history data')
+            closed_order_data = DataPermissionFilterForOrderData(closed_order_data, product_permissions, location_permissions, is_admin)
+            logger.info('Filtered the closed order data based on the permissions of the user')
 
             closed_order_data = filter_order_data_by_params(closed_order_data, filter_data)
 
@@ -331,6 +338,7 @@ class GetOTIFAnalysisView(APIView):
                 filter_data = request.data
             else:
                 filter_data = None
+            data_permission_data = request.data
             graphflag = request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             export = request.GET.get('export')
@@ -355,6 +363,8 @@ class GetOTIFAnalysisView(APIView):
                 from_month = todays_date - relativedelta(months=2)
                 from_date = from_month.replace(day=1)
                 to_date = todays_date
+            product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
+            logger.info('Permission data is fetched from the payload')
 
             orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date]).values('bpp', 'ccr', 'dept').annotate(plnt = F('plant__plant_name'),
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
@@ -362,6 +372,9 @@ class GetOTIFAnalysisView(APIView):
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
                 pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ov = F('order_value'))
             logger.info('orders data fetched successfully')
+
+            orders = DataPermissionFilterForOrderData(orders, product_permissions, location_permissions, is_admin,True)
+            logger.info('Filtered the closed order data based on the permissions of the user')
 
             if filter_data:
                 orders = filter_closed_orders_data_by_params(orders,filter_data)
@@ -694,6 +707,7 @@ class GetOTandIFAnalysisView(APIView):
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
+            data_permission_data = request.data
             # Get the current date
             todays_date = datetime.now().date()
 
@@ -711,13 +725,18 @@ class GetOTandIFAnalysisView(APIView):
                 from_month = todays_date - relativedelta(months=2)
                 from_date = from_month.replace(day=1)
                 to_date = todays_date
-                
+            product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
+            logger.info('Permission data is fetched from the payload')
+
             orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date]).values('bpp').annotate(plnt = F('plant__plant_name'),
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
                 pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'))
             logger.info('orders data fetched successfully')
+
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin,True)
+            logger.info('Filtered the closed order data based on the permissions of the user')
 
             if filter_data:
                 orders = filter_closed_orders_data_by_params(orders,filter_data)
@@ -1297,8 +1316,10 @@ class TopFailureReasonsView(APIView):
             graphflag = request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             todays_date = datetime.now().date()
-
+            data_permission_data = request.data
             total_records_to_display = int(DBRSettings.objects.get(flag="TopFailureReasons").value)
+            product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
+            logger.info('Permission data is fetched from the payload')
 
             orders = ClosedOrders.objects.exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp', 'ccr', 'dept').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
                 ot = F('order_type__desc'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
@@ -1306,6 +1327,8 @@ class TopFailureReasonsView(APIView):
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), 
                 min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'), ov = F('order_value'))
             logger.info('orders data fetched successfully')
+            orders = DataPermissionFilterForOrderData(orders, product_permissions, location_permissions, is_admin,True)
+            logger.info('Filtered the closed order data based on the permissions of the user')
 
             if filter_data:
                 orders = filter_closed_orders_data_by_params(orders, filter_data)
@@ -1419,19 +1442,25 @@ class TrendOfFailureReasonsView(APIView):
                 filter_data = request.data
             else:
                 filter_data = None
+            
+            data_permission_data = request.data
             todays_date = datetime.now().date()
             first_day_of_current_month = todays_date.replace(day=1)
             first_day_of_initial_past_month = first_day_of_current_month - relativedelta(months=4)
             
             last_day_of_past_month = first_day_of_current_month - relativedelta(days=1)
-            
+            product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
+            logger.info('Data permissions fetched successfully')
+
             orders = ClosedOrders.objects.filter(closure_date__range = [first_day_of_initial_past_month, todays_date]).exclude(major_reason_id__isnull=True, minor_reason_id__isnull=True).values('bpp', 'ccr', 'dept').annotate(plnt = F('plant__plant_name'),oid = F('order_id'), 
                 lid = F('line_id'), pqty = F('pending_qty'), cdt = F('closure_date'), clr = F('color'), 
                 id = F('item__item_description'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 mjr = F('major_reason__major_reason_desc'), mnr = F('minor_reason__minor_reason_desc'), 
                 dd = F('due_date'), ov = F('order_value'), ot = F('order_type__desc'), ic = F('item__item_code'))
             logger.info('orders data fetched successfully')
-
+            orders = DataPermissionFilterForOrderData(orders, product_permissions,location_permissions,is_admin,True)
+            logger.info('Filtered the closed order data based on the permissions of the user')
+            
             if filter_data:
                 orders = filter_closed_orders_data_by_params(orders, filter_data)
 

@@ -7,7 +7,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -71,7 +71,7 @@ class ProcurementPlanningView(APIView):
                 headers = filter_data.get('headers',{}) if filter_data else None
             else:
                 filter_data = None
-
+            data = request.data
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
             report_name = request.GET.get('report_name')
@@ -85,10 +85,15 @@ class ProcurementPlanningView(APIView):
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
+            product_permissions,location_permissions,is_admin = GetUserDetails(data)
+            logger.info('Permission data is fetched from the payload')
             # Fetch OrderData for filter
             orders = OrderData.objects.filter(actual_released_date__lte=release_date).values_list('order_id', 'line_id',
                 'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
                 'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code')
+            
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
 
             if filter_data:
                 orders = filter_order_data_by_params(orders, filter_data)
@@ -591,11 +596,17 @@ class GetOpenSOSummaryDataView(APIView):
                 filter_data = request.data
             else:
                 filter_data = None
-
+            data = request.data
+            product_permissions,location_permissions,is_admin = GetUserDetails(data)
+            logger.info('Permission data is fetched from the payload')
             # from ccr_id all params are required for filter api
             orders = OrderData.objects.exclude(color__isnull=True).values('order_id', 'line_id','color', 'customer','order_value','due_date',
                 'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description', 'dept__dept_id', 
                 'vf_order_type', 'item__item_code')
+
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
+            
             order_ids = [order['order_id'] for order in orders]
             distinct_order_ids = set(order_ids)
             logger.info("Fetched no of orders")
@@ -1082,15 +1093,21 @@ class GetMaterialRequirementDataView(APIView):
 
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
-
+            data = request.data
             if not release_date:
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            product_permissions,location_permissions,is_admin = GetUserDetails(data)
+            logger.info('Permission data is fetched from the payload')  
 
             # from ccr_id field all are required for filter api
             orders = OrderData.objects.filter(planned_release_date__lte=release_date).values('order_id', 'line_id', 'color', 'planned_release_date',
                 'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
                 'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code')
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
+
             order_color_map = {(order['order_id'], order['line_id']): order['color'] for order in orders}
             logger.info("Fetched no of orders")
 
@@ -1265,15 +1282,19 @@ class GetMaterialRequirementDayWiseDataView(APIView):
 
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
-
+            data = request.data
             if not release_date:
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
-
+            product_permissions,location_permissions,is_admin = GetUserDetails(data)
+            logger.info('Permission data is fetched from the payload')
             # from ccr_id field all are required for filter api
             orders = OrderData.objects.filter(planned_release_date = release_date).values('order_id', 'line_id', 'color', 'planned_release_date',
                 'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
                 'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code')
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
+
             order_color_map = {(order['order_id'], order['line_id']): order['color'] for order in orders}
             logger.info("Fetched no of orders")
 
@@ -1439,10 +1460,17 @@ class GetProdDataForRMPMCoverageView(APIView):
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
             ninety_days_from_today = date.today() + timedelta(days=90)
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
+            logger.info('Permission data is fetched from the payload')
+
             orders = OrderData.objects.filter(is_rm_released = False,planned_release_date__lte = ninety_days_from_today).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
             'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name','order_value','dept__dept_id','dept__dept_name',
             'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_code','item__item_description','line_id','total_qty').order_by('-bpp')
             logger.info('Orders fetched from the orderData')
+            
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
+
             #Applying filters to the orderData
             orders = filter_order_data_by_params(orders,filter_data)
 
@@ -1709,11 +1737,17 @@ class ExpiditingRMAndSupplierView(APIView):
             if int(rm_horizon)>maxAllowedHorizon or int(sup_horizon)>maxAllowedHorizon:
                     return api_response(msg="Data beyond 90 days cannot be shown",status_code=status.HTTP_400_BAD_REQUEST)
 
-            horizon_date = date.today() + timedelta(days=int(rm_horizon if rm_flag else sup_horizon))          
+            horizon_date = date.today() + timedelta(days=int(rm_horizon if rm_flag else sup_horizon))
+            product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)   
+            logger.info('Permission data is fetched from the payload')
+
             orders = OrderData.objects.filter(planned_release_date__lte = horizon_date,planned_release_date__gte = date.today(),is_rm_released = False).values('order_id','item','line_id','ccr__ccr_id',
             'customer__cust_code','customer__cust_name','plant__plant_name','item__item_description',
             'dept__dept_id','order_value','vf_order_type','item__item_code') 
             logger.info('Order data is fetched from the order data model')
+            
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
+            logger.info('Filtered the order data based on the permissions of the user')
 
             #Applying filter for orders
             orders = filter_order_data_by_params(orders,filter_data)
@@ -2050,7 +2084,7 @@ class GetDayWiseCoverageView(APIView):
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
             report_name = request.GET.get('report_name')
-
+            data_for_permission = request.data
             response_data = []
             planned_release_date = None
             from_date = None
@@ -2098,9 +2132,15 @@ class GetDayWiseCoverageView(APIView):
                     daywise_coverage_orders_with_details = get_daywise_coverage_history_orders_details(daywise_coverage_orders)
                     logger.info("Fetched latest order details successfully")
             if filter_for_order_data:
+                product_permissions,location_permissions,is_admin = GetUserDetails(data_for_permission)
+                logger.info('Permission data is fetched from the payload')
+
                 order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).values('order_id',
                     'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description', 'total_qty', 'due_date', 'color').annotate(kit_status=Value(None, output_field=CharField())
                     , plant = F('plant__plant_id'))
+                order_data_orders = DataPermissionFilterForOrderData(order_data_orders,product_permissions,location_permissions,is_admin)
+                logger.info('Filtered the order data based on the permissions of the user')
+                
             if order_data_orders and daywise_coverage_orders_with_details:
                 all_orders = daywise_coverage_orders_with_details.union(order_data_orders)
             elif order_data_orders and not daywise_coverage_orders_with_details:
