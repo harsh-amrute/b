@@ -10,13 +10,13 @@ from mto_app.models import *
 import logging
 import re
 import numpy as np
-from django.db.models import Q
+from django.db.models import Q, JSONField
 from dateutil.relativedelta import relativedelta
 from django.core.exceptions import FieldError
 import pandas as pd
 from io import BytesIO
 from django.http import FileResponse
-from mto_app.utils import OTIFTags
+from mto_app.utils import OTIFTags,PermissionLevel
 
 
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
@@ -836,7 +836,7 @@ def apply_filter_condtion_to_dict_data(data, attribute_name, attribute_condtion)
                 elif op == 'hv':  
                     if field_value is not None:
                         filtered_data.append(record)
-                elif is_field_value_numeric and is_val_numeric and lookup in numeric_comparator:
+                elif is_field_value_numeric or is_val_numeric and lookup in numeric_comparator:
                     field_value = float(field_value) if '.' in str(field_value) else int(field_value)
                     val = float(val) if '.' in str(val) else int(val)
                     filtered_data = comparater_for_numeric_field(field_value,val,filtered_data,record,op)
@@ -873,3 +873,129 @@ def getOTIFStatusValue(tag):
         case _:
             return "Invalid tag value"
 
+def GetUserDetails(data):
+    product_permissions = data.get('product_permissions')
+    location_permissions = data.get('location_permissions')
+    is_admin = data.get('user').get('is_admin')
+    return product_permissions,location_permissions,is_admin
+
+def filter_data_with_attached_permissions(queryset, filter_conditions):
+    if filter_conditions:
+        logger.debug("Applying attached permissions filter with conditions")
+        model_fields = {f.name: f for f in queryset.model._meta.get_fields()}
+        for column_name, column_data in filter_conditions.items():
+            if column_name in model_fields and isinstance(model_fields[column_name], JSONField):
+                for key, value_list in column_data.items():
+                    if isinstance(value_list, list):
+                        queryset = queryset.filter(**{f'{column_name}__{key}__in': value_list})
+                    else:
+                        queryset = queryset.filter(**{f'{column_name}__{key}': value_list})
+            elif column_name not in model_fields:
+                for key, value_list in column_data.items():
+                    if isinstance(value_list, list) and key in model_fields:
+                        queryset = queryset.filter(**{f'{key}__in': value_list})
+        
+        if queryset.exists():
+            logger.debug("Filtered queryset exists")
+            return queryset
+        else:
+            logger.debug("Filtered queryset does not exist")
+            return queryset.none()
+    else:
+        logger.debug("No filter conditions provided")
+        return queryset.none()
+
+def DataPermissionFilter(queryset, product_permission, location_permission, is_admin=False):
+    if is_admin:
+        logger.info("Skipping permission filter for admin user.")
+        return queryset
+    
+    generated_permissions = DataPermissionGenerator(product_permission, location_permission)
+    
+    if generated_permissions:
+        queryset = filter_data_with_attached_permissions(queryset, generated_permissions)
+        return queryset
+    else:
+        logger.warning("No permissions generated.")
+        return None
+
+def DataPermissionGenerator(product_permission, location_permission):
+    permission_levels = {
+        1: PermissionLevel.Level1,
+        2: PermissionLevel.Level2,
+        3: PermissionLevel.Level3
+    }
+    all_permissions_id = []
+    
+    if isinstance(product_permission, list) and isinstance(location_permission, list):
+        all_permissions_id = product_permission + location_permission
+    logger.debug("Permission ids for product and location")
+    
+    permission_details = MTOPermissionDetails.objects.filter(permission_details_id__in=list(all_permissions_id)).values()
+    permission_type = permission_details.values_list('mto_permission_type_id', flat=True).distinct()
+    
+    logger.debug("mto permission details has been fetched")
+    
+    permissionn_type_master_data = MTOPermissionType.objects.values()
+    permission_type_map_master_map = {data['type_id']: data for data in permissionn_type_master_data}
+    permission_details_with_type_map = {}
+
+    logger.debug("mto permission type details has been fetched")
+
+    for permission in permission_details:
+        if permission['mto_permission_type_id'] not in permission_details_with_type_map:
+            permission_details_with_type_map[permission['mto_permission_type_id']] = []
+        permission_details_with_type_map[permission['mto_permission_type_id']].append(permission)
+    
+    if permission_type:
+        permission_headers = MTOPermissionHeader.objects.filter(mto_permission_type__in=permission_type).values(
+            'mto_permission_type_id', 'header_name', 'mapped_attribute', 'level').order_by('level')
+        permission_header_map = {}
+        
+        for header in permission_headers:
+            if header['mto_permission_type_id'] not in permission_header_map:
+                permission_header_map[header['mto_permission_type_id']] = []
+            permission_header_map[header['mto_permission_type_id']].append(header['mapped_attribute'])
+        
+        permission_header_with_data_list = {}
+        
+        for permission_id, permission_headers in permission_header_map.items():
+            attribute_type = permission_type_map_master_map.get(permission_id).get('mapped_attribute_type')
+            if attribute_type not in permission_header_with_data_list:
+                permission_header_with_data_list[attribute_type] = {}
+            for index, header in enumerate(permission_headers):
+                if header not in permission_header_with_data_list[attribute_type]:
+                    permission_header_with_data_list[attribute_type][header] = []
+                permission_details_data_list = permission_details_with_type_map.get(permission_id)
+                data_set = set()
+                for data in permission_details_data_list:
+                    if data[permission_levels.get(index + 1).value] is not None:
+                        if data[permission_levels.get(index + 1).value].isdigit():
+                            data_set.add(int(data[permission_levels.get(index + 1).value]))
+                        elif check_floating(data[permission_levels.get(index + 1).value]):
+                            data_set.add(float(data[permission_levels.get(index + 1).value]))
+                        elif data[permission_levels.get(index + 1).value].lower() == 'true':
+                            data_set.add(True)
+                        elif data[permission_levels.get(index + 1).value].lower() == 'false':
+                            data_set.add(False)
+                        else:
+                            data_set.add(data[permission_levels.get(index + 1).value])
+                permission_header_with_data_list[attribute_type][header] = list(data_set)
+        
+        logger.info("Generated permission  details with header and its  data for filtering")
+        return permission_header_with_data_list
+    else:
+        logger.warning("No permission types found.")
+        return {}
+
+def check_floating(value):
+    try:
+        float(value)
+        return True
+    except ValueError:
+        return False
+
+def sort_color_priority(entry):
+    cp_dict = entry["cp"][0]
+    color_order = ["B", "R", "Y", "G", "W", "Bl"]
+    return tuple(-cp_dict.get(color, 0) for color in color_order)

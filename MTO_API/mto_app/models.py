@@ -2328,6 +2328,7 @@ class MTOPermissionType(models.Model):
     type_id = models.IntegerField(primary_key= True)
     type_name = models.CharField(max_length=250)
     sequence = models.IntegerField()
+    mapped_attribute_type = models.CharField(max_length=50,null=True,blank = True)
 
     class Meta:
         db_table = 'MTO_Permission_Type'
@@ -2343,6 +2344,7 @@ class MTOPermissionHeader(models.Model):
     mto_permission_type = models.ForeignKey(MTOPermissionType, on_delete=models.RESTRICT, related_name='mto_permission_header_mto_permission_type')
     header_name = models.CharField(max_length=250)
     level = models.IntegerField()
+    mapped_attribute = models.CharField(max_length=50,null=True,blank = True)
     
     class Meta:
         db_table = 'MTO_Permission_Header'
@@ -2362,6 +2364,11 @@ class MTOPermissionDetails(models.Model):
 
     class Meta:
         db_table = 'MTO_Permission_Details'
+        constraints = [
+            models.UniqueConstraint(
+                fields=["level1", "level2", "level3"], name="pk_mto_permission_details"
+            )
+        ]
 
     def __str__(self):
         return f'{self.permission_details_id} - {self.details}'
@@ -2493,6 +2500,7 @@ class BatchwiseOrderAllocation(models.Model):
     order_remaining = models.DecimalField(max_digits=13, decimal_places=3)
     identifier = models.CharField(max_length=50)
     open_po = models.DecimalField(max_digits=13, decimal_places=3)
+    purchase_gap = models.DecimalField(max_digits=13, decimal_places=3, null = True)
  
     class Meta:
         db_table = 'Batchwise_OrderAllocation'
@@ -2547,6 +2555,7 @@ class BatchwiseComponentAllocation(models.Model):
     simulated_qty = models.DecimalField(max_digits=13, decimal_places=3)
     open_po = models.DecimalField(max_digits=13, decimal_places=3)
     item_srl_no = models.CharField(max_length=100)
+    purchase_gap = models.DecimalField(max_digits=13, decimal_places=3, null=True)
 
     class Meta:
         db_table = 'Batchwise_ComponentAllocation'

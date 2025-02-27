@@ -395,7 +395,7 @@ class UpdateUserwiseUIReportConfigurationView(APIView):
 
     def put(self, request, *args, **kwargs):
         try:
-            serializer = self.serializer_class(data=request.data, many=True)
+            serializer = self.serializer_class(data=request.data.get('data'), many=True)
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
             user_name = ''
@@ -1665,14 +1665,8 @@ class GetTasksView(APIView):
         try:
             logger.info("Get Task Instances for Master Management UI started") 
 
-            task_statuses = TaskActionStatusMaster.objects.values('task_status_id','task_status_desc')
-            task_status_list = []
-            for task_status in task_statuses:
-                if 'pending' in task_status['task_status_desc'].lower() or 'partial' in task_status['task_status_desc'].lower():
-                    task_status_list.append(task_status['task_status_desc'])
-          
             task_instances = TaskInstances.objects.prefetch_related('master_mapper').annotate(mmid=F('master_mapper__id'), mid=F('master_mapper__master_id'), mnm=F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('task_status').annotate(
-                tsd=F('task_status__task_status_desc')).filter(task_status__task_status_desc__in=task_status_list).values('id', 'task_id', 'task_name', 'approver_ids', 'requester_id', 'requester_name', 'task_status', 'tsd', 'created_on', 'mmid', 'mid', 'mnm', 'dnm')
+                tsd=F('task_status__task_status_desc')).values('id', 'task_id', 'task_name', 'approver_ids', 'requester_id', 'requester_name', 'task_status', 'tsd', 'created_on', 'mmid', 'mid', 'mnm', 'dnm')
             #create response data
             response_data = []
             for instance in task_instances:
@@ -3106,16 +3100,14 @@ class AddPOOGIReasonMasterView(APIView):
 
             poogi_major_reason_master_tasks = TaskPoogiMajorReason.objects.filter(task_instance_id = task_instance_id) #all major reasons against this tasks
             logger.info('Fetched all major reasons against this task instance')
-           
+            
             #update POOGIMajorReason # no need to send poogi reason data # get poogi reason data from poogi major reason task table and insert into Poogi major Reason
-            max_maj_r_id =  POOGIMajorReason.objects.order_by('major_reason_id').last().major_reason_id
-            logger.info('Fetched max major reason id from POOGIMajorReason Master')
-
-            # set new buffer id
-            if max_maj_r_id:
-                new_maj_r_id = max_maj_r_id + 1
-            else:
-                new_maj_r_id = 1
+            poogi_major_reason_count = POOGIMajorReason.objects.count()
+            max_maj_r_id = 0
+            if 0 < poogi_major_reason_count:
+                max_maj_r_id =  POOGIMajorReason.objects.order_by('major_reason_id').last().major_reason_id
+                logger.info('Fetched max major reason id from POOGIMajorReason Master')
+            new_maj_r_id = max_maj_r_id + 1
 
             fields_to_update_poogi_reason_tasks = {'is_approved',
                                                    'approver_id',
@@ -3139,7 +3131,7 @@ class AddPOOGIReasonMasterView(APIView):
                     min_reason_id_list.append(minR['mintid'])
 
             minor_reason_tasks = TaskPoogiMinorReason.objects.filter(id__in = min_reason_id_list)
-
+            
             #start creating major minor reasons and update their statuses in respective table
             approved_major_reason_count = 0
             with transaction.atomic():
@@ -3187,7 +3179,7 @@ class AddPOOGIReasonMasterView(APIView):
                             logger.info('major reason created')
                             major_reason_instance = POOGIMajorReason.objects.filter(major_reason_id = new_maj_r_id).first()                            
                         major_reason_task.is_approved = True
-                        major_reason_task.status = task_action_status_instance_Approved 
+                        major_reason_task.status = task_action_status_instance_Approved
                                                
                     else:
                         major_reason_task.is_approved = False
@@ -3219,15 +3211,16 @@ class AddPOOGIReasonMasterView(APIView):
                                             major_reason = major_reason_instance
                                 )
                                 min_reasons_to_create.append(min_reason_to_create)
-
+                                
                             approved_min_r_cnt +=1                            
                             minor_reason_task.is_approved = True
                             minor_reason_task.status = task_action_status_instance_Approved                            
                         else: 
                             minor_reason_task.is_approved = False
                             minor_reason_task.status = task_action_status_instance_Rejected
-                        minor_reason_tasks_to_update.append(minor_reason_task)                    
-
+                            
+                        minor_reason_tasks_to_update.append(minor_reason_task)
+                        
                     if (reason['ie'] is True) and (reason['id'] or reason['iu'] is False) and (reason['ia'] is False):
                         if approved_min_r_cnt < len(reason['minData']):
                             major_reason_task.is_approved = False
@@ -3257,9 +3250,7 @@ class AddPOOGIReasonMasterView(APIView):
                     POOGIMinorReason.objects.bulk_update(minor_reasons_to_be_deleted, ['is_valid'])
                 if 0 < len(minor_reason_tasks_to_update):
                     TaskPoogiMinorReason.objects.bulk_update(minor_reason_tasks_to_update, fields_to_update_poogi_reason_tasks)
-                logger.info('Major Minor reasons task created/updated/deleted')
-
-                    
+                logger.info('Major Minor reasons task created/updated/deleted')                    
 
                 #update task Instance
                 task_instances = []
@@ -4016,7 +4007,7 @@ class SaveCalendarMasterDraftView(APIView):
     def put(self, request):
         try:
             # read data sent in parameters
-            for data in request.data:
+            for data in request.data.get('data'):
                 user_name = data.get('unm')
                 user_id = data.get('uid')
                 param_master_id = data.get('mid')
@@ -4154,110 +4145,6 @@ class GetCalendarMasterDraftView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in GetCalendarMasterDraftView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
-
-class UpdateCalendarMasterDraftView(APIView):
-    @swagger_auto_schema(
-        operation_description="Update Calendar Master Draft for Master Mgmt UI",
-        request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'did': openapi.Schema(type=openapi.TYPE_STRING, description='Draft instance id'),
-                    'cData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'rid': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Row Id of Particular Instance'),
-                                'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
-                                'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week'),
-                                'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
-                                'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
-                                'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
-                                'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
-                                'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
-                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
-                                'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
-                                'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
-                                'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
-                            },
-                            required=['rid','iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'err']
-                        )
-                    )
-                },
-                required=['did', 'cData']
-            )
-        ),
-        responses={
-            200: openapi.Response(description="Successful response"),
-            404: openapi.Response(description="No Record Found"),
-            400: openapi.Response(description="Bad Request"),
-        }
-    )
-        
-    
-    def put(self, request):
-        try:
-            # this api will update calendar draft saved
-            # read data sent in parameters
-            for data in request.data:
-                draft_instance_id = data.get('did')
-                calendar_data_to_be_updated = data.get('cData', [])
-            logger.info('Read parameters for API')
-         
-            draft_instance_to_update =[]
-            draft_instance = DraftInstances.objects.filter(draft_id=draft_instance_id).first()
-            logger.info('Fetched draft instance to be updated')
-            draft_instance.last_modified_on = datetime.now()
-            draft_instance_to_update.append(draft_instance)
-
-            plant_instances = PlantMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid plant instances')
-            ccr_instances = CCRMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid ccr instances')
-            calendar_draft_data_instances = CalendarMasterDraft.objects.filter(draft_instance_id=draft_instance_id)
-            logger.info('Fetched calendar draft data instances to be updated')
-
-            calendar_draft_instances_to_update = []
-            for calendar_data in calendar_data_to_be_updated:
-                calendar_draft_instance = calendar_draft_data_instances.filter(row_id = calendar_data['rid']).first()
-                calendar_draft_instance.is_week_day = calendar_data['iwkd']
-                calendar_draft_instance.day_of_week = calendar_data['dow']
-                calendar_draft_instance.holiday_start_date = calendar_data['sd']
-                calendar_draft_instance.holiday_end_date = calendar_data['ed']
-                calendar_draft_instance.is_working_day = calendar_data['iwd']
-                calendar_draft_instance.description = calendar_data['dsc']
-                calendar_draft_instance.repeatation_bucket = calendar_data['rb']
-                calendar_draft_instance.repeat_duration_in_weeks = calendar_data['rd']
-                calendar_draft_instance.ccr = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
-                calendar_draft_instance.plant = plant_instances.filter(plant_id = calendar_data['pl']).first()
-                calendar_draft_instance.error = calendar_data['err']
-                calendar_draft_instances_to_update.append(calendar_draft_instance)
-
-            fields_to_update_calendar_draft = {'is_week_day',
-                                             'day_of_week',
-                                             'holiday_start_date',
-                                             'holiday_end_date',
-                                             'is_working_day',
-                                             'description',
-                                             'repeatation_bucket',
-                                             'repeat_duration_in_weeks',
-                                             'ccr',
-                                             'plant',
-                                             'error'
-                                             }
-            with transaction.atomic():
-                DraftInstances.objects.bulk_update(draft_instance_to_update, ['last_modified_on'])
-                CalendarMasterDraft.objects.bulk_update(calendar_draft_instances_to_update, fields_to_update_calendar_draft)
-                logger.info('Updated draft instance and calendar draft data')
-
-
-            return api_response(msg='Calendar master draft updated successfully', status_code=status.HTTP_200_OK)
-
-        except Exception as e:
-            logger.error(f"Exception occurred UpdateCalendarMasterDraftView: {str(e)}")
-            return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
 
 class GetAllPermission(APIView):
     def get(self, request):

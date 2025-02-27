@@ -60,4 +60,7 @@ class AttributeTypes(Enum):
     Order = 'order'
     Line = 'line'
 
-
+class PermissionLevel(Enum):
+    Level1 = 'level1'
+    Level2 = 'level2'
+    Level3 = 'level3'

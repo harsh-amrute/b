@@ -7,7 +7,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -61,6 +61,7 @@ class ProcurementPlanningView(APIView):
 
     def put(self,request): 
         return self.procurementPlanningData(request,method = 'PUT') 
+    
 
     def procurementPlanningData(self, request, format=None, method = 'GET'):
         try:
@@ -191,6 +192,9 @@ class ProcurementPlanningView(APIView):
                         if not completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) != 0:
                             response_data.append(rm_object)
                 logger.info("Procurement report data prepared successfully")
+
+            response_data.sort(key=sort_color_priority)
+            logger.info("Sorting the response data based on color priority")
 
             if export_param:
                 if report_name and headers:
@@ -332,7 +336,7 @@ class BatchwiseComponentAllocationUpdateAtSimulationView(APIView):
     )
     def patch(self, request, *args, **kwargs):
         try:
-            serializer = self.serializer_class(data=request.data, many=True)
+            serializer = self.serializer_class(data=request.data.get('data'), many=True)
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
 
@@ -1180,7 +1184,7 @@ class GetMaterialRequirementDataView(APIView):
                     "rmt": 0,
                     "ppo": 0
                 })
-
+            data.sort(key=sort_color_priority)
             for rm in data:
                 for stock in eco_stock:
                     if rm['rmc'] == stock['item_code']:
@@ -1363,7 +1367,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                     "rmt": 0,
                     "ppo": 0
                 })
-
+            data.sort(key=sort_color_priority)
             for rm in data:
                 for stock in eco_stock:
                     if rm['rmc'] == stock['item_code']:
