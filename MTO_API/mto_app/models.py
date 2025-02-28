@@ -3004,7 +3004,7 @@ class MasterParentItemTransportBatchSize(models.Model):
     class Meta:
         db_table = 'Master_Parent_ItemTransportBatchSize'
         constraints = [
-            models.UniqueConstraint(fields=['parent_code', 'item_code','location_code'], name='masetr_parent_item_transport_batchwise_pkey')
+            models.UniqueConstraint(fields=['parent_code', 'item_code','location_code'], name='master_parent_item_transport_batchwise_pkey')
         ]
 
     def __str__(self):
