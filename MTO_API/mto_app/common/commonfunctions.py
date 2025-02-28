@@ -999,3 +999,115 @@ def sort_color_priority(entry):
     cp_dict = entry["cp"][0]
     color_order = ["B", "R", "Y", "G", "W", "Bl"]
     return tuple(-cp_dict.get(color, 0) for color in color_order)
+
+def DataPermissionFilterForOrderData(queryset,product_permission,location_permission, is_admin=False , closed_order=False):
+    data_permission_enabled_flag = DBRSettings.objects.get(flag = DBR_Settings.is_data_permission_enabled)
+    if not data_permission_enabled_flag:
+        return queryset
+        
+    if data_permission_enabled_flag.value == '1' or data_permission_enabled_flag.value == 'True':
+        logger.debug("Data permission is enabled for this site.")
+        data_permission_enabled_flag = True
+    else:
+        logger.debug("Data permission is not enabled for this site.")
+        data_permission_enabled_flag = False
+
+    if is_admin or not data_permission_enabled_flag:
+        logger.info("Skipping permission filter for admin user or for the site where data permission is not enabled.")
+        return queryset
+    
+    generated_permissions = DataPermissionGenerator(product_permission, location_permission)
+    
+    if generated_permissions and not closed_order:
+        queryset = filter_order_data_with_attached_permissions(queryset, generated_permissions)
+        return queryset
+    elif generated_permissions and closed_order:
+        queryset = filter_closed_order_data_with_attached_permissions(queryset, generated_permissions)
+        return queryset
+    else:
+        logger.warning("No permissions generated.")
+        return None
+
+def filter_order_data_with_attached_permissions(queryset, filter_conditions):
+    if filter_conditions:
+        logger.debug("Applying attached permissions filter with conditions")
+        model_fields = {f.name: f for f in queryset.model._meta.get_fields()}
+        for column_name, column_data in filter_conditions.items():
+            if column_name in model_fields and isinstance(model_fields[column_name], JSONField):
+                for key, value_list in column_data.items():
+                    if isinstance(value_list, list):
+                        queryset = queryset.filter(**{f'{column_name}__{key}__in': value_list})
+                    else:
+                        queryset = queryset.filter(**{f'{column_name}__{key}': value_list})
+            else:
+                dept_ids = []
+                if 'dept_code' in column_data:
+                    dept_codes = column_data.get('dept_code',None)
+                    if dept_codes:
+                        dept_ids = DeptMaster.objects.filter(dept_code__in  = dept_codes).values_list('dept_id',flat=True)
+                        dept_ids = list(dept_ids)
+                order_filters = {
+                    'order_id': column_data.get('order_id',[]),  # List-based filter
+                    'line_id': column_data.get('line_id', []),  # List-based filter
+                    'ccr__ccr_name': column_data.get('ccr_name', []),  # List-based filter
+                    'customer__cust_name': column_data.get('cust_name', []),
+                    'customer__cust_code' : column_data.get('cust_code',[]),  # List-based filter
+                    'plant__plant_name': column_data.get('plant_name', []),  # List-based filter
+                    'item__item_description': column_data.get('item_desc', {}),  # Text comparator filter
+                    'dept__dept_id' : dept_ids,
+                    'order_value' : column_data.get('order_value',{}),
+                    'item__item_code' : column_data.get('item_code',[])
+                }
+                if order_filters:
+                    queryset = filter_data_by_params(queryset , order_filters)
+        if queryset.exists():
+            logger.debug("Filtered queryset exists")
+            return queryset
+        else:
+            logger.debug("Filtered queryset does not exist")
+            return queryset.none()
+    else:
+        logger.debug("No filter conditions provided")
+        return queryset.none()
+
+def filter_closed_order_data_with_attached_permissions(queryset, filter_conditions):
+    if filter_conditions:
+        logger.debug("Applying attached permissions filter with conditions")
+        model_fields = {f.name: f for f in queryset.model._meta.get_fields()}
+        for column_name, column_data in filter_conditions.items():
+            if column_name in model_fields and isinstance(model_fields[column_name], JSONField):
+                for key, value_list in column_data.items():
+                    if isinstance(value_list, list):
+                        queryset = queryset.filter(**{f'{column_name}__{key}__in': value_list})
+                    else:
+                        queryset = queryset.filter(**{f'{column_name}__{key}': value_list})
+            else:
+                dept_ids = []
+                if 'dept_code' in column_data:
+                    dept_codes = column_data.get('dept_code',None)
+                    if dept_codes:
+                        dept_ids = DeptMaster.objects.filter(dept_code__in  = dept_codes).values_list('dept_id',flat=True)
+                        dept_ids = list(dept_ids)
+                order_filters = {
+                    'oid': column_data.get('order_id',[]),  # List-based filter
+                    'lid': column_data.get('line_id', []),  # List-based filter
+                    'ccr': column_data.get('ccr_name', []),  # List-based filter
+                    'cc': column_data.get('cust_code',[]),  # List-based filter
+                    'cn': column_data.get('cust_name', []),  # List-based filter
+                    'plnt': column_data.get('plant_name', []),  # List-based filter
+                    'id': column_data.get('item_desc', {}), # Text comparator filter
+                    'dept' : dept_ids,
+                    'ov' : column_data.get('order_value',{}),
+                    'ic' : column_data.get('item_code',[])
+                }
+                if order_filters:
+                    queryset = filter_data_by_params(queryset , order_filters)
+        if queryset.exists():
+            logger.debug("Filtered queryset exists")
+            return queryset
+        else:
+            logger.debug("Filtered queryset does not exist")
+            return queryset.none()
+    else:
+        logger.debug("No filter conditions provided")
+        return queryset.none()

@@ -32,7 +32,7 @@ class InputFiles(models.Model):
     day = models.IntegerField()
     is_critical = models.BooleanField()
     variable_name = models.CharField(max_length=100)
-    resolved_filename = models.CharField(max_length=50, null=True, blank=True)
+    resolved_filename = models.CharField(max_length=100, null=True, blank=True)
 
     class Meta:
         db_table = 'InputFiles'
@@ -3003,6 +3003,9 @@ class MasterParentItemTransportBatchSize(models.Model):
 
     class Meta:
         db_table = 'Master_Parent_ItemTransportBatchSize'
+        constraints = [
+            models.UniqueConstraint(fields=['parent_code', 'item_code','location_code'], name='master_parent_item_transport_batchwise_pkey')
+        ]
 
     def __str__(self):
         return f'{self.parent_code} - {self.item_code}'
