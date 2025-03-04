@@ -1160,6 +1160,8 @@ class GetMaterialRequirementDataView(APIView):
                 "rmr": 0,
                 "colors": defaultdict(int)
             })
+            color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
+            logger.info("Defined color mapping dictionary")
 
             for allocation in batchwise_component_allocations:
                 item_code = allocation['item_code']
@@ -1171,13 +1173,15 @@ class GetMaterialRequirementDataView(APIView):
                 allocation_summary[item_code]["nooi"] += 1
                 allocation_summary[item_code]["rmr"] += order_remaining
 
+                for color_name in color_mapping:
+                    if color_mapping[color_name] not in allocation_summary[item_code]["colors"]:
+                        allocation_summary[item_code]["colors"][color_mapping[color_name]] = 0
                 #Fetch color based on item_code 
                 if color:
                     allocation_summary[item_code]["colors"][color] += 1
 
             # Define a mapping dictionary for colors
-            color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
-            logger.info("Defined color mapping dictionary")
+            
 
             # Create the response data
             data = []
@@ -1340,6 +1344,9 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                 item_code__in=leaf_item_codes
             ).values('order_id', 'line_item', 'item_code','order_remaining')
             logger.info("Fetched Batchwise Component Allocations data")
+            
+            color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
+            logger.info("Defined color mapping dictionary")
 
              # Prepare allocation summary
             allocation_summary = defaultdict(lambda: {
@@ -1358,14 +1365,14 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                 allocation_summary[item_code]["nooi"] += 1
                 allocation_summary[item_code]["rmr"] += order_remaining
 
+                for color_name in color_mapping:
+                    if color_mapping[color_name] not in allocation_summary[item_code]["colors"]:
+                        allocation_summary[item_code]["colors"][color_mapping[color_name]] = 0
                 #Fetch color based on item_code 
                 if color:
                     allocation_summary[item_code]["colors"][color] += 1
 
             # Define a mapping dictionary for colors
-            color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
-            logger.info("Defined color mapping dictionary")
-
             # Create the response data
             data = []
             for item_code, summary in allocation_summary.items():
@@ -1388,7 +1395,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                     "rmt": 0,
                     "ppo": 0
                 })
-            data.sort(key=sort_color_priority)
+            data.sort(key=sort_color_priority)   #this is required to be discussed again
             for rm in data:
                 for stock in eco_stock:
                     if rm['rmc'] == stock['item_code']:
@@ -1400,7 +1407,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                 rm['net_r'] = rm['rmr'] - rm['rmh'] - rm['ppo']
 
             # Sort the data based on "rmc": item_code in alphabetical order
-            data.sort(key=lambda x: sort_key(x["rmc"]))
+            # data.sort(key=lambda x: sort_key(x["rmc"]))
 
             if export_param:
                 if report_name and headers:

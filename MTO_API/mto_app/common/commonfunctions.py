@@ -996,9 +996,17 @@ def check_floating(value):
         return False
 
 def sort_color_priority(entry):
-    cp_dict = entry["cp"][0]
-    color_order = ["B", "R", "Y", "G", "W", "Bl"]
-    return tuple(-cp_dict.get(color, 0) for color in color_order)
+    cp_dict = entry["cp"][0]  # Extract color percentages
+    color_order = ["B", "R", "Y", "G", "W", "Bl"]  # Define priority order
+
+    # Step 1: Determine the highest priority color present
+    color_priority = next((i for i, color in enumerate(color_order) if cp_dict.get(color, 0) > 0), len(color_order))
+
+    # Step 2: Sort by color priority, then by percentage within the same priority
+    color_values = tuple(-cp_dict.get(color, 0) for color in color_order)
+
+    return (color_priority, color_values)
+
 
 def DataPermissionFilterForOrderData(queryset,product_permission,location_permission, is_admin=False , closed_order=False):
     data_permission_enabled_flag = DBRSettings.objects.get(flag = DBR_Settings.is_data_permission_enabled)
