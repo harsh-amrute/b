@@ -1119,3 +1119,7 @@ def filter_closed_order_data_with_attached_permissions(queryset, filter_conditio
     else:
         logger.debug("No filter conditions provided")
         return queryset.none()
+
+def get_color_mapping():
+    color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
+    return color_mapping

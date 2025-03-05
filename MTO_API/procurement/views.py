@@ -7,7 +7,7 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData , get_color_mapping
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -1160,7 +1160,7 @@ class GetMaterialRequirementDataView(APIView):
                 "rmr": 0,
                 "colors": defaultdict(int)
             })
-            color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
+            color_mapping = get_color_mapping()
             logger.info("Defined color mapping dictionary")
 
             for allocation in batchwise_component_allocations:
@@ -1345,7 +1345,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
             ).values('order_id', 'line_item', 'item_code','order_remaining')
             logger.info("Fetched Batchwise Component Allocations data")
             
-            color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
+            color_mapping = get_color_mapping()
             logger.info("Defined color mapping dictionary")
 
              # Prepare allocation summary
