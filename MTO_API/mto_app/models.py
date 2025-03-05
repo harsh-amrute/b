@@ -661,6 +661,7 @@ class OrderData(models.Model):
     order_type = models.ForeignKey(OrderTypeMaster, on_delete=models.RESTRICT, related_name='order_data_master_order_type', null=True, blank=True) # As of now it is nullable, in future it may change to not null based on discussion
     is_closed = models.BooleanField(default=False)
     trailing_dept = models.ForeignKey(DeptMaster, on_delete=models.RESTRICT, related_name='order_data_master_trailing_dept', null=True, default='')
+    computed_line_attributes = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = 'OrderData'
@@ -889,6 +890,7 @@ class ComputedLineAttributes(models.Model):
     c18 = models.CharField(max_length=150, null=True, blank=True)
     c19 = models.CharField(max_length=150, null=True, blank=True)
     c20 = models.CharField(max_length=150, null=True, blank=True)
+    attributes = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = 'Attributes_Line_Computed'
@@ -1110,6 +1112,7 @@ class OrderHistory(models.Model):
     order_value = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     customer_attributes = models.JSONField(null=True, blank=True)
     item_attributes = models.JSONField(null=True, blank=True)
+    computed_line_attributes = models.JSONField(null=True, blank=True)
     class Meta:
         db_table = 'Order_History'
  
@@ -1168,6 +1171,7 @@ class ClosedOrders(models.Model):
     order_type = models.ForeignKey(OrderTypeMaster, on_delete=models.RESTRICT, related_name='closed_orders_master_order_type', null=True, blank=True) # As of now it is nullable, in future it may change to not null based on discussion
     ot_tag = models.BooleanField(null=True)
     if_tag = models.BooleanField(null=True)
+    computed_line_attributes = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = 'ClosedOrders'
@@ -1491,6 +1495,7 @@ class OverallBMReport(models.Model):
     lc18 = models.CharField(max_length=200, null=True, blank=True)
     lc19 = models.CharField(max_length=200, null=True, blank=True)
     lc20 = models.CharField(max_length=200, null=True, blank=True)
+    computed_line_attributes = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = 'Overall_BMReport'
@@ -1908,6 +1913,7 @@ class ReleaseTrend(models.Model):
     line_order_attributes = models.JSONField(null=True)
     customer_attributes = models.JSONField(null=True)
     item_attributes = models.JSONField(null=True)
+    computed_line_attributes = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = 'Release_Trend'
