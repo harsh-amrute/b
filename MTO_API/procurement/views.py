@@ -504,7 +504,7 @@ class GetProdDataAfterSimulationView(APIView):
                     if childrens:
                         for child in childrens:
                             eas_value = child['eas']
-                            if eas_value == 0:
+                            if eas_value == 0 and child['rmall'] != child['rmqty']:
                                 eas = False
                         if not eas:
                             continue
@@ -536,7 +536,6 @@ class GetProdDataAfterSimulationView(APIView):
                 order_id = combined_data["on"]
                 line_id = combined_data["oli"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
-
                 # Calculate batch size
                 children_data = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
                 if not children_data:
@@ -998,7 +997,7 @@ class GetOpenSODetailsView(APIView):
                 # Calculate batch size
                 children_data = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
                 adjusted_rmall_values = [(child['rmall'], child['rm'], child['rmall'] + child['eas']) for child in children_data]
-                bs_value, min_rm, min_rmall = min(adjusted_rmall_values, key=lambda x: x[0])
+                min_rmall, min_rm, bs_value = min(adjusted_rmall_values, key=lambda x: x[0])
 
                 # Find parent_code based on min_rm_item_code
                 parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm and allocation['order_id'] == order_id), None)
