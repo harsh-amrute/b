@@ -177,7 +177,7 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
         dept_ids = filters.get('deptid',[])
         dept_code = list(DeptMaster.objects.filter(dept_id__in = dept_ids).values_list('dept_code'))
         ccr_ids = filters.get('ccrid',[])
-        ccr_names = list(CCRMaster.objects.filter(ccr_id__in = ccr_ids).values_list('ccr_name'))
+        ccr_names = list(CCRMaster.objects.filter(ccr_id__in = ccr_ids).values_list('ccr_name', flat=True))
         prod_buff_query = filters.get('pbsz',{})
         proc_buff_query = filters.get('pcbsz',{})
         orders_based_on_buffers = set()

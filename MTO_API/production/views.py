@@ -7,7 +7,7 @@ from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionCompone
 CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, CloseTypeMaster, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
 DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes,
-ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails,BMReportAnalytics)
+ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails,BMReportAnalytics,PlantMaster)
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -2796,7 +2796,9 @@ class DeptWiseBMReportView(APIView):
 
             order_batch_details_map = {data['order_key'] : data for data in OrderBatchDetails.objects.filter(order_key__in=[data['order_key'] for data in order_data]).values('order_key')}
             dept_ids = [data['dept_id'] for data in order_data]
+            plant_ids = [data['plant_id'] for data in order_data]
             dept_names_map = { data['dept_id'] : data['dept_name'] for data in DeptMaster.objects.filter(dept_id__in=dept_ids).values('dept_id','dept_name')}
+            plant_names_map = { data['plant_id'] : data['plant_code'] for data in PlantMaster.objects.filter(plant_id__in=plant_ids).values('plant_id','plant_code')}
             if filter_data:
                 order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
             logger.info('Fetched order data')
@@ -2912,6 +2914,8 @@ class DeptWiseBMReportView(APIView):
                     'r' : order_remarks.get('r',None),
                     'lr' : order_remarks.get('lr',None),
                     'ct' : order['close_type__close_type'],
+                    'pcq' : order['pending_ccr_qty'],
+                    'plc' : plant_names_map.get(order['plant_id'],None) if order['plant_id'] else None,
                     'rm': []
                 }
                 line_attribute = order['line_order_attributes']
