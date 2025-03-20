@@ -906,18 +906,30 @@ def filter_data_with_attached_permissions(queryset, filter_conditions):
         return queryset.none()
 
 def DataPermissionFilter(queryset, product_permission, location_permission, is_admin=False):
-    if is_admin:
-        logger.info("Skipping permission filter for admin user.")
+    data_permission_enabled_flag = DBRSettings.objects.get(flag = DBR_Settings.is_data_permission_enabled)
+    if not data_permission_enabled_flag:
         return queryset
-    
+
+    if data_permission_enabled_flag.value == '1' or data_permission_enabled_flag.value == 'True':
+        logger.debug("Data permission is enabled for this site.")
+        data_permission_enabled_flag = True
+    else:
+        logger.debug("Data permission is not enabled for this site.")
+        data_permission_enabled_flag = False
+
+    if is_admin or not data_permission_enabled_flag:
+        logger.info("Skipping permission filter for admin user or for the site where data permission is not enabled.")
+        return queryset
+
     generated_permissions = DataPermissionGenerator(product_permission, location_permission)
-    
+
     if generated_permissions:
         queryset = filter_data_with_attached_permissions(queryset, generated_permissions)
         return queryset
     else:
         logger.warning("No permissions generated.")
         return None
+
 
 def DataPermissionGenerator(product_permission, location_permission):
     permission_levels = {
