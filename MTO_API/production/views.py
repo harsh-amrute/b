@@ -2088,19 +2088,21 @@ class DynamicReleaseView(APIView):
             logger.info('Permission data is fetched from the payload')
 
             order_data = OrderData.objects.filter(is_rm_released = False,due_date__isnull = False,vf_order_type = 'MTO').exclude(**filter_condition).values('order_id','line_id','order_key','item__item_code','item__item_type','dept__dept_name',
-            'due_date','planned_release_date','actual_released_date',
-            'order_entry_date','bpp','color','dept__dept_id',
-            'major_reason__major_reason_desc','order_value'
-            ,'minor_reason__minor_reason_desc','total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','route__route_name','ccr','ccr__ccr_code','customer__cust_name',
-            'customer__cust_code','expected_due_date','computed_dd','order_stage','item__item_description',
-            'delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name','order_attributes','line_order_attributes').order_by('-bpp','order_id')
+                        'due_date','planned_release_date','actual_released_date',
+                        'order_entry_date','bpp','color','dept__dept_id',
+                        'major_reason__major_reason_desc','order_value'
+                        ,'minor_reason__minor_reason_desc','total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','route__route_name','ccr','ccr__ccr_code','customer__cust_name',
+                        'customer__cust_code','expected_due_date','computed_dd','order_stage','item__item_description',
+                        'delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name',
+                        'order_attributes','line_order_attributes','computed_line_attributes'
+                        ).order_by('-bpp','order_id')
             logger.info('Fetched the MTO Order data')
             
             order_data = DataPermissionFilterForOrderData(order_data,product_permissions,location_permissions,is_admin)
             logger.info('Filtered the order data based on the permissions of the user')
 
             if not order_data:
-                return api_response(msg="There is no order  available for release",status_code=status.HTTP_200_OK)
+                return api_response(msg="There is no order available for release",status_code=status.HTTP_200_OK)
 
             # Applying the filter if the filter data body is present
             order_data = filter_order_data_by_params(order_data,filter_data)
@@ -2215,8 +2217,6 @@ class DynamicReleaseView(APIView):
                         'mjd' : order['major_reason__major_reason_desc'],
                         'mid' : order['minor_reason__minor_reason_desc'],
                         'bpp' : order['bpp'],
-                        
-
                 }
                 line_attributes = order['line_order_attributes']
                 if line_attributes:
@@ -2224,6 +2224,9 @@ class DynamicReleaseView(APIView):
                 order_attributes = order['order_attributes']
                 if order_attributes:
                     combined_data.update(order_attributes)
+                computed_attributes = order['computed_line_attributes']
+                if computed_attributes:
+                    combined_data.update(computed_attributes)
                 result.append(combined_data)
 
             for combined_data in result:
@@ -2782,7 +2785,8 @@ class DeptWiseBMReportView(APIView):
                         'pending_qty','allocated_qty', 'route_name',  'ccr_name',  'expected_due_date',  
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
-                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type__close_type'
+                        'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type__close_type', 
+                        'pending_ccr_qty', 'computed_line_attributes'
             ).annotate(
                     in_batchwise_allocation=Exists(
                         BatchwiseComponentAllocation.objects.filter(
@@ -2793,6 +2797,9 @@ class DeptWiseBMReportView(APIView):
                 ).order_by('-in_batchwise_allocation', '-bpp', 'order_id')
             order_data = DataPermissionFilter(order_data,product_permissions,location_permissions,is_admin)  #currently commented because data generation for the permissions details is still pending in the Engine
             logger.info('Filtered the order data based on the permissions of the user')
+
+            if not order_data:
+                return api_response(msg="There is no order  available for release",status_code=status.HTTP_200_OK)
 
             order_batch_details_map = {data['order_key'] : data for data in OrderBatchDetails.objects.filter(order_key__in=[data['order_key'] for data in order_data]).values('order_key')}
             dept_ids = [data['dept_id'] for data in order_data]
@@ -2924,6 +2931,9 @@ class DeptWiseBMReportView(APIView):
                 order_attribute = order['order_attributes']
                 if order_attribute:
                     combined_data.update(order_attribute)
+                computed_attribute = order['computed_line_attributes']
+                if computed_attribute:
+                    combined_data.update(computed_attribute)
                 data_for_grid.append(combined_data)
             if filter_data is not None :
                 data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)
