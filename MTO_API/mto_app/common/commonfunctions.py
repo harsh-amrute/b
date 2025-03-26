@@ -874,9 +874,9 @@ def getOTIFStatusValue(tag):
             return "Invalid tag value"
 
 def GetUserDetails(data):
-    product_permissions = data.get('product_permissions')
-    location_permissions = data.get('location_permissions')
-    is_admin = data.get('user').get('is_admin')
+    product_permissions = data.get('product_permissions',[])
+    location_permissions = data.get('location_permissions',[])
+    is_admin = data.get('user',{}).get('is_admin',False)
     return product_permissions,location_permissions,is_admin
 
 def filter_data_with_attached_permissions(queryset, filter_conditions):
