@@ -4,7 +4,7 @@ import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params, getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData
+from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params, getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_range_index
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F
@@ -675,7 +675,7 @@ class GetOTIFAnalysisView(APIView):
             return api_response(msg=f'An Exception has occured in the get OTIF analysis view due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 
-class GetOTandIFAnalysisView(APIView):
+class OldGetOTandIFAnalysisView(APIView):
     @swagger_auto_schema(
         operation_description='Get OTandIF (on time and in full) screen data for orders',
         manual_parameters=[
@@ -727,7 +727,7 @@ class GetOTandIFAnalysisView(APIView):
                 to_date = todays_date
             product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
             logger.info('Permission data is fetched from the payload')
-
+                
             orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date]).values('bpp').annotate(plnt = F('plant__plant_name'),
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
@@ -740,7 +740,6 @@ class GetOTandIFAnalysisView(APIView):
 
             if filter_data:
                 orders = filter_closed_orders_data_by_params(orders,filter_data)
-
 
             order_ids = [order['oid'] for order in orders]
 
@@ -1115,6 +1114,291 @@ class GetOTandIFAnalysisView(APIView):
             paginated_grid_response_data = paginator.paginate_queryset(grid_orders_list, request)
             logger.info("Returning the paginated response")
             return paginator.get_paginated_response(paginated_grid_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.info(f'An Exception has occured in the get OTIF analysis view due to {str(ex)}')
+            return api_response(msg=f'An Exception has occured in the get OTIF analysis view due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)    
+
+class GetOTandIFAnalysisView(APIView):
+    @swagger_auto_schema(
+        operation_description='Get OTandIF (on time and in full) screen data for orders',
+        manual_parameters=[
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'), 
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No Record Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def get(self,request):
+        return self.getOTandIFAnalysisData(request)
+    
+    def put(self,request):
+        return self.getOTandIFAnalysisData(request,method = 'PUT')
+
+    def getOTandIFAnalysisData(self, request, method = 'GET'):
+        try:
+            if method == 'PUT':
+                filter_data = request.data
+            else:
+                filter_data = None
+            graphflag = request.GET.get('graphflag')
+            graph_data_param = bool(int(graphflag)) if graphflag is not None else False
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
+            export_param = bool(int(export)) if export is not None else False
+            headers =  filter_data.get('headers',{}) if filter_data else None
+            data_permission_data = request.data
+            # Get the current date
+            todays_date = datetime.now().date()
+
+            # Get the first day of the current month
+            first_day_of_current_month = todays_date.replace(day=1)
+
+            from_date = ''
+            to_date = ''
+            # calculate from which month to which month data need to be collected
+            if first_day_of_current_month == todays_date:
+                from_month = todays_date - relativedelta(months=3)
+                from_date = from_month.replace(day=1)
+                to_date = todays_date + relativedelta(months=-1, day=31)
+            elif todays_date > first_day_of_current_month:
+                from_month = todays_date - relativedelta(months=2)
+                from_date = from_month.replace(day=1)
+                to_date = todays_date
+            product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
+            logger.info('Permission data is fetched from the payload')
+
+            orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date]).values('bpp').annotate(plnt = F('plant__plant_name'),
+                oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
+                oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
+                rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
+                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ott = F('ot_tag'), ift = F('if_tag'))
+            logger.info('Closed orders data fetched successfully')
+
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin,True)
+            logger.info('Filtered the closed order data based on the permissions of the user')
+
+            if filter_data:
+                orders = filter_closed_orders_data_by_params(orders,filter_data)
+
+
+            order_ids = [order['oid'] for order in orders]
+
+            # to get customer requested due date
+            projection_orders = ProjectionOrder.objects.filter(order_id__in = order_ids).values('order_id', 'customer_expected_date')
+            logger.info('projection orders data fetched successfully')
+
+            grid_orders = {}
+            crdd = 0
+            extend_of_delay = 0
+            extend_of_delay_in_days = 0
+            tag = 0
+            if orders:
+                for order in orders:
+                    okey = (order['oid'],order['lid'])
+                    if okey not in grid_orders:
+                        grid_orders[okey] = []
+
+                    if order['oid'] == 'GRT/2250830142':
+                        print('abc')
+
+                    # claculate extend of shortage value for orders
+                    extend_of_shortage = ((order['pqty']/order['oqty']) * 100)
+
+                    # fetch customer requested due date for orders
+                    if projection_orders:
+                        for p_order in projection_orders:
+                            if order['oid'] == p_order['order_id']:
+                                crdd = p_order['customer_expected_date']
+
+                    # calculate extend of delay in days for orders
+                    extend_of_delay = order['cdt'] - order['dd']
+                    extend_of_delay_in_days = extend_of_delay.days
+
+                    # tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
+                    tag = get_OTIF_status_of_order(order['ott'], order['ift'])
+
+                    if export_param:
+                        OTIF_tag_value = getOTIFStatusValue(tag)
+
+                    final_tag = OTIF_tag_value if export_param else tag
+                    grid_orders[okey].append({
+                        'tag': OTIF_tag_value if export_param else tag,
+                        'bpp': order['bpp'],
+                        'plnt': order['plnt'],
+                        'oid': order['oid'],
+                        'ot': order['ot'],
+                        'lid': order['lid'],
+                        'ic': order['ic'],
+                        'id': order['id'],
+                        'oqty': order['oqty'],
+                        'dd': order['dd'],
+                        'cdt': order['cdt'],
+                        'ed': extend_of_delay_in_days,
+                        'es': extend_of_shortage,
+                        'pqty': order['pqty'],
+                        'cc': order['cc'],
+                        'cn': order['cn'],
+                        'crdd': crdd,
+                        'rd': order['rdt'],
+                        'mjr': order['mjr_r'],
+                        'mnr': order['min_r']
+                        })
+                    if order['oattr']:
+                        grid_orders[okey][0].update({
+                            **order['oattr']
+                        })
+
+            logger.info('extend of shortage value for orders fetched successfully')
+            logger.info('extend of delay in days for orders fetched successfully')
+            logger.info('grid orders fetched successfully')
+
+            ot_list_data = []
+            if_list_data = []
+
+            report_names = [Report_Configurations.OT_failed_difference_range, Report_Configurations.IF_failed_difference_range_in_percent]
+            report_config_values = ReportConfiguration.objects.filter(report_name__in = report_names).values('report_name', 'json_value')
+            OT_failed_difference_range = {}
+            IF_failed_difference_range_in_percent = {}
+
+            for report_config_value in report_config_values:
+                if report_config_value['report_name'] == Report_Configurations.OT_failed_difference_range:
+                    # Value is in numbers of attributes : "low", "high"
+                    OT_failed_difference_range = report_config_value['json_value']
+                elif report_config_value['report_name'] == Report_Configurations.IF_failed_difference_range_in_percent:
+                    # Value is in percentage of attributes : "low", "high"
+                    IF_failed_difference_range_in_percent = report_config_value['json_value']
+                
+            # Generate all days between start_date and end_date
+            all_days = [from_date + timedelta(days=i) for i in range((to_date - from_date).days + 1)]
+            # Filter for first days of each month
+            first_day_of_all_month = [day for day in all_days if day.day == 1] # this is list of months, for which otif is calculated
+            del first_day_of_all_month[-1]
+
+            if graph_data_param:
+                ot_list_data = []
+                if_list_data = []
+
+                range_to_display_key_ot = {
+                    'range1': '1_2_d',
+                    'range2': '3_7_d',
+                    'range3': '8_15_d',
+                    'range4': '16_30_d'
+                }
+                range_to_display_key_if = {
+                    'range1': '0_2_p',
+                    'range2': '20_40_p',
+                    'range3': '40_60_p',
+                    'range4': '60_80_p',
+                    'range5': '80_100_p'
+                }
+
+                # Monthly OTIF Failed Graph
+                for first_date_of_month in first_day_of_all_month:
+                    last_date_of_month = datetime(first_date_of_month.year, first_date_of_month.month, calendar.monthrange(first_date_of_month.year, first_date_of_month.month)[1])
+
+                    ot_failed_counts = {k: 0 for k in OT_failed_difference_range}
+                    if_failed_counts = {k: 0 for k in IF_failed_difference_range_in_percent}
+
+                    for _, orders in grid_orders.items():
+                        for order in orders:
+
+                            if order['oid']=='GRT/2250830296' and order['lid']=='80230-042520':
+                                print('abcd')
+
+                                # GRT/2250830296
+                            if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
+                                ot_days_diff = (order['cdt'] - order['dd']).days
+                                
+                                if order['oid']=='GRT/2250830296':
+                                    print('abcd')
+                                if ot_days_diff > 0:
+                                    key = get_range_index(ot_days_diff, OT_failed_difference_range)
+                                    if key:
+                                        ot_failed_counts[key] += 1
+                                
+                                if order['pqty'] > 0:
+                                    if_percent_diff = (order['pqty'] / order['oqty']) * 100
+                                    key = get_range_index(if_percent_diff, IF_failed_difference_range_in_percent)
+                                    if key:
+                                        if_failed_counts[key] += 1
+
+                    month = f"{first_date_of_month:%B %Y}"
+
+                    ot_entry = {value: ot_failed_counts.get(key, 0) for key, value in range_to_display_key_ot.items()}
+                    ot_entry["m"] = month
+                    ot_list_data.append(ot_entry)
+
+                    if_entry = {value: if_failed_counts.get(key, 0) for key, value in range_to_display_key_if.items()}
+                    if_entry["m"] = month
+                    if_list_data.append(if_entry)
+
+                logger.info('OT and IF failed data (monthly) calculated successfully')
+
+                # Weekly OTIF Failed Graph
+                weeks_of_current_month = get_weeks_in_month_till_date(to_date)
+
+                for week_number, (week_start, week_end) in enumerate(weeks_of_current_month, start=1):
+                    ot_failed_counts = {k: 0 for k in OT_failed_difference_range}
+                    if_failed_counts = {k: 0 for k in IF_failed_difference_range_in_percent}
+
+                    for _, orders in grid_orders.items():
+                        for order in orders:
+                            if week_start.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= week_end.strftime('%Y-%m-%d'):
+                                ot_days_diff = (order['cdt'] - order['dd']).days
+                                if ot_days_diff > 0:
+                                    key = get_range_index(ot_days_diff, OT_failed_difference_range)
+                                    if key:
+                                        ot_failed_counts[key] += 1
+
+                                if order['pqty'] > 0:
+                                    if_percent_diff = (order['pqty'] / order['oqty']) * 100
+                                    key = get_range_index(if_percent_diff, IF_failed_difference_range_in_percent)
+                                    if key:
+                                        if_failed_counts[key] += 1
+
+                    formatted_week = f"{week_start:%B %Y} - wk {week_number}"
+
+                    ot_entry = {value: ot_failed_counts.get(key, 0) for key, value in range_to_display_key_ot.items()}
+                    ot_entry["m"] = formatted_week
+                    ot_list_data.append(ot_entry)
+
+                    if_entry = {value: if_failed_counts.get(key, 0) for key, value in range_to_display_key_if.items()}
+                    if_entry["m"] = formatted_week
+                    if_list_data.append(if_entry)
+
+                logger.info('OT and IF failed data (weekly) calculated successfully')
+
+                graph = {
+                    'ot': {
+                        'start': from_date,
+                        'end': to_date,
+                        'data': ot_list_data
+                    },
+                    'if': {
+                        'start': from_date,
+                        'end': to_date,
+                        'data': if_list_data
+                    }
+                }
+
+                return api_response(data=graph, msg="Graph data fetched successfully", status_code=status.HTTP_200_OK)
+
+            # If only grid export is requested
+            grid_orders_list = [value for orders in grid_orders.values() for value in orders]
+
+            if export_param and not graph_data_param:
+                return ExcelExportData(grid_orders_list, report_name, headers)
+
+            # Paginate and return grid data
+            paginator = CustomPagination()
+            paginated_grid_response_data = paginator.paginate_queryset(grid_orders_list, request)
+            logger.info("Returning the paginated response")
+            return paginator.get_paginated_response(paginated_grid_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+
         except Exception as ex:
             logger.info(f'An Exception has occured in the get OTIF analysis view due to {str(ex)}')
             return api_response(msg=f'An Exception has occured in the get OTIF analysis view due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)    

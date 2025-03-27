@@ -3029,3 +3029,19 @@ class ActivateReportModule(models.Model):
 
     def __str__(self):
         return f'{self.report_module} - {self.active}'
+
+
+class MasterParentItemProductionBatchSize(models.Model):
+    parent_code = models.CharField(max_length=200, unique=True, null=False)  
+    item_code = models.CharField(max_length=200, unique=True, null=False)  
+    batch_size = models.DecimalField(max_digits=13, decimal_places=3, null=False)  
+    location_code = models.CharField(null=True,max_length=100)
+
+    class Meta:
+        db_table = 'Master_Parent_ItemProductionBatchsize'
+        constraints = [
+            models.UniqueConstraint(fields=['parent_code', 'item_code','location_code'], name='master_parent_item_production_batchwise_pkey')
+        ]
+
+    def __str__(self):
+        return f'{self.parent_code} - {self.item_code}'
