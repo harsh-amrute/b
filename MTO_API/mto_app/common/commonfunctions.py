@@ -175,7 +175,7 @@ def filter_order_data_by_params(queryset, filters):
 def filter_overall_bm_report_data_by_params(queryset, filters):
     if filters:
         dept_ids = filters.get('deptid',[])
-        dept_code = list(DeptMaster.objects.filter(dept_id__in = dept_ids).values_list('dept_code'))
+        dept_code = list(DeptMaster.objects.filter(dept_id__in = dept_ids).values_list('dept_code', flat=True))
         ccr_ids = filters.get('ccrid',[])
         ccr_names = list(CCRMaster.objects.filter(ccr_id__in = ccr_ids).values_list('ccr_name', flat=True))
         prod_buff_query = filters.get('pbsz',{})
@@ -265,6 +265,7 @@ def calculate_quartiles_and_whiskers(data):
         return Q1, Q2, Q3, lower_whisker, upper_whisker
     else:
         None,None,None,None,None
+        
 
 def get_OTIF_status_of_order(pending_qty, order_close_date, order_due_date):
 
@@ -1135,3 +1136,24 @@ def filter_closed_order_data_with_attached_permissions(queryset, filter_conditio
 def get_color_mapping():
     color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
     return color_mapping
+
+
+def get_OTIF_status_of_order(ot_tag, if_tag):
+    if ot_tag == False and if_tag == False:
+        tag = OTIFTags.OT_False_IF_False
+    elif ot_tag == True and if_tag == True:
+        tag = OTIFTags.OT_True_IF_True
+    elif ot_tag == True and if_tag == False:
+        tag = OTIFTags.OT_True_IF_False
+    elif ot_tag == False and if_tag == False:
+        tag = OTIFTags.OT_False_IF_True
+    else:
+        tag = 0
+    return tag
+
+def get_range_index(value, ranges):
+    for idx, (key, range_value) in enumerate(ranges.items(), start=1):
+        if range_value['low'] <= value <= range_value['high']:
+            return key
+    return None
+    
