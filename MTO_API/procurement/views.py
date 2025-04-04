@@ -888,7 +888,7 @@ class GetOpenSODetailsView(APIView):
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
                 order_id__in=order_ids,
                 line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
-            ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','order_remaining')
+            ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','order_remaining','purchase_gap')
             logger.info("Fetched Batchwise Component Allocations data")
             
             # Organize BatchwiseComponentAllocation data by order_id and line_item
@@ -905,6 +905,7 @@ class GetOpenSODetailsView(APIView):
                         "eas": allocation['simulated_qty'] or 0,
                         "order_remaining": allocation['order_remaining'],
                         "order_qty": allocation['order_qty'],
+                        "pg" : allocation['purchase_gap'],
                     })
 
             # Fetch item descriptions from ItemMaster

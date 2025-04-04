@@ -540,6 +540,9 @@ class BMTrendDataView(APIView):
             ninety_days_back_date = date.today() - timedelta(days = default_horizon)
             distinct_orders = OrderHistory.objects.filter(**filter_condition, run_date__gte = ninety_days_back_date).values('order_id','line_id','color','run_date','plant','plant__plant_name').distinct().order_by('run_date')
             logger.info('Distinct orders have been fetched for previous 90 days from orderhistory')
+            #fetch all plant data from PlantMaster
+            plant_master_data = PlantMaster.objects.values('plant_id','plant_name')
+            logger.info('Plant master data fetched')
             orders = distinct_orders.values('run_date','color').annotate(color_count = Count('color')).order_by('run_date','color')
             logger.info('Color count for a specific run date')
             result = {}
@@ -555,11 +558,8 @@ class BMTrendDataView(APIView):
                     result[run_date] = {}
                 result[run_date][color_initials] = colorcount
 
-            plants = distinct_orders.values('plant', 'plant__plant_name').distinct()
-            result['plants'] ={}
-            for plant in plants:
-                result["plants"][plant['plant']] = plant['plant__plant_name']
-            
+            result["plants"] = {plant["plant_id"]: plant["plant_name"] for plant in plant_master_data}
+           
             return api_response(data = result,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.info(f'An Exception has occurred in the BM Trend Data because of {str(e)}')
