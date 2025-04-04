@@ -516,13 +516,29 @@ class EnquiryResponseView(APIView):
 
 # Get BM Trend API
 class BMTrendDataView(APIView):
+    @swagger_auto_schema(
+        operation_description="Fetch color trend data for the past 90 days with an optional plant filter",
+        manual_parameters=[
+            openapi.Parameter(
+                'plantId', openapi.IN_QUERY,description="Filter results by plant ID", type=openapi.TYPE_INTEGER, required=False
+            )
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
     def get(self,request):
         default_horizon = 90
-        if request.GET:
-            return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
         try:
+            plant_id_param = request.GET.get('plantId')
+            if plant_id_param is not None:
+                filter_condition = {'plant': plant_id_param}
+            else:
+                filter_condition = {}
+
             ninety_days_back_date = date.today() - timedelta(days = default_horizon)
-            distinct_orders = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values('order_id','line_id','color','run_date').distinct().order_by('run_date')
+            distinct_orders = OrderHistory.objects.filter(**filter_condition, run_date__gte = ninety_days_back_date).values('order_id','line_id','color','run_date','plant','plant__plant_name').distinct().order_by('run_date')
             logger.info('Distinct orders have been fetched for previous 90 days from orderhistory')
             orders = distinct_orders.values('run_date','color').annotate(color_count = Count('color')).order_by('run_date','color')
             logger.info('Color count for a specific run date')
@@ -538,6 +554,12 @@ class BMTrendDataView(APIView):
                 if run_date not in result:
                     result[run_date] = {}
                 result[run_date][color_initials] = colorcount
+
+            plants = distinct_orders.values('plant', 'plant__plant_name').distinct()
+            result['plants'] ={}
+            for plant in plants:
+                result["plants"][plant['plant']] = plant['plant__plant_name']
+            
             return api_response(data = result,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.info(f'An Exception has occurred in the BM Trend Data because of {str(e)}')
