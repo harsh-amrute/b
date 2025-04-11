@@ -111,7 +111,10 @@ def apply_filter_condition(queryset, field_name, filter_data, conditional_operat
             elif op == 'hv':  
                 queryset = queryset.filter(**{f'{field_name}__isnull': False})
             elif op == 'et':
-                queryset = queryset.filter(**{f'{field_name}__iexact': val.lower()})
+                if isinstance(val, (Decimal, int)):
+                    queryset = queryset.filter(**{f'{field_name}__exact': val})
+                elif isinstance(val, str):
+                    queryset = queryset.filter(**{f'{field_name}__iexact': val.lower()})
             else:
                 queryset = queryset.filter(**{f'{field_name}__{lookup}': val})
         except FieldError:
@@ -126,6 +129,39 @@ def filter_data_by_params(queryset, filters, conditional_operators = conditional
         elif isinstance(filter_data, dict) and filter_data:  # Apply conditional operators
             queryset = apply_filter_condition(queryset, field_name, filter_data, conditional_operators)
     return queryset 
+
+
+
+
+# def filter_data_by_params(queryset, filters, conditional_operators=conditional_operators):
+#     q_filters = Q()
+
+#     for field_name, filter_data in filters.items():
+#         try:
+#             if isinstance(filter_data, list) and filter_data:
+#                 q_filters &= Q(**{f'{field_name}__in': filter_data})
+#             elif isinstance(filter_data, dict) and filter_data:
+#                 op = filter_data.get('op')
+#                 val = filter_data.get('val')
+#                 lookup = conditional_operators.get(op)
+
+#                 if lookup and val is not None:
+#                     q_filters &= Q(**{f'{field_name}__{lookup}': val})
+#                 elif op == 'net':
+#                     q_filters &= ~Q(**{f'{field_name}__exact': val})
+#                 elif op == 'dnc':
+#                     q_filters &= ~Q(**{f'{field_name}__icontains': val})
+#                 elif op == 'dsw':
+#                     q_filters &= ~Q(**{f'{field_name}__istartswith': val})
+#                 elif op == 'dnew':
+#                     q_filters &= ~Q(**{f'{field_name}__iendswith': val})
+#                 elif op == 'hv':
+#                     q_filters &= Q(**{f'{field_name}__isnull': False})
+#                 elif op == 'et':
+#                     q_filters &= Q(**{f'{field_name}__iexact': val.lower()})
+#         except FieldError:
+#             pass
+#     return queryset.filter(q_filters)
 
 def filter_order_data_by_params(queryset, filters):
     if filters:
@@ -161,7 +197,7 @@ def filter_order_data_by_params(queryset, filters):
             'customer__cust_code': filters.get('cc', []),  # List-based filter
             'customer__cust_name': filters.get('cn', []),  # List-based filter
             'plant__plant_name': filters.get('pn', []),  # List-based filter
-            'item__item_description': filters.get('ide', {}),  # Text comparator filter
+            'item__item_description': filters.get('ide', {}),  # Text comparator filter  item__item_description
             'dept__dept_id' : filters.get('deptid',[]),
             'order_value' : filters.get('ov',{}),
             'vf_order_type' : filters.get('ms',[]),
