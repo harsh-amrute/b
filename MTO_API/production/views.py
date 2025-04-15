@@ -2116,7 +2116,7 @@ class DynamicReleaseView(APIView):
                         ,'minor_reason__minor_reason_desc','total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','route__route_name','ccr','ccr__ccr_code','customer__cust_name',
                         'customer__cust_code','expected_due_date','computed_dd','order_stage','item__item_description',
                         'delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name',
-                        'order_attributes','line_order_attributes','computed_line_attributes'
+                        'order_attributes','line_order_attributes','computed_line_attributes' , 'item__item_type__item_type_id','plant__plant_id'
                         ).order_by('-bpp','order_id')
             logger.info('Fetched the MTO Order data')
             
@@ -2239,6 +2239,8 @@ class DynamicReleaseView(APIView):
                         'mjd' : order['major_reason__major_reason_desc'],
                         'mid' : order['minor_reason__minor_reason_desc'],
                         'bpp' : order['bpp'],
+                        'itid' : order['item__item_type__item_type_id'],
+                        'plid' : order['plant__plant_id']
                 }
                 line_attributes = order['line_order_attributes']
                 if line_attributes:
