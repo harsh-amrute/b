@@ -2313,6 +2313,14 @@ class UpdateDynamicReleaseOrderView(APIView):
             with transaction.atomic():
                 if order_data_to_be_updated:
                     OrderData.objects.bulk_update(order_data_to_be_updated,fields_to_be_updated)
+                    
+                bm_report_view = CreateOverallBMReportView()
+                bm_report_request = request
+                bm_report_request.data['ok'] = order_keys
+                bm_report_response = bm_report_view.post(request=bm_report_request)
+                if bm_report_response.status_code != status.HTTP_200_OK:
+                    raise Exception("BM report Data saving failed") 
+
                 fol_api_view = UpdateFOLandSTPL()
                 fol_request = request
                 fol_response = fol_api_view.put(request=fol_request)
@@ -2507,7 +2515,7 @@ class CreateOverallBMReportView(APIView):
                                 order_attributes = order_data.order_attributes if order_data.order_attributes else None,
                                 line_order_attributes = order_data.line_order_attributes if order_data.line_order_attributes else None,
                                 item_attributes = order_data.item.attributes if order_data.item.attributes else None,
-                                customer_attributes = order_data.customer.attribute,
+                                customer_attributes = order_data.customer.attribute if order_data.customer else None,
                                 oc01 = getattr(order_computed_attr, 'c01', None),
                                 oc02 = getattr(order_computed_attr, 'c02', None),
                                 oc03 = getattr(order_computed_attr, 'c03', None),
