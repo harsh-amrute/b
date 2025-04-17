@@ -37,3 +37,5 @@ tzdata==2024.1
 uritemplate==4.1.1
 wheel==0.45.1
 XlsxWriter==3.2.0
+winshell==0.6
+pywin32==310
