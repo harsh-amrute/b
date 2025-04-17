@@ -5,16 +5,19 @@ import sys
 from pathlib import Path
 import winshell
 from win32com.client import Dispatch
-
+from dotenv import load_dotenv
 # Change this to your script name
 script_name = "ExeGenerator.py"  # This should remain as is
 
 # Get the current directory
 current_dir = Path(__file__).parent.resolve()
 
-# Define the EXE name
-exe_name = "MTO_BACKEND_9100"  # Change this as needed example :   MTO_Backend_PORT_NUMBER
+env_path = Path(__file__).parent / ".env"
+load_dotenv(dotenv_path=env_path)
 
+# Define the EXE name
+exe_name = os.getenv("EXE_NAME")  # Change this as needed example :   MTO_Backend_PORT_NUMBER
+print("EXE NAME",exe_name)
 # Define paths for the EXE and shortcut
 exe_path = current_dir / f"{exe_name}.exe"
 startup_folder = Path(winshell.startup())
