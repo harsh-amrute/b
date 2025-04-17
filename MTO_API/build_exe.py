@@ -61,3 +61,17 @@ shortcut.IconLocation = str(current_dir / "Favicon_White.ico")  # Ensure the ico
 shortcut.Save()
 
 print(f"Shortcut created in Startup folder: {shortcut_path}")
+
+
+def run_exe(exe_path):
+    if os.path.exists(exe_path):
+        try:
+            # Run the executable
+            subprocess.Popen([exe_path], shell=True)
+            print(f"Running: {exe_path}")
+        except Exception as e:
+            print(f"Error running {exe_path}: {e}")
+    else:
+        print(f"File not found: {exe_path}")
+ 
+run_exe(exe_path)
