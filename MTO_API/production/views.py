@@ -2818,7 +2818,7 @@ class DeptWiseBMReportView(APIView):
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
                         'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type__close_type', 
-                        'pending_ccr_qty', 'computed_line_attributes'
+                        'pending_ccr_qty', 'computed_line_attributes', 'item_attributes'
             ).annotate(
                     in_batchwise_allocation=Exists(
                         BatchwiseComponentAllocation.objects.filter(
@@ -2966,6 +2966,9 @@ class DeptWiseBMReportView(APIView):
                 computed_attribute = order['computed_line_attributes']
                 if computed_attribute:
                     combined_data.update(computed_attribute)
+                item_attributes = order['item_attributes']
+                if item_attributes:
+                    combined_data.update(item_attributes)
                 data_for_grid.append(combined_data)
             if filter_data is not None :
                 data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)
