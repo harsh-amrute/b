@@ -16,7 +16,7 @@ env_path = Path(__file__).parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
 # Define the EXE name
-exe_name = os.getenv("EXE_NAME")  # Change this as needed example :   MTO_Backend_PORT_NUMBER
+exe_name = os.getenv("EXE_NAME") or "MTO_Executable" # Change this as needed example :   MTO_Backend_PORT_NUMBER
 print("EXE NAME",exe_name)
 # Define paths for the EXE and shortcut
 exe_path = current_dir / f"{exe_name}.exe"
