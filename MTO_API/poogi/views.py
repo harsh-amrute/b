@@ -370,7 +370,7 @@ class GetOTIFAnalysisView(APIView):
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
-                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ov = F('order_value'))
+                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'))
             logger.info('orders data fetched successfully')
 
             orders = DataPermissionFilterForOrderData(orders, product_permissions, location_permissions, is_admin,True)
@@ -425,7 +425,7 @@ class GetOTIFAnalysisView(APIView):
                     extend_of_delay = order['cdt'] - order['dd']
                     extend_of_delay_in_days = extend_of_delay.days
 
-                    tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
+                    tag = get_OTIF_status_of_order(order['ott'], order['ift'])
 
                     if export_param:
                         OTIF_tag_value = getOTIFStatusValue(tag)
