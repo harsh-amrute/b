@@ -426,6 +426,9 @@ class GetOTIFAnalysisView(APIView):
                     extend_of_delay_in_days = extend_of_delay.days
 
                     tag = get_OTIF_status_of_order(order['ott'], order['ift'])
+                    
+                    if tag == OTIFTags.OTIFNone:
+                        continue
 
                     if export_param:
                         OTIF_tag_value = getOTIFStatusValue(tag)
@@ -1202,9 +1205,6 @@ class GetOTandIFAnalysisView(APIView):
                     if okey not in grid_orders:
                         grid_orders[okey] = []
 
-                    if order['oid'] == 'GRT/2250830142':
-                        print('abc')
-
                     # claculate extend of shortage value for orders
                     extend_of_shortage = ((order['pqty']/order['oqty']) * 100)
 
@@ -1218,13 +1218,14 @@ class GetOTandIFAnalysisView(APIView):
                     extend_of_delay = order['cdt'] - order['dd']
                     extend_of_delay_in_days = extend_of_delay.days
 
-                    # tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
                     tag = get_OTIF_status_of_order(order['ott'], order['ift'])
+                    
+                    if tag == 0:
+                        continue
 
                     if export_param:
                         OTIF_tag_value = getOTIFStatusValue(tag)
 
-                    final_tag = OTIF_tag_value if export_param else tag
                     grid_orders[okey].append({
                         'tag': OTIF_tag_value if export_param else tag,
                         'bpp': order['bpp'],
@@ -1305,16 +1306,9 @@ class GetOTandIFAnalysisView(APIView):
 
                     for _, orders in grid_orders.items():
                         for order in orders:
-
-                            if order['oid']=='GRT/2250830296' and order['lid']=='80230-042520':
-                                print('abcd')
-
-                                # GRT/2250830296
                             if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
                                 ot_days_diff = (order['cdt'] - order['dd']).days
                                 
-                                if order['oid']=='GRT/2250830296':
-                                    print('abcd')
                                 if ot_days_diff > 0:
                                     key = get_range_index(ot_days_diff, OT_failed_difference_range)
                                     if key:
