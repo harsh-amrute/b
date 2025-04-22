@@ -1175,6 +1175,7 @@ def get_color_mapping():
 
 
 def get_OTIF_status_of_order(ot_tag, if_tag):
+    tag = OTIFTags.OTIFNone
     if ot_tag == False and if_tag == False:
         tag = OTIFTags.OT_False_IF_False
     elif ot_tag == True and if_tag == True:
@@ -1183,8 +1184,6 @@ def get_OTIF_status_of_order(ot_tag, if_tag):
         tag = OTIFTags.OT_True_IF_False
     elif ot_tag == False and if_tag == False:
         tag = OTIFTags.OT_False_IF_True
-    else:
-        tag = 0
     return tag
 
 def get_range_index(value, ranges):

@@ -4187,7 +4187,7 @@ class DeleteDraftView(APIView):
             logger.info('Read parameters for API')
 
             draft_details = DraftInstances.objects.filter(draft_id=draft_instance_id).prefetch_related('master_mapper').values('draft_id','master_mapper_id','master_mapper__master_name')
-            print('draft_details', draft_details)
+    
             with transaction.atomic():
                 for draft in draft_details:
                     master_name = draft['master_mapper__master_name'].lower()
