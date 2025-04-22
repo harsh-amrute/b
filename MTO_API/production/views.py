@@ -2240,7 +2240,8 @@ class DynamicReleaseView(APIView):
                         'mid' : order['minor_reason__minor_reason_desc'],
                         'bpp' : order['bpp'],
                         'itid' : order['item__item_type__item_type_id'],
-                        'plid' : order['plant__plant_id']
+                        'plid' : order['plant__plant_id'],
+                        'ide' : order['item__item_description']
                 }
                 line_attributes = order['line_order_attributes']
                 if line_attributes:
@@ -2316,12 +2317,12 @@ class UpdateDynamicReleaseOrderView(APIView):
                 if order_data_to_be_updated:
                     OrderData.objects.bulk_update(order_data_to_be_updated,fields_to_be_updated)
                     
-                bm_report_view = CreateOverallBMReportView()
-                bm_report_request = request
-                bm_report_request.data['ok'] = order_keys
-                bm_report_response = bm_report_view.post(request=bm_report_request)
-                if bm_report_response.status_code != status.HTTP_200_OK:
-                    raise Exception("BM report Data saving failed") 
+                # bm_report_view = CreateOverallBMReportView()
+                # bm_report_request = request
+                # bm_report_request.data['ok'] = order_keys
+                # bm_report_response = bm_report_view.post(request=bm_report_request)
+                # if bm_report_response.status_code != status.HTTP_200_OK:
+                #     raise Exception("BM report Data saving failed") 
 
                 fol_api_view = UpdateFOLandSTPL()
                 fol_request = request
