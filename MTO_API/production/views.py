@@ -2241,7 +2241,8 @@ class DynamicReleaseView(APIView):
                         'bpp' : order['bpp'],
                         'itid' : order['item__item_type__item_type_id'],
                         'plid' : order['plant__plant_id'],
-                        'ide' : order['item__item_description']
+                        'ide' : order['item__item_description'],
+                        'oqty': order['total_qty']
                 }
                 line_attributes = order['line_order_attributes']
                 if line_attributes:
