@@ -1603,7 +1603,7 @@ class TopFailureReasonsView(APIView):
                 ot = F('order_type__desc'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), 
-                min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'), ov = F('order_value'))
+                min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'))
             logger.info('orders data fetched successfully')
             orders = DataPermissionFilterForOrderData(orders, product_permissions, location_permissions, is_admin,True)
             logger.info('Filtered the closed order data based on the permissions of the user')
@@ -1615,7 +1615,7 @@ class TopFailureReasonsView(APIView):
             tag = 0
             if orders:
                 for order in orders:
-                    tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
+                    tag = get_OTIF_status_of_order(order['ott'], order['ift'])
                     if tag == OTIFTags.OT_False_IF_False:
                         grid_orders.append({
                             'tag': tag,
@@ -1734,7 +1734,7 @@ class TrendOfFailureReasonsView(APIView):
                 lid = F('line_id'), pqty = F('pending_qty'), cdt = F('closure_date'), clr = F('color'), 
                 id = F('item__item_description'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 mjr = F('major_reason__major_reason_desc'), mnr = F('minor_reason__minor_reason_desc'), 
-                dd = F('due_date'), ov = F('order_value'), ot = F('order_type__desc'), ic = F('item__item_code'))
+                dd = F('due_date'), ov = F('order_value'), ot = F('order_type__desc'), ic = F('item__item_code'), ott = F('ot_tag'), ift = F('if_tag'))
             logger.info('orders data fetched successfully')
             orders = DataPermissionFilterForOrderData(orders, product_permissions,location_permissions,is_admin,True)
             logger.info('Filtered the closed order data based on the permissions of the user')
@@ -1759,7 +1759,7 @@ class TrendOfFailureReasonsView(APIView):
             top_ten_unresolved_reasons = {}
             if orders:
                 for order in orders:
-                    tag = get_OTIF_status_of_order(order['pqty'], order['cdt'], order['dd'])
+                    tag = get_OTIF_status_of_order(order['ott'], order['ift'])
                     if tag == OTIFTags.OT_False_IF_False:
                         grid_orders.append({
                             'tag': tag,
