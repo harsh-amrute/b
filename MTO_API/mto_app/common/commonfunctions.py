@@ -111,7 +111,10 @@ def apply_filter_condition(queryset, field_name, filter_data, conditional_operat
             elif op == 'hv':  
                 queryset = queryset.filter(**{f'{field_name}__isnull': False})
             elif op == 'et':
-                queryset = queryset.filter(**{f'{field_name}__iexact': val.lower()})
+                if isinstance(val, (Decimal, int)):
+                    queryset = queryset.filter(**{f'{field_name}__exact': val})
+                elif isinstance(val, str):
+                    queryset = queryset.filter(**{f'{field_name}__iexact': val.lower()})
             else:
                 queryset = queryset.filter(**{f'{field_name}__{lookup}': val})
         except FieldError:
@@ -126,6 +129,39 @@ def filter_data_by_params(queryset, filters, conditional_operators = conditional
         elif isinstance(filter_data, dict) and filter_data:  # Apply conditional operators
             queryset = apply_filter_condition(queryset, field_name, filter_data, conditional_operators)
     return queryset 
+
+
+
+
+# def filter_data_by_params(queryset, filters, conditional_operators=conditional_operators):
+#     q_filters = Q()
+
+#     for field_name, filter_data in filters.items():
+#         try:
+#             if isinstance(filter_data, list) and filter_data:
+#                 q_filters &= Q(**{f'{field_name}__in': filter_data})
+#             elif isinstance(filter_data, dict) and filter_data:
+#                 op = filter_data.get('op')
+#                 val = filter_data.get('val')
+#                 lookup = conditional_operators.get(op)
+
+#                 if lookup and val is not None:
+#                     q_filters &= Q(**{f'{field_name}__{lookup}': val})
+#                 elif op == 'net':
+#                     q_filters &= ~Q(**{f'{field_name}__exact': val})
+#                 elif op == 'dnc':
+#                     q_filters &= ~Q(**{f'{field_name}__icontains': val})
+#                 elif op == 'dsw':
+#                     q_filters &= ~Q(**{f'{field_name}__istartswith': val})
+#                 elif op == 'dnew':
+#                     q_filters &= ~Q(**{f'{field_name}__iendswith': val})
+#                 elif op == 'hv':
+#                     q_filters &= Q(**{f'{field_name}__isnull': False})
+#                 elif op == 'et':
+#                     q_filters &= Q(**{f'{field_name}__iexact': val.lower()})
+#         except FieldError:
+#             pass
+#     return queryset.filter(q_filters)
 
 def filter_order_data_by_params(queryset, filters):
     if filters:
@@ -161,7 +197,7 @@ def filter_order_data_by_params(queryset, filters):
             'customer__cust_code': filters.get('cc', []),  # List-based filter
             'customer__cust_name': filters.get('cn', []),  # List-based filter
             'plant__plant_name': filters.get('pn', []),  # List-based filter
-            'item__item_description': filters.get('ide', {}),  # Text comparator filter
+            'item__item_description': filters.get('ide', {}),  # Text comparator filter  item__item_description
             'dept__dept_id' : filters.get('deptid',[]),
             'order_value' : filters.get('ov',{}),
             'vf_order_type' : filters.get('ms',[]),
@@ -175,7 +211,7 @@ def filter_order_data_by_params(queryset, filters):
 def filter_overall_bm_report_data_by_params(queryset, filters):
     if filters:
         dept_ids = filters.get('deptid',[])
-        dept_code = list(DeptMaster.objects.filter(dept_id__in = dept_ids).values_list('dept_code'))
+        dept_code = list(DeptMaster.objects.filter(dept_id__in = dept_ids).values_list('dept_code', flat=True))
         ccr_ids = filters.get('ccrid',[])
         ccr_names = list(CCRMaster.objects.filter(ccr_id__in = ccr_ids).values_list('ccr_name', flat=True))
         prod_buff_query = filters.get('pbsz',{})
@@ -265,6 +301,7 @@ def calculate_quartiles_and_whiskers(data):
         return Q1, Q2, Q3, lower_whisker, upper_whisker
     else:
         None,None,None,None,None
+        
 
 def get_OTIF_status_of_order(pending_qty, order_close_date, order_due_date):
 
@@ -1135,3 +1172,23 @@ def filter_closed_order_data_with_attached_permissions(queryset, filter_conditio
 def get_color_mapping():
     color_mapping = {"Black":"B", "Red": "R", "Yellow": "Y", "Green": "G","White": "W", "Blue":"Bl"}
     return color_mapping
+
+
+def get_OTIF_status_of_order(ot_tag, if_tag):
+    tag = OTIFTags.OTIFNone
+    if ot_tag == False and if_tag == False:
+        tag = OTIFTags.OT_False_IF_False
+    elif ot_tag == True and if_tag == True:
+        tag = OTIFTags.OT_True_IF_True
+    elif ot_tag == True and if_tag == False:
+        tag = OTIFTags.OT_True_IF_False
+    elif ot_tag == False and if_tag == False:
+        tag = OTIFTags.OT_False_IF_True
+    return tag
+
+def get_range_index(value, ranges):
+    for idx, (key, range_value) in enumerate(ranges.items(), start=1):
+        if range_value['low'] <= value <= range_value['high']:
+            return key
+    return None
+    

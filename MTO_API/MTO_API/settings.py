@@ -186,16 +186,18 @@ DEBUG_TOOLBAR_CONFIG = {
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
-    'formatters': {
-        'verbose': {
-            'format': '{levelname} {asctime} {module} {message}',
-            'style': '{',
-        },
-        'simple': {
-            'format': '{levelname} {message}',
-            'style': '{',
-        },
+   'formatters': {
+    'verbose': {
+        'format': '{levelname} {asctime} {module} {message}',
+        'style': '{',
+        'datefmt': '%Y-%m-%d %H:%M:%S',
     },
+    'simple': {
+        'format': '{asctime} {levelname} {message}',
+        'style': '{',
+        'datefmt': '%Y-%m-%d %H:%M:%S',
+    },
+},
     'filters': {
         'require_debug_false': {
             '()': 'django.utils.log.RequireDebugFalse',

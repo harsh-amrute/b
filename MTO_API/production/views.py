@@ -516,14 +516,33 @@ class EnquiryResponseView(APIView):
 
 # Get BM Trend API
 class BMTrendDataView(APIView):
+    @swagger_auto_schema(
+        operation_description="Fetch color trend data for the past 90 days with an optional plant filter",
+        manual_parameters=[
+            openapi.Parameter(
+                'plantId', openapi.IN_QUERY,description="Filter results by plant ID", type=openapi.TYPE_INTEGER, required=False
+            )
+        ],
+        responses={
+            200: openapi.Response(description="Successful response"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
     def get(self,request):
         default_horizon = 90
-        if request.GET:
-            return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
         try:
+            plant_id_param = request.GET.get('plantId')
+            if plant_id_param is not None:
+                filter_condition = {'plant': plant_id_param}
+            else:
+                filter_condition = {}
+
             ninety_days_back_date = date.today() - timedelta(days = default_horizon)
-            distinct_orders = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values('order_id','line_id','color','run_date').distinct().order_by('run_date')
+            distinct_orders = OrderHistory.objects.filter(**filter_condition, run_date__gte = ninety_days_back_date).values('order_id','line_id','color','run_date','plant','plant__plant_name').distinct().order_by('run_date')
             logger.info('Distinct orders have been fetched for previous 90 days from orderhistory')
+            #fetch all plant data from PlantMaster
+            plant_master_data = PlantMaster.objects.values('plant_id','plant_name')
+            logger.info('Plant master data fetched')
             orders = distinct_orders.values('run_date','color').annotate(color_count = Count('color')).order_by('run_date','color')
             logger.info('Color count for a specific run date')
             result = {}
@@ -538,6 +557,9 @@ class BMTrendDataView(APIView):
                 if run_date not in result:
                     result[run_date] = {}
                 result[run_date][color_initials] = colorcount
+
+            result["plants"] = {plant["plant_id"]: plant["plant_name"] for plant in plant_master_data}
+           
             return api_response(data = result,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.info(f'An Exception has occurred in the BM Trend Data because of {str(e)}')
@@ -2094,7 +2116,7 @@ class DynamicReleaseView(APIView):
                         ,'minor_reason__minor_reason_desc','total_qty','pending_qty','pending_ccr_qty','allocated_fg','route','route__route_name','ccr','ccr__ccr_code','customer__cust_name',
                         'customer__cust_code','expected_due_date','computed_dd','order_stage','item__item_description',
                         'delay_days','pre_order_buffer_size','post_order_buffer_size','market_based_order_type','plant__plant_name',
-                        'order_attributes','line_order_attributes','computed_line_attributes'
+                        'order_attributes','line_order_attributes','computed_line_attributes' , 'item__item_type__item_type_id','plant__plant_id'
                         ).order_by('-bpp','order_id')
             logger.info('Fetched the MTO Order data')
             
@@ -2217,6 +2239,9 @@ class DynamicReleaseView(APIView):
                         'mjd' : order['major_reason__major_reason_desc'],
                         'mid' : order['minor_reason__minor_reason_desc'],
                         'bpp' : order['bpp'],
+                        'itid' : order['item__item_type__item_type_id'],
+                        'plid' : order['plant__plant_id'],
+                        'ide' : order['item__item_description']
                 }
                 line_attributes = order['line_order_attributes']
                 if line_attributes:
@@ -2291,6 +2316,14 @@ class UpdateDynamicReleaseOrderView(APIView):
             with transaction.atomic():
                 if order_data_to_be_updated:
                     OrderData.objects.bulk_update(order_data_to_be_updated,fields_to_be_updated)
+                    
+                # bm_report_view = CreateOverallBMReportView()
+                # bm_report_request = request
+                # bm_report_request.data['ok'] = order_keys
+                # bm_report_response = bm_report_view.post(request=bm_report_request)
+                # if bm_report_response.status_code != status.HTTP_200_OK:
+                #     raise Exception("BM report Data saving failed") 
+
                 fol_api_view = UpdateFOLandSTPL()
                 fol_request = request
                 fol_response = fol_api_view.put(request=fol_request)
@@ -2485,7 +2518,7 @@ class CreateOverallBMReportView(APIView):
                                 order_attributes = order_data.order_attributes if order_data.order_attributes else None,
                                 line_order_attributes = order_data.line_order_attributes if order_data.line_order_attributes else None,
                                 item_attributes = order_data.item.attributes if order_data.item.attributes else None,
-                                customer_attributes = order_data.customer.attribute,
+                                customer_attributes = order_data.customer.attribute if order_data.customer else None,
                                 oc01 = getattr(order_computed_attr, 'c01', None),
                                 oc02 = getattr(order_computed_attr, 'c02', None),
                                 oc03 = getattr(order_computed_attr, 'c03', None),
@@ -2786,7 +2819,7 @@ class DeptWiseBMReportView(APIView):
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
                         'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type__close_type', 
-                        'pending_ccr_qty', 'computed_line_attributes'
+                        'pending_ccr_qty', 'computed_line_attributes', 'item_attributes'
             ).annotate(
                     in_batchwise_allocation=Exists(
                         BatchwiseComponentAllocation.objects.filter(
@@ -2934,6 +2967,9 @@ class DeptWiseBMReportView(APIView):
                 computed_attribute = order['computed_line_attributes']
                 if computed_attribute:
                     combined_data.update(computed_attribute)
+                item_attributes = order['item_attributes']
+                if item_attributes:
+                    combined_data.update(item_attributes)
                 data_for_grid.append(combined_data)
             if filter_data is not None :
                 data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)

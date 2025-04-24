@@ -2,10 +2,17 @@ import subprocess
 import os
 import ctypes
 import sys
+from dotenv import load_dotenv
+from pathlib import Path
 
 # Get the current working directory
 current_dir = os.getcwd()
-port_number = 9000
+
+env_path = os.path.join(current_dir, ".env")
+load_dotenv(dotenv_path=env_path)
+
+port_number = os.getenv("PORT_NUMBER") or 8000
+print("PORT NUMBER",port_number)
 # Define the paths for the virtual environment Python and manage.py
 venv_python = os.path.join(current_dir, "venv", "Scripts", "python.exe")
 manage_py = os.path.join(current_dir, "manage.py")

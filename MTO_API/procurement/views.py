@@ -6,6 +6,7 @@ import re
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
+from mto_app.common.commonfunctions import filter_attribute_data_by_params
 from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
 from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData , get_color_mapping
 from .serializers import BatchwiseComponentAllocationSerializer
@@ -98,8 +99,10 @@ class ProcurementPlanningView(APIView):
             if filter_data:
                 orders = filter_order_data_by_params(orders, filter_data)
 
-            # Fetch OrderData
-            order_ids = orders.values_list('order_id', 'line_id')
+            if orders:
+                order_ids = orders.values_list('order_id', 'line_id')
+            else:
+                order_ids = []
             logger.info("Fetched order_ids")
             order_data_ids =  None
             line_data_ids = None
@@ -855,6 +858,7 @@ class GetOpenSODetailsView(APIView):
             kit_status = request.GET.get('KitStatus')
             s = int(request.GET.get('S'))
             e = int(request.GET.get('E'))
+            filter_data = request.data
 
             # Check if 'White' or 'Blue' are in the colors list
             if 'White' in colors or 'Blue' in colors:
@@ -862,10 +866,31 @@ class GetOpenSODetailsView(APIView):
                 today = timezone.now().date()
                 start_date = today + timedelta(days=s)
                 end_date = today + timedelta(days=e)
-                orders = OrderData.objects.filter(color__in=colors, due_date__range=[start_date, end_date]).values('order_id', 'item','line_id','color', 'actual_released_date','due_date')
+                
+                orders = OrderData.objects.filter(color__in=colors, due_date__range=[start_date, end_date]).values(
+                    'order_id', 'item', 'line_id', 'color', 'actual_released_date', 'due_date','order_key', 'item__attributes', 'item__item_code',
+                    'item__item_description', 'item__item_type__item_type', 'item__item_type__item_type_id', 'total_qty',
+                    'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
+                    'dept__dept_id', 'dept__dept_name', 'customer__cust_code',
+                    'customer__attribute', 'customer__cust_name', 'market_based_order_type',
+                    'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
+                    'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
+                    'computed_dd', 'order_attributes', 'line_order_attributes', 'vf_order_type'
+                )
             else:
                 # Query MTOOrderData for other colors without date range
-                orders = OrderData.objects.filter(color__in=colors).values('order_id','item', 'line_id','color', 'actual_released_date','due_date')
+                orders = OrderData.objects.filter(color__in=colors).values(
+                    'order_id', 'item', 'line_id', 'color', 'actual_released_date', 'due_date','order_key', 'item__attributes', 'item__item_code',
+                    'item__item_description', 'item__item_type__item_type', 'item__item_type__item_type_id', 'total_qty',
+                    'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
+                    'dept__dept_id', 'dept__dept_name', 'customer__cust_code',
+                    'customer__attribute', 'customer__cust_name', 'market_based_order_type',
+                    'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
+                    'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
+                    'computed_dd', 'order_attributes', 'line_order_attributes', 'vf_order_type'
+                )
+                
+            orders = filter_order_data_by_params(orders, filter_data)
             order_ids = [order['order_id'] for order in orders]
             item_codes = [data['item'] for data in orders]
             distinct_order_ids = set(order_ids)
@@ -888,7 +913,7 @@ class GetOpenSODetailsView(APIView):
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
                 order_id__in=order_ids,
                 line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
-            ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','order_remaining')
+            ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','order_remaining','purchase_gap')
             logger.info("Fetched Batchwise Component Allocations data")
             
             # Organize BatchwiseComponentAllocation data by order_id and line_item
@@ -905,6 +930,7 @@ class GetOpenSODetailsView(APIView):
                         "eas": allocation['simulated_qty'] or 0,
                         "order_remaining": allocation['order_remaining'],
                         "order_qty": allocation['order_qty'],
+                        "pg" : allocation['purchase_gap'],
                     })
 
             # Fetch item descriptions from ItemMaster
@@ -980,6 +1006,12 @@ class GetOpenSODetailsView(APIView):
                     "kit_value":order_kit_status,
                     "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
                 }
+                line_attributes = order['line_order_attributes']
+                if line_attributes:
+                    combined_data.update(line_attributes)
+                order_attributes = order['order_attributes']
+                if order_attributes:
+                    combined_data.update(order_attributes)
                 data.append(combined_data)
             
              # Filter data based on the provided KitStatus
@@ -1024,7 +1056,8 @@ class GetOpenSODetailsView(APIView):
 
                     del child["order_remaining"]
                     del child["eas"]
-                    
+            if filter_data is not None :
+                filtered_data = filter_attribute_data_by_params(filtered_data, filter_data) 
             #custom sorting order based on colors
             color_order = {"Black": 0,"Red": 1,"Yellow": 2,"Green": 3,"White": 4,"Blue": 5}
             filtered_data.sort(key=lambda x: color_order.get(x["cp"], float('inf')))
