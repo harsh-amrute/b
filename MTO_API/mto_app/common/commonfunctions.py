@@ -17,6 +17,7 @@ import pandas as pd
 from io import BytesIO
 from django.http import FileResponse
 from mto_app.utils import OTIFTags,PermissionLevel
+from xlsxwriter.utility import xl_rowcol_to_cell
 
 
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
@@ -809,17 +810,82 @@ def ExcelExportData(data, report_name, headers=None):
             scc = header['scc']
             hd = header['hd']
             df[hd] = [row_data.get(scc, "") for row_data in data]
+
+    color_column_name = "Color Priority"
+    if color_column_name in df.columns:
+        def clean_color_priority(val):
+            if isinstance(val, list) and isinstance(val[0], dict):
+                if all(percent == 0 for percent in val[0].values()):
+                    return ""
+            return val
+
+        df[color_column_name] = df[color_column_name].apply(clean_color_priority)
+
     output = BytesIO()
-    writer = pd.ExcelWriter(output, engine = engine_value)
-    report_name  = report_name[:31]
+    report_name = report_name[:31]
+    writer = pd.ExcelWriter(output, engine=engine_value)
     df.to_excel(writer, sheet_name=report_name, index=False)
+
+    workbook = writer.book
+    worksheet = writer.sheets[report_name]
+
+    COLOR_MAP = {
+        'R': 'red',
+        'G': 'green',
+        'B': 'black',
+        'Y': 'yellow',
+        'W': 'gray',  
+        'Bl': 'blue'
+    }
+
+    if color_column_name in df.columns:
+        col_index = df.columns.get_loc(color_column_name)
+
+        for row_idx, color_data in enumerate(df[color_column_name], start=1):
+            if isinstance(color_data, list) and isinstance(color_data[0], dict):
+                color_dict = color_data[0]
+                if all(percent == 0 for percent in color_dict.values()):
+                    worksheet.write(row_idx, col_index, "")
+                else:
+                    total_blocks = 10
+                    blocks = []
+                    for color_key, percent in color_dict.items():
+                        if color_key in COLOR_MAP and percent > 0:
+                            num_blocks = round((percent / 100) * total_blocks)
+                            fmt = workbook.add_format({
+                                'font_color': COLOR_MAP[color_key],
+                                'bold': True
+                            })
+                            blocks.extend([fmt, '█'] * num_blocks)
+                    if blocks:
+                        worksheet.write_rich_string(row_idx, col_index, *blocks)
+                    else:
+                        worksheet.write(row_idx, col_index, "")
+            elif isinstance(color_data, str):
+                try:
+                    color_lower = color_data.lower()
+                    bg_color = color_lower if color_lower != 'w' else 'gray'
+                    font_color = 'white' if color_lower in ['black', 'red', 'blue'] else 'black'
+                    if len(color_lower.strip()) < 1:
+                        bg_color= 'white'
+                    cell_format = workbook.add_format({
+                        'bg_color': bg_color,
+                        'font_color': font_color,
+                        'align': 'center'
+                    })
+                    worksheet.write(row_idx, col_index, color_data, cell_format)
+                except Exception:
+                    worksheet.write(row_idx, col_index, color_data)
+            else:
+                worksheet.write(row_idx, col_index, "")
+
     writer.close()
     output.seek(0)
     response = FileResponse(output, as_attachment=True, filename=f"{report_name}.xlsx")
     response['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     response['Content-Disposition'] = f'attachment; filename="{report_name}.xlsx"'
     return response
-
+  
 def comparater_for_numeric_field(field_value,val,filtered_data,record,op):
     if op == 'et':
         if field_value == val:
