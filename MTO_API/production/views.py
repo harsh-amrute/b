@@ -1497,7 +1497,8 @@ class OrdersAtRiskView(APIView):
                     'mjr_r': order['major_reason__major_reason_desc'],
                     'min_r': order['minor_reason__minor_reason_desc'],
                     'cc': order['customer__cust_code'],
-                    'cn': order['customer__cust_name']
+                    'cn': order['customer__cust_name'],
+                    'cp' : order['color']
                 })
                 logger.info('Order at risk fetched successfully')
 
