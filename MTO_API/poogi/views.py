@@ -370,7 +370,7 @@ class GetOTIFAnalysisView(APIView):
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
-                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'), cp = F('color'))
+                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'), cl = F('color'))
             logger.info('orders data fetched successfully')
 
             orders = DataPermissionFilterForOrderData(orders, product_permissions, location_permissions, is_admin,True)
@@ -454,7 +454,7 @@ class GetOTIFAnalysisView(APIView):
                         'rd': order['rdt'],
                         'mjr': order['mjr_r'],
                         'mnr': order['min_r'],
-                        'cp' : order['cp']
+                        'cl' : order['cl']
                         })
                     if order['oattr']:
                         grid_orders[okey][0].update({
@@ -1179,7 +1179,7 @@ class GetOTandIFAnalysisView(APIView):
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
-                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ott = F('ot_tag'), ift = F('if_tag'), cp = F('color'))
+                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ott = F('ot_tag'), ift = F('if_tag'), cl = F('color'))
             logger.info('Closed orders data fetched successfully')
 
             orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin,True)
@@ -1248,7 +1248,7 @@ class GetOTandIFAnalysisView(APIView):
                         'rd': order['rdt'],
                         'mjr': order['mjr_r'],
                         'mnr': order['min_r'],
-                        'cp' : order['cp']
+                        'cl' : order['cl']
                         })
                     if order['oattr']:
                         grid_orders[okey][0].update({
