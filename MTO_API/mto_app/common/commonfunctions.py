@@ -17,6 +17,7 @@ import pandas as pd
 from io import BytesIO
 from django.http import FileResponse
 from mto_app.utils import OTIFTags,PermissionLevel
+from xlsxwriter.utility import xl_rowcol_to_cell
 
 
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
@@ -801,25 +802,93 @@ def filter_closed_orders_data_by_params(queryset, filters):
     else:
         return queryset
 
+def clean_color_priority(val):
+        if isinstance(val, list) and isinstance(val[0], dict):
+            if all(percent == 0 for percent in val[0].values()):
+                return ""
+        return val
+
 def ExcelExportData(data, report_name, headers=None):
     engine_value = 'xlsxwriter'
     df = pd.DataFrame()
+    color_headers = {header['hd']: header for header in headers if header.get('isColor', False)}
     if headers:
         for header in headers:
             scc = header['scc']
             hd = header['hd']
             df[hd] = [row_data.get(scc, "") for row_data in data]
+
+    for hd in color_headers.keys():
+        if hd in df.columns:
+            df[hd] = df[hd].apply(clean_color_priority)
+
     output = BytesIO()
-    writer = pd.ExcelWriter(output, engine = engine_value)
-    report_name  = report_name[:31]
+    report_name = report_name[:31]
+    writer = pd.ExcelWriter(output, engine=engine_value)
     df.to_excel(writer, sheet_name=report_name, index=False)
+
+    workbook = writer.book
+    worksheet = writer.sheets[report_name]
+
+    COLOR_MAP = {
+        'R': 'red',
+        'G': 'green',
+        'B': 'black',
+        'Y': 'yellow',
+        'W': 'gray',
+        'Bl': 'blue'
+    }
+
+    for hd, header in color_headers.items():
+        col_index = df.columns.get_loc(hd)
+
+        for row_idx, row_data in enumerate(data, start=1):
+            color_value = next((row_data.get(key) for key in ['cp', 'cl', 'clr'] if row_data.get(key) is not None), None)
+            display_value = row_data.get(header['scc'], "")
+
+            if isinstance(color_value, list) and len(color_value) > 0 and isinstance(color_value[0], dict):
+                color_dict = color_value[0]
+
+                total_blocks = 10
+                blocks = []
+
+                for color_key, percent in color_dict.items():
+                    if color_key in COLOR_MAP and percent > 0:
+                        num_blocks = round((percent / 100) * total_blocks)
+                        fmt = workbook.add_format({
+                            'font_color': COLOR_MAP[color_key],
+                            'bold': True
+                        })
+                        blocks.extend([fmt, '█'] * num_blocks)
+
+                if blocks:
+                    worksheet.write_rich_string(row_idx, col_index, *blocks)
+                else:
+                    worksheet.write(row_idx, col_index, "")
+            elif isinstance(color_value, str):
+                try:
+                    bg_color = color_value.lower()
+                    if bg_color == 'w':
+                        bg_color = 'gray'
+                    font_color = 'white' if bg_color in ['black', 'blue', 'red'] else 'black'
+                    cell_format = workbook.add_format({
+                        'bg_color': bg_color,
+                        'font_color': font_color,
+                        'align': 'center'
+                    })
+                    worksheet.write(row_idx, col_index, display_value, cell_format)
+                except Exception:
+                    worksheet.write(row_idx, col_index, display_value)
+            else:
+                worksheet.write(row_idx, col_index, display_value)
+
     writer.close()
     output.seek(0)
     response = FileResponse(output, as_attachment=True, filename=f"{report_name}.xlsx")
     response['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     response['Content-Disposition'] = f'attachment; filename="{report_name}.xlsx"'
     return response
-
+  
 def comparater_for_numeric_field(field_value,val,filtered_data,record,op):
     if op == 'et':
         if field_value == val:

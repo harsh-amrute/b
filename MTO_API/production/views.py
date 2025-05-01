@@ -1497,7 +1497,8 @@ class OrdersAtRiskView(APIView):
                     'mjr_r': order['major_reason__major_reason_desc'],
                     'min_r': order['minor_reason__minor_reason_desc'],
                     'cc': order['customer__cust_code'],
-                    'cn': order['customer__cust_name']
+                    'cn': order['customer__cust_name'],
+                    'cl' : order['color']
                 })
                 logger.info('Order at risk fetched successfully')
 
@@ -3197,9 +3198,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
              'total_qty', 'color', 'due_date','route',
              'route__route_name',
              'order_entry_date','plant','plant__plant_name','order_key','customer__cust_code','customer__cust_name',
-             'dept__dept_id','vf_order_type','order_value','ccr__ccr_id','item__item_description','item__item_code'
-
-             )
+             'dept__dept_id','vf_order_type','order_value','ccr__ccr_id','item__item_description','item__item_code', 'item__item_type__item_type_id'
+            )
             logger.info('Fetched Orders data records')
             orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
             logger.info('Filtered the order data based on the permissions of the user')
@@ -3319,7 +3319,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     'ord': order_info.get('order_entry_date'),
                     'bs': batch_size,
                     'kbs': kits_before_simulation,
-                    'fka': kits_before_simulation 
+                    'fka': kits_before_simulation,
+                    'itid': order_info.get('item__item_type__item_type_id')
                 })
                 added_combinations.add((order_id, line_item))
             griddata.sort(key=lambda x: (x['ks'] != 'FK', x['on'], x['li']))
