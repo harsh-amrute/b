@@ -53,7 +53,8 @@ class UIReportConfigurationsView(APIView):
             "hd": col_details['header'],
             "v": col_details['visible'],
             "cla": col_details['cell_alignment'],
-            "scc": col_details['short_col_code']
+            "scc": col_details['short_col_code'],
+            "dt": col_details['data_type']
         }
 
     def get(self, request):
@@ -69,7 +70,7 @@ class UIReportConfigurationsView(APIView):
             # Fetch report configuration based on report name
             report_config = UIReportConfigurations.objects.filter(report_name = report_name).values('col_code',
                 'col_position', 'header', 'visible', 'cell_alignment', 'short_col_code', 'header_grouping_id',
-                'header_grouping__header_name').order_by('col_position')
+                'header_grouping__header_name', 'data_type').order_by('col_position')
             logger.info("Fetched report configuration from ui report configurations successfully")
             if not report_config:
                 return api_response(msg="No records found", status_code=status.HTTP_404_NOT_FOUND)
