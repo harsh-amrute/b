@@ -24,6 +24,7 @@ from dateutil.relativedelta import relativedelta
 import numpy as np
 from mto_app.utils import  OTIFTags, DBR_Settings
 from django.db.models.functions import Coalesce
+import pandas as pd
 
 #Create your views here.
 
@@ -2082,6 +2083,61 @@ class DynamicReleaseView(APIView):
     def put(self,request):
         return self.getdynamicrelease(request,method = 'PUT')
 
+    def getWipDataForOrders(self,order_data, wip_order_keys , batchwise_production_allocation , route_details):
+        try:
+            order_data = order_data.filter(order_key__in = wip_order_keys)
+            batchwise_production_allocation = batchwise_production_allocation.filter(order__in = wip_order_keys)
+            production_order_keys = [data['order'] for data in batchwise_production_allocation]
+            item_code_for_dept_mapping = set()
+            allocated_rm = {}
+            for data in batchwise_production_allocation:
+                allocation_key = data['order']
+                if allocation_key not in allocated_rm:
+                    allocated_rm[allocation_key] = {}
+                if data['item_code'] not in allocated_rm[allocation_key] and data['wip_on_hand']>0:
+                    item_code_for_dept_mapping.add(data['item_code'])
+                    allocated_rm[allocation_key][data['item_code']] = data['wip_on_hand'] 
+            
+
+            item_dept_mapping_data = ItemDeptMapping.objects.filter(item_code__in = item_code_for_dept_mapping).values('item_code','current_dept_id')
+            items_with_dept = {data['item_code'] : data['current_dept_id'] for data in item_dept_mapping_data}
+            logger.info('Fetched the dept for items of orders components')
+
+            dept_in_item_dept_mapping = [data['current_dept_id'] for data in item_dept_mapping_data]
+            ccr_information = CCRMaster.objects.filter(dept__in = dept_in_item_dept_mapping).values('dept','ccr_id','ccr_code')
+
+            ccrs_in_dept = {}
+            for ccr in ccr_information:
+                if ccr['dept'] not in ccrs_in_dept:
+                    ccrs_in_dept[ccr['dept']] = []
+                ccrs_in_dept[ccr['dept']].append(ccr['ccr_code'])
+            logger.info('Fetched the route details')
+
+            filtered_order_data = order_data.filter(order_key__in = production_order_keys)
+            wips_for_orders = {}
+            for data in filtered_order_data:
+                order_key = data['order_key']
+                route = data['route']
+                route_qs = route_details.filter(route = route)
+                ccrs_for_this_orders = [data['ccr__ccr_code'] for data in route_qs] if route_qs else []
+                rm_key = data['order_key']
+                order_level_explosion_data = allocated_rm.get(rm_key,{})
+                if order_level_explosion_data:
+                    if order_key not in wips_for_orders:
+                        wips_for_orders[order_key] = {}
+                    for key,value in order_level_explosion_data.items():
+                        dept_for_ccr = items_with_dept.get(key,None)
+                        ccr_for_dept = ccrs_in_dept.get(dept_for_ccr,[]) if dept_for_ccr is not None else []
+                        for ccr in ccr_for_dept:
+                            if ccr in ccrs_for_this_orders:
+                                wips_for_orders[order_key][ccr] = value
+            logger.info('Fetched the wip data for orders')
+            return api_response(data = wips_for_orders,msg='WIP data for orders',status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
+            return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+    
+
     def getdynamicrelease(self,request,method = 'GET'):
         try:
             headers = None
@@ -2093,6 +2149,8 @@ class DynamicReleaseView(APIView):
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
             report_name = request.GET.get('report_name')
+            payload_data = request.data
+            wip_for_orders = payload_data.get('wip',None) if data else None
 
             all_orders = request.GET.get('ao')
             is_graph_required = request.GET.get('graph')
@@ -2129,86 +2187,38 @@ class DynamicReleaseView(APIView):
 
             # Applying the filter if the filter data body is present
             order_data = filter_order_data_by_params(order_data,filter_data)
-
+            route_code = [order['route'] for order in order_data]
+            
+            route_details = RouteDetails.objects.filter(route__in = route_code).values('route','ccr','ccr__ccr_code','ccr__ccr_name','ccr__cumulative_wip_limit')
+            fol_data = FOL_Data.objects.filter(ccr__in = [data['ccr'] for data in route_details]).values('ccr','ccr__ccr_code','ccr__ccr_name','fol_end_date','stpl_in_days')
+            if graph_data_param:
+                fol_df   = pd.DataFrame(list(fol_data))
+                route_df = pd.DataFrame(route_details)
+                merged = fol_df.merge(route_df,how='left',on='ccr',suffixes=('', '_route'))
+                merged['stpl_in_days'] = merged['stpl_in_days'].fillna(0)
+                clean = (merged.drop_duplicates(subset='ccr__ccr_code', keep='first').set_index('ccr__ccr_code').rename(columns={'ccr__ccr_code_route': 'ccr_code','ccr__cumulative_wip_limit': 'limit',
+                    'ccr__ccr_name_route': 'ccr_n','stpl_in_days': 'wip'})[['ccr_code', 'limit', 'ccr_n', 'wip']])
+                ccr_release_capacity = clean.to_dict(orient='index')    
+                return api_response(data=ccr_release_capacity, msg='Data for graph', status_code=status.HTTP_200_OK)
+            
             batch_size_for_item_code = MasterItemProductionBatchsize.objects.filter(item_code__in = [data['item__item_code'] for data in order_data]).values('item_code','batch_size')
             item_codes_with_batchsize = {data['item_code']: data['batch_size'] for data in batch_size_for_item_code}
+            order_keys = [data['order_key'] for data in order_data]
 
-            order_keys = [data['order_key'] for data in order_data] 
             batchwise_production_allocation = Order_WIPDetails.objects.filter(order__in = order_keys).values('order','item_code','dept','wip_on_hand')
+            if wip_for_orders is not None:
+                return  self.getWipDataForOrders(order_data,wip_for_orders,batchwise_production_allocation = batchwise_production_allocation,route_details = route_details)
             logger.info('Fetched the BOM level wise order details')
             production_order_keys = [data['order'] for data in batchwise_production_allocation]
             
-            item_code_for_dept_mapping = set()
-            allocated_rm = {}
-            for data in batchwise_production_allocation:
-                allocation_key = data['order']
-                if allocation_key not in allocated_rm:
-                    allocated_rm[allocation_key] = {}
-                if data['item_code'] not in allocated_rm[allocation_key] and data['wip_on_hand']>0:
-                    item_code_for_dept_mapping.add(data['item_code'])
-                    allocated_rm[allocation_key][data['item_code']] = data['wip_on_hand'] 
             
-
-            item_dept_mapping_data = ItemDeptMapping.objects.filter(item_code__in = item_code_for_dept_mapping).values('item_code','current_dept_id')
-            items_with_dept = {data['item_code'] : data['current_dept_id'] for data in item_dept_mapping_data}
-            logger.info('Fetched the dept for items of orders components')
-
-            dept_in_item_dept_mapping = [data['current_dept_id'] for data in item_dept_mapping_data]
-            ccr_information = CCRMaster.objects.filter(dept__in = dept_in_item_dept_mapping).values('dept','ccr_id','ccr_code')
-
-            ccrs_in_dept = {}
-            for ccr in ccr_information:
-                if ccr['dept'] not in ccrs_in_dept:
-                    ccrs_in_dept[ccr['dept']] = []
-                ccrs_in_dept[ccr['dept']].append(ccr['ccr_code'])
-
-
-            route_code = [order['route'] for order in order_data]
-            route_details = RouteDetails.objects.filter(route__in = route_code).values('route','ccr','ccr__ccr_code','ccr__ccr_name','ccr__cumulative_wip_limit')
-            logger.info('Fetched the route details')
-
-            filtered_order_data = order_data.filter(order_key__in = production_order_keys)
-            wips_for_orders = {}
-            for data in filtered_order_data:
-                order_key = data['order_key']
-                route = data['route']
-                route_qs = route_details.filter(route = route)
-                ccrs_for_this_orders = [data['ccr__ccr_code'] for data in route_qs] if route_qs else []
-                rm_key = data['order_key']
-                order_level_explosion_data = allocated_rm.get(rm_key,{})
-                if order_level_explosion_data:
-                    if order_key not in wips_for_orders:
-                        wips_for_orders[order_key] = {}
-                    for key,value in order_level_explosion_data.items():
-                        dept_for_ccr = items_with_dept.get(key,None)
-                        ccr_for_dept = ccrs_in_dept.get(dept_for_ccr,[]) if dept_for_ccr is not None else []
-                        for ccr in ccr_for_dept:
-                            if ccr in ccrs_for_this_orders:
-                                wips_for_orders[order_key][ccr] = value
 
             logger.info('Fetched the WIP data for orders')
 
-            route_ccr_map = {data['ccr'] : data for data in route_details}
-            fol_data = FOL_Data.objects.filter(ccr__in = [data['ccr'] for data in route_details]).values('ccr','ccr__ccr_code','ccr__ccr_name','fol_end_date','stpl_in_days')
             logger.info('Fetched the FOl data')
-            
-            ccr_release_capacity = {}
-            for data in fol_data:
-                ccr_code = data['ccr__ccr_code']
-                if ccr_code not in ccr_release_capacity:
-                    ccr_release_capacity[ccr_code] = {}
-                ccr_data = route_ccr_map.get(data['ccr'],{})
-                ccr_release_capacity[ccr_code]['ccr_code'] = ccr_data['ccr__ccr_code']
-                ccr_release_capacity[ccr_code]['limit'] = ccr_data['ccr__cumulative_wip_limit']
-                ccr_release_capacity[ccr_code]['ccr_n'] = ccr_data['ccr__ccr_name']
-                ccr_release_capacity[ccr_code]['wip'] = data['stpl_in_days'] if data['stpl_in_days'] else 0
             logger.info('CCR limit and wip released calculated')
-
-            if graph_data_param:
-                return api_response(data=ccr_release_capacity, msg='Data for graph', status_code=status.HTTP_200_OK)
-            
-            
             result = []
+            filtered_order_data = order_data.filter(order_key__in = production_order_keys)
             for order in filtered_order_data:
                 combined_data = {
                         'oid': order['order_id'],
@@ -2255,10 +2265,6 @@ class DynamicReleaseView(APIView):
                     combined_data.update(computed_attributes)
                 result.append(combined_data)
 
-            for combined_data in result:
-                wip_key = combined_data['ok']
-                wip_data = wips_for_orders.get(wip_key,{})
-                combined_data['wips'] = wip_data
             logger.info('Dynamic release required data has been generated')
             
             if export_param and not graph_data_param:
