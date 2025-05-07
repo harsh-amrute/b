@@ -2236,7 +2236,7 @@ class DynamicReleaseView(APIView):
                         'prbs' : order['pre_order_buffer_size'],
                         'pobs' : order['post_order_buffer_size'],
                         'ccr' : order['ccr__ccr_code'],
-                        'cl' : order['color'],
+                        'cp' : order['color'],
                         'mjd' : order['major_reason__major_reason_desc'],
                         'mid' : order['minor_reason__minor_reason_desc'],
                         'bpp' : order['bpp'],
