@@ -779,8 +779,8 @@ class GetOrdersForDDQView(APIView):
                     combined_data.update(order_attributes)
                 data.append(combined_data)
             logger.info('Response data created')
-            # if filter_data is not None :
-            #     data = filter_attribute_data_by_params(data, filter_data)
+            if filter_data is not None :
+                data = filter_attribute_data_by_params(data, filter_data)
             if export_param:
                 return ExcelExportData(data,report_name,headers)
             paginator = CustomPagination()
