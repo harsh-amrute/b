@@ -16,10 +16,8 @@ from django.core.exceptions import FieldError
 import pandas as pd
 from io import BytesIO
 from django.http import FileResponse
-from mto_app.utils import OTIFTags,PermissionLevel
+from mto_app.utils import OTIFTags,PermissionLevel, Attribute_types_column_mapping
 from xlsxwriter.utility import xl_rowcol_to_cell
-
-
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
 
 logger = logging.getLogger(__name__)
@@ -39,12 +37,6 @@ conditional_operators = {
         'hv' : 'hv',
         'net' : 'notequalto'
     }
-attribute_types_column_mapping = {
-        'order' : 'order_attributes',
-        'line' : 'line_order_attributes',
-        'item' : 'item_attributes',
-        'computed' : 'computed_line_attributes',
-}
 class CustomPagination(PageNumberPagination):
     page_size = 15
     page_size_query_param = 'page_size'
@@ -147,7 +139,7 @@ def attribute_data_generation(filters):
             attribute_type_map[data['attribute_type']].append(data['short_name'])
         for attr_data,col_codes in attribute_type_map.items():
             for col_code in col_codes:
-                attribute_data[f'{attribute_types_column_mapping.get(attr_data)}__{col_code}'] = attributes.get(col_code)
+                attribute_data[f'{Attribute_types_column_mapping[attr_data].value}__{col_code}'] = attributes.get(col_code)
         return attribute_data
     return {}
 
@@ -225,6 +217,8 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
         order_ids = filters.get('id',[])
         if orders_based_on_buffers:
             order_ids.extend(orders_based_on_buffers)
+
+        attr_data = attribute_data_generation(filters)
         order_filters = {
             'order_id': order_ids,  # List-based filter
             'line_id': filters.get('lid', []),  # List-based filter
@@ -242,6 +236,8 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
             'minor_r_id' : filters.get('minid',[]),
             'route_name' : filters.get('ro',[]),
         }
+        if attr_data:
+            order_filters.update(attr_data)
     if filters:
         return filter_data_by_params(queryset, order_filters)
     else:

@@ -779,8 +779,8 @@ class GetOrdersForDDQView(APIView):
                     combined_data.update(order_attributes)
                 data.append(combined_data)
             logger.info('Response data created')
-            if filter_data is not None :
-                data = filter_attribute_data_by_params(data, filter_data)
+            # if filter_data is not None :
+            #     data = filter_attribute_data_by_params(data, filter_data)
             if export_param:
                 return ExcelExportData(data,report_name,headers)
             paginator = CustomPagination()
@@ -2992,8 +2992,8 @@ class DeptWiseBMReportView(APIView):
                 if item_attributes:
                     combined_data.update(item_attributes)
                 data_for_grid.append(combined_data)
-            if filter_data is not None :
-                data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)
+            # if filter_data is not None :
+            #     data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)
             if export_param and not all_data_param:
                 if report_name and headers:
                     return ExcelExportData(data_for_grid,report_name,headers)
