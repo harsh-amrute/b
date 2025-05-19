@@ -15,7 +15,7 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,
 filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData)
-from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
+from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists, DecimalField
 from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_and_whiskers
@@ -4064,7 +4064,7 @@ class UpdateFOLandSTPL(APIView):
                         mto_orders_to_be_considered_for_FOL.append(key)
             # line ccr for filtered MTO FOL orders
             filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.filter(order__in = mto_orders_to_be_considered_for_FOL)
-            ccr_order_loads = filtered_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
+            ccr_order_loads = filtered_line_ccr_data.values('ccr').annotate(total_order_load=Coalesce(Sum('order_load'),Value(0), output_field=DecimalField())).order_by('ccr')
             # FOL data for MTO
             mto_fol_in_days = {}
             for data in ccr_order_loads:
@@ -4082,7 +4082,7 @@ class UpdateFOLandSTPL(APIView):
                 stpl_mto_orders_to_be_considered.append(keys)
             # line ccr details for MTO STPL
             mto_stpl_filter_line_ccr_data = mto_scheduled_orders_line_ccr_details.filter(order__in = stpl_mto_orders_to_be_considered)
-            mto_stpl_ccr_order_loads = mto_stpl_filter_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
+            mto_stpl_ccr_order_loads = mto_stpl_filter_line_ccr_data.values('ccr').annotate(total_order_load=Coalesce(Sum('order_load'),Value(0), output_field=DecimalField())).order_by('ccr')
             mto_stpl_in_days = {}
             for data in mto_stpl_ccr_order_loads:
                 if data['ccr'] not in mto_stpl_in_days:
