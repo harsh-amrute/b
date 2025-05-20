@@ -15,7 +15,7 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,
 filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData)
-from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists
+from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists, DecimalField
 from datetime import date,timedelta,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_and_whiskers
@@ -324,11 +324,23 @@ class GetOrderReschedulingDataView(APIView):
             export_param = bool(int(export)) if export else None
             report_name = request.GET.get('report_name')
 
+            filter_data = request.data
+
             # Fetch all schedules orders
-            scheduledOrders =  OrderData.objects.filter(due_date__isnull = False).prefetch_related('route').annotate(oid=F('order_id'), lid=F('line_id') ,dd=F('due_date'), rnm=F('route__route_name'), odk=F('order_key')).values('oid','lid','odk','dd','rnm').order_by('odk')
+            scheduledOrders = OrderData.objects.filter(due_date__isnull = False).values(
+                'order_id', 'line_id', 'order_key', 'item__attributes', 'item__item_code',
+                'item__item_description', 'item__item_type__item_type','item__item_type__item_type_id', 'total_qty',
+                'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
+                'dept__dept_id', 'dept__dept_name', 'customer__cust_code',
+                'customer__attribute', 'customer__cust_name', 'market_based_order_type',
+                'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
+                'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
+                'computed_dd','order_attributes','line_order_attributes','vf_order_type','due_date').order_by('order_key')
             logger.info('All scheduled orders fetched')
+
+            scheduledOrders = filter_order_data_by_params(scheduledOrders, filter_data)
             #prepare order key list
-            order_key_list = [order['odk'] for order in scheduledOrders]
+            order_key_list = [order['order_key'] for order in scheduledOrders]
             # Fetch buffer details for scheduled orders
             order_buffer_data = OrderBufferMapping.objects.filter(order__in = order_key_list).prefetch_related('buffer').prefetch_related('buffer__buffer_type').values('order_id','buffer__buffer_size','buffer__buffer_type__buffer_type')
             logger.info('Fetched buffer details for scheduled orders')
@@ -346,14 +358,22 @@ class GetOrderReschedulingDataView(APIView):
                 logger.info('Order id and buffer mapping created')
 
             #prepare response data
-            response_data = []
+            response_data=[]
             for order in scheduledOrders:
-                if len(order_id_buffer_map) > 0  and order is not None:
-                    buffer_map_value = order_id_buffer_map.get(order['odk'])
-                    if buffer_map_value is not None:  # Only update if a valid value is found
-                        order.update(buffer_map_value)
-                response_data.append(order)
-            logger.info('Response data for Get Order Rescheduling view created')
+                combined_data = {
+                    'oid': order['order_id'],
+                    'lid': order['line_id'],
+                    'dd' : order['due_date'],
+                    'rnm': order['route__route_name'],
+                    'odk': order['order_key']
+                }
+
+                if order_id_buffer_map and order:
+                    buffer_map_value = order_id_buffer_map.get(order['order_key']) 
+                    if buffer_map_value is not None:
+                        combined_data.update(buffer_map_value)
+
+                response_data.append(combined_data)
 
             if export_param:
                 if report_name and headers:
@@ -759,8 +779,8 @@ class GetOrdersForDDQView(APIView):
                     combined_data.update(order_attributes)
                 data.append(combined_data)
             logger.info('Response data created')
-            if filter_data is not None :
-                data = filter_attribute_data_by_params(data, filter_data)
+            # if filter_data is not None :
+            #     data = filter_attribute_data_by_params(data, filter_data)
             if export_param:
                 return ExcelExportData(data,report_name,headers)
             paginator = CustomPagination()
@@ -2972,8 +2992,8 @@ class DeptWiseBMReportView(APIView):
                 if item_attributes:
                     combined_data.update(item_attributes)
                 data_for_grid.append(combined_data)
-            if filter_data is not None :
-                data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)
+            # if filter_data is not None :
+            #     data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)
             if export_param and not all_data_param:
                 if report_name and headers:
                     return ExcelExportData(data_for_grid,report_name,headers)
@@ -4064,7 +4084,7 @@ class UpdateFOLandSTPL(APIView):
                         mto_orders_to_be_considered_for_FOL.append(key)
             # line ccr for filtered MTO FOL orders
             filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.filter(order__in = mto_orders_to_be_considered_for_FOL)
-            ccr_order_loads = filtered_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
+            ccr_order_loads = filtered_line_ccr_data.values('ccr').annotate(total_order_load=Coalesce(Sum('order_load'),Value(0), output_field=DecimalField())).order_by('ccr')
             # FOL data for MTO
             mto_fol_in_days = {}
             for data in ccr_order_loads:
@@ -4082,7 +4102,7 @@ class UpdateFOLandSTPL(APIView):
                 stpl_mto_orders_to_be_considered.append(keys)
             # line ccr details for MTO STPL
             mto_stpl_filter_line_ccr_data = mto_scheduled_orders_line_ccr_details.filter(order__in = stpl_mto_orders_to_be_considered)
-            mto_stpl_ccr_order_loads = mto_stpl_filter_line_ccr_data.values('ccr').annotate(total_order_load=Sum('order_load')).order_by('ccr')
+            mto_stpl_ccr_order_loads = mto_stpl_filter_line_ccr_data.values('ccr').annotate(total_order_load=Coalesce(Sum('order_load'),Value(0), output_field=DecimalField())).order_by('ccr')
             mto_stpl_in_days = {}
             for data in mto_stpl_ccr_order_loads:
                 if data['ccr'] not in mto_stpl_in_days:

@@ -16,10 +16,8 @@ from django.core.exceptions import FieldError
 import pandas as pd
 from io import BytesIO
 from django.http import FileResponse
-from mto_app.utils import OTIFTags,PermissionLevel
+from mto_app.utils import OTIFTags,PermissionLevel, Attribute_types_column_mapping
 from xlsxwriter.utility import xl_rowcol_to_cell
-
-
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
 
 logger = logging.getLogger(__name__)
@@ -39,7 +37,6 @@ conditional_operators = {
         'hv' : 'hv',
         'net' : 'notequalto'
     }
-
 class CustomPagination(PageNumberPagination):
     page_size = 15
     page_size_query_param = 'page_size'
@@ -93,76 +90,58 @@ def sort_key(s):
 def color_mapping():
     color_map = {'Black':'B',"Blue":'Bl','Yellow':'Y','Red':'R','Green':'G','White':'W'}
     return color_map
+ 
 
+def filter_data_by_params(queryset, filters, conditional_operators=conditional_operators):
+    q_filters = Q()
 
-def apply_filter_condition(queryset, field_name, filter_data, conditional_operators):
-    op = filter_data.get('op')
-    val = filter_data.get('val')
-    lookup = conditional_operators.get(op)  
-    if lookup and val:
+    for field_name, filter_data in filters.items():
         try:
-            if op == 'net':  
-                queryset = queryset.exclude(**{f'{field_name}__exact': val})
-            elif op == 'dnc':  
-                queryset = queryset.exclude(**{f'{field_name}__icontains': val})
-            elif op == 'dsw': 
-                queryset = queryset.exclude(**{f'{field_name}__istartswith': val})
-            elif op == 'dnew':  
-                queryset = queryset.exclude(**{f'{field_name}__iendswith': val})
-            elif op == 'hv':  
-                queryset = queryset.filter(**{f'{field_name}__isnull': False})
-            elif op == 'et':
-                if isinstance(val, (Decimal, int)):
-                    queryset = queryset.filter(**{f'{field_name}__exact': val})
-                elif isinstance(val, str):
-                    queryset = queryset.filter(**{f'{field_name}__iexact': val.lower()})
-            else:
-                queryset = queryset.filter(**{f'{field_name}__{lookup}': val})
+            if isinstance(filter_data, list) and filter_data:
+                q_filters &= Q(**{f'{field_name}__in': filter_data})
+            elif isinstance(filter_data, dict) and filter_data:
+                op = filter_data.get('op')
+                val = filter_data.get('val')
+                lookup = conditional_operators.get(op)
+
+                if lookup and val is not None:
+                    q_filters &= Q(**{f'{field_name}__{lookup}': val})
+                elif op == 'net':
+                    q_filters &= ~Q(**{f'{field_name}__exact': val})
+                elif op == 'dnc':
+                    q_filters &= ~Q(**{f'{field_name}__icontains': val})
+                elif op == 'dsw':
+                    q_filters &= ~Q(**{f'{field_name}__istartswith': val})
+                elif op == 'dnew':
+                    q_filters &= ~Q(**{f'{field_name}__iendswith': val})
+                elif op == 'hv':
+                    q_filters &= Q(**{f'{field_name}__isnull': False})
+                elif op == 'et':
+                    if isinstance(val, (Decimal, int)):
+                        q_filters &= Q(**{f'{field_name}__exact': val})
+                    elif isinstance(val, str):
+                        q_filters &= Q(**{f'{field_name}__iexact': val.lower()})             
         except FieldError:
             pass
-    return queryset
+    return queryset.filter(q_filters)
 
-
-def filter_data_by_params(queryset, filters, conditional_operators = conditional_operators):
-    for field_name, filter_data in filters.items():
-        if isinstance(filter_data, list) and filter_data:
-            queryset = queryset.filter(**{f'{field_name}__in': filter_data})
-        elif isinstance(filter_data, dict) and filter_data:  # Apply conditional operators
-            queryset = apply_filter_condition(queryset, field_name, filter_data, conditional_operators)
-    return queryset 
-
-
-
-
-# def filter_data_by_params(queryset, filters, conditional_operators=conditional_operators):
-#     q_filters = Q()
-
-#     for field_name, filter_data in filters.items():
-#         try:
-#             if isinstance(filter_data, list) and filter_data:
-#                 q_filters &= Q(**{f'{field_name}__in': filter_data})
-#             elif isinstance(filter_data, dict) and filter_data:
-#                 op = filter_data.get('op')
-#                 val = filter_data.get('val')
-#                 lookup = conditional_operators.get(op)
-
-#                 if lookup and val is not None:
-#                     q_filters &= Q(**{f'{field_name}__{lookup}': val})
-#                 elif op == 'net':
-#                     q_filters &= ~Q(**{f'{field_name}__exact': val})
-#                 elif op == 'dnc':
-#                     q_filters &= ~Q(**{f'{field_name}__icontains': val})
-#                 elif op == 'dsw':
-#                     q_filters &= ~Q(**{f'{field_name}__istartswith': val})
-#                 elif op == 'dnew':
-#                     q_filters &= ~Q(**{f'{field_name}__iendswith': val})
-#                 elif op == 'hv':
-#                     q_filters &= Q(**{f'{field_name}__isnull': False})
-#                 elif op == 'et':
-#                     q_filters &= Q(**{f'{field_name}__iexact': val.lower()})
-#         except FieldError:
-#             pass
-#     return queryset.filter(q_filters)
+def attribute_data_generation(filters):
+    attribute_data = {}
+    attributes = filters.get('attributes', None)
+    if attributes:
+        attribute_filters_list = [key for key , value in attributes.items()]
+    if filters and attributes:
+        attribute_config_data = AttributeConfiguration.objects.filter(short_name__in = attribute_filters_list, is_active = True).values('short_name','attribute_type','is_number')
+        attribute_type_map = {}
+        for data in attribute_config_data:
+            if data['attribute_type'] not in attribute_type_map:
+                attribute_type_map[data['attribute_type']] = []
+            attribute_type_map[data['attribute_type']].append(data['short_name'])
+        for attr_data,col_codes in attribute_type_map.items():
+            for col_code in col_codes:
+                attribute_data[f'{Attribute_types_column_mapping[attr_data].value}__{col_code}'] = attributes.get(col_code)
+        return attribute_data
+    return {}
 
 def filter_order_data_by_params(queryset, filters):
     if filters:
@@ -191,6 +170,7 @@ def filter_order_data_by_params(queryset, filters):
         if orders_based_on_buffers:
             order_ids.extend(orders_based_on_buffers)
            
+        attr_data = attribute_data_generation(filters)
         order_filters = {
             'order_id': order_ids,  # List-based filter
             'line_id': filters.get('lid', []),  # List-based filter
@@ -204,6 +184,8 @@ def filter_order_data_by_params(queryset, filters):
             'vf_order_type' : filters.get('ms',[]),
             'item__item_code' : filters.get('ic',[])
         }
+        if attr_data:
+            order_filters.update(attr_data)
     if filters:
         return filter_data_by_params(queryset, order_filters)
     else:
@@ -235,6 +217,8 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
         order_ids = filters.get('id',[])
         if orders_based_on_buffers:
             order_ids.extend(orders_based_on_buffers)
+
+        attr_data = attribute_data_generation(filters)
         order_filters = {
             'order_id': order_ids,  # List-based filter
             'line_id': filters.get('lid', []),  # List-based filter
@@ -252,6 +236,8 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
             'minor_r_id' : filters.get('minid',[]),
             'route_name' : filters.get('ro',[]),
         }
+        if attr_data:
+            order_filters.update(attr_data)
     if filters:
         return filter_data_by_params(queryset, order_filters)
     else:
