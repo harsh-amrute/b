@@ -65,3 +65,9 @@ class PermissionLevel(Enum):
     Level1 = 'level1'
     Level2 = 'level2'
     Level3 = 'level3'
+
+class Attribute_types_column_mapping(Enum):
+    order = 'order_attributes'
+    line = 'line_order_attributes'
+    item = 'item_attributes'
+    computed = 'computed_line_attributes'
