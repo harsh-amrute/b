@@ -770,6 +770,7 @@ def filter_closed_orders_data_by_params(queryset, filters):
         if orders_based_on_buffers:
             order_ids.extend(orders_based_on_buffers)
 
+        attr_data = attribute_data_generation(filters)
         order_filters = {
             'oid': order_ids,  # List-based filter
             'lid': filters.get('lid', []),  # List-based filter
@@ -783,6 +784,8 @@ def filter_closed_orders_data_by_params(queryset, filters):
             'ot' : filters.get('ms',[]),
             'ic' : filters.get('ic',[])
         }
+        if attr_data:
+            order_filters.update(attr_data)
     if filters:
         return filter_data_by_params(queryset, order_filters, conditional_operators)
     else:
