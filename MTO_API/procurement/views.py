@@ -1056,8 +1056,8 @@ class GetOpenSODetailsView(APIView):
 
                     del child["order_remaining"]
                     del child["eas"]
-            if filter_data is not None :
-                filtered_data = filter_attribute_data_by_params(filtered_data, filter_data) 
+            # if filter_data is not None :
+            #     filtered_data = filter_attribute_data_by_params(filtered_data, filter_data) 
             #custom sorting order based on colors
             color_order = {"Black": 0,"Red": 1,"Yellow": 2,"Green": 3,"White": 4,"Blue": 5}
             filtered_data.sort(key=lambda x: color_order.get(x["cp"], float('inf')))
