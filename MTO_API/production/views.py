@@ -4033,7 +4033,7 @@ class UpdateFOLandSTPL(APIView):
             logger.info('Fetched order data for both MTO and MTA orders')
  
             # Line CCR details for all orders
-            line_ccr_details = LineCCRDetails.objects.values('order','ccr','pending_ccr_qty','order_load')
+            line_ccr_details = LineCCRDetails.objects.filter(ccr__isnull = False).values('order','ccr','pending_ccr_qty','order_load')
             logger.info('Fetched the Line ccr details for the orders')
 
             # MTO order for FOL and STPL
@@ -4134,7 +4134,7 @@ class UpdateFOLandSTPL(APIView):
                  
                 # FOL data for MTA Orders          
                 for data in mta_ccr_order_loads:
-                    if data['ccr'] not in mta_fol_in_days:
+                    if data['ccr'] not in mta_fol_in_days and data['ccr'] is not None:
                         ccr_detail = ccr_details_mapping.get(data['ccr'],{})
                         capacity = ccr_detail['capacity']
                         if data['total_order_load'] is None:
