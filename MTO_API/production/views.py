@@ -1371,7 +1371,7 @@ class CalculateAndUpdateBufferPenetration(APIView):
             scheduled_Orders = OrderData.objects.filter(due_date__isnull = False,**filter_condition)
             logger.info('All the order data for both MTA and MTO has been fetched')
             # Fetching the MTO data from all order data
-            order_data = scheduled_Orders.filter(is_rm_released = True,vf_order_type = 'MTO').values('order_id','order_key','delay_days','line_id','is_rm_released','item','ccr','plant','vf_order_type','post_order_buffer_size',
+            order_data = scheduled_Orders.filter(vf_order_type = 'MTO').values('order_id','order_key','delay_days','line_id','is_rm_released','item','ccr','plant','vf_order_type','post_order_buffer_size',
             'pre_order_buffer_size','color','bpp','due_date')
             logger.info('Fetched the MTO order data only whose rm is released')
             order_keys =  [order['order_key'] for order in order_data]
@@ -1411,7 +1411,7 @@ class CalculateAndUpdateBufferPenetration(APIView):
                     data['bpp'] = math.ceil((100.0 * ((buff_size +post_order_buffer_size) - (lno - next_working_data.get('lno',0)) - 1)) / (buff_size + post_order_buffer_size))
                     bpp = data['bpp']
                     pre_order_buffer_size = data['pre_order_buffer_size'] if  data['pre_order_buffer_size'] else 0
-                    if bpp < threshold_green and pre_order_buffer_size > 0 and date.today() >= buffer_info.get('bdate',0):
+                    if bpp < threshold_green and pre_order_buffer_size > 0 and date.today() <= buffer_info.get('bdate',0):
                         data['color'] = 'Blue'
                     elif bpp < threshold_green:
                         data['color'] = 'White'
@@ -2149,7 +2149,7 @@ class DynamicReleaseView(APIView):
 
             # Applying the filter if the filter data body is present
             order_data = filter_order_data_by_params(order_data,filter_data)
-
+            
             batch_size_for_item_code = MasterItemProductionBatchsize.objects.filter(item_code__in = [data['item__item_code'] for data in order_data]).values('item_code','batch_size')
             item_codes_with_batchsize = {data['item_code']: data['batch_size'] for data in batch_size_for_item_code}
 
@@ -2274,7 +2274,7 @@ class DynamicReleaseView(APIView):
                 if computed_attributes:
                     combined_data.update(computed_attributes)
                 result.append(combined_data)
-
+            
             for combined_data in result:
                 wip_key = combined_data['ok']
                 wip_data = wips_for_orders.get(wip_key,{})
