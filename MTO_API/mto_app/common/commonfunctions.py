@@ -30,12 +30,7 @@ conditional_operators = {
         'sw': 'istartswith',
         'ew': 'iendswith',
         'et': 'exact',
-        'cn': 'icontains',
-        'dnc': 'donotcontains',
-        'dsw': 'doesnotstartswith',
-        'dew' : 'doesnotendswith',
-        'hv' : 'hv',
-        'net' : 'notequalto'
+        'cn': 'icontains'
     }
 class CustomPagination(PageNumberPagination):
     page_size = 15
@@ -90,23 +85,18 @@ def sort_key(s):
 def color_mapping():
     color_map = {'Black':'B',"Blue":'Bl','Yellow':'Y','Red':'R','Green':'G','White':'W'}
     return color_map
- 
 
-def filter_data_by_params(queryset, filters, conditional_operators=conditional_operators):
+def get_filters_for_data(filters, conditional_operators=conditional_operators):
     q_filters = Q()
-
     for field_name, filter_data in filters.items():
         try:
             if isinstance(filter_data, list) and filter_data:
                 q_filters &= Q(**{f'{field_name}__in': filter_data})
+
             elif isinstance(filter_data, dict) and filter_data:
                 op = filter_data.get('op')
                 val = filter_data.get('val')
-                lookup = conditional_operators.get(op)
-
-                if lookup and val is not None:
-                    q_filters &= Q(**{f'{field_name}__{lookup}': val})
-                elif op == 'net':
+                if op == 'net':
                     q_filters &= ~Q(**{f'{field_name}__exact': val})
                 elif op == 'dnc':
                     q_filters &= ~Q(**{f'{field_name}__icontains': val})
@@ -120,9 +110,17 @@ def filter_data_by_params(queryset, filters, conditional_operators=conditional_o
                     if isinstance(val, (Decimal, int)):
                         q_filters &= Q(**{f'{field_name}__exact': val})
                     elif isinstance(val, str):
-                        q_filters &= Q(**{f'{field_name}__iexact': val.lower()})             
+                        q_filters &= Q(**{f'{field_name}__iexact': val.lower()})
+                else:
+                    lookup = conditional_operators.get(op)
+                    if lookup and val is not None:
+                        q_filters &= Q(**{f'{field_name}__{lookup}': val})
         except FieldError:
             pass
+    return q_filters
+
+def filter_data_by_params(queryset, filters, conditional_operators=conditional_operators):
+    q_filters = get_filters_for_data(filters, conditional_operators)
     return queryset.filter(q_filters)
 
 def attribute_data_generation(filters):
@@ -151,20 +149,18 @@ def filter_order_data_by_params(queryset, filters):
         order_buffer_data = OrderBufferMapping.objects.values('order__order_id','buffer','buffer__buffer_size','buffer__buffer_type__buffer_type')
         
         if prod_buff_query:
-            prod_buff_op = conditional_operators.get(prod_buff_query.get('op',None),None)
-            prod_val = prod_buff_query.get('val',None)
-            if prod_buff_op:
-                orders_based_on_buffers.update(
-                    data['order__order_id'] 
-                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val}))
-                
+            prod_q = get_filters_for_data({'buffer__buffer_size': prod_buff_query})
+            orders_based_on_buffers.update(
+                data['order__order_id']
+                for data in order_buffer_data.filter(prod_q)
+            )
+
         if proc_buff_query:
-            proc_buff_op = conditional_operators.get(proc_buff_query.get('op',None),None)
-            proc_val = proc_buff_query.get('val',None)
-            if proc_buff_op:
-                orders_based_on_buffers.update(
-                    data['order__order_id'] 
-                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{proc_buff_op}': proc_val}))
+            proc_q = get_filters_for_data({'buffer__buffer_size': proc_buff_query})
+            orders_based_on_buffers.update(
+                data['order__order_id']
+                for data in order_buffer_data.filter(proc_q)
+            )
                 
         order_ids = filters.get('id',[])
         if orders_based_on_buffers:
@@ -202,18 +198,17 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
         orders_based_on_buffers = set()
         order_buffer_data = OrderBufferMapping.objects.values('order','buffer','buffer__buffer_size','buffer__buffer_type__buffer_type')
         if prod_buff_query:
-            prod_buff_op = conditional_operators.get(prod_buff_query.get('op',None),None)
-            prod_val = prod_buff_query.get('val',None)
-            if prod_buff_op:
-                orders_based_on_buffers.update(
-                    data['order'] 
-                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val})
-                )
+            prod_q = get_filters_for_data({'buffer__buffer_size': prod_buff_query})
+            orders_based_on_buffers.update(
+                data['order']
+                for data in order_buffer_data.filter(prod_q)
+            )
         if proc_buff_query:
-            proc_buff_op = conditional_operators.get(proc_buff_query.get('op',None),None)
-            proc_val = proc_buff_query.get('val',None)
-            if proc_buff_op:
-                orders_based_on_buffers.update(data['order'] for data in order_buffer_data.filter(**{f'buffer__buffer_size__{proc_buff_op}': proc_val}))
+            proc_q = get_filters_for_data({'buffer__buffer_size': proc_buff_query})
+            orders_based_on_buffers.update(
+                data['order']
+                for data in order_buffer_data.filter(proc_q)
+            )
         order_ids = filters.get('id',[])
         if orders_based_on_buffers:
             order_ids.extend(orders_based_on_buffers)
@@ -749,22 +744,18 @@ def filter_closed_orders_data_by_params(queryset, filters):
         proc_buff_query = filters.get('pcbsz',{})
         orders_based_on_buffers = set()
         order_buffer_data = OrderBufferMapping.objects.values('order__order_id','buffer','buffer__buffer_size','buffer__buffer_type__buffer_type')
-        
         if prod_buff_query:
-            prod_buff_op = conditional_operators.get(prod_buff_query.get('op',None),None)
-            prod_val = prod_buff_query.get('val',None)
-            if prod_buff_op:
-                orders_based_on_buffers.update(
-                    data['order__order_id'] 
-                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{prod_buff_op}': prod_val}))
-                
+            prod_q = get_filters_for_data({'buffer__buffer_size': prod_buff_query})
+            orders_based_on_buffers.update(
+                data['order__order_id']
+                for data in order_buffer_data.filter(prod_q)
+            )
         if proc_buff_query:
-            proc_buff_op = conditional_operators.get(proc_buff_query.get('op',None),None)
-            proc_val = proc_buff_query.get('val',None)
-            if proc_buff_op:
-                orders_based_on_buffers.update(
-                    data['order__order_id'] 
-                    for data in order_buffer_data.filter(**{f'buffer__buffer_size__{proc_buff_op}': proc_val}))
+            proc_q = get_filters_for_data({'buffer__buffer_size': proc_buff_query})
+            orders_based_on_buffers.update(
+                data['order__order_id']
+                for data in order_buffer_data.filter(proc_q)
+            )
                 
         order_ids = filters.get('id',[])
         if orders_based_on_buffers:

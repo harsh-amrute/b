@@ -2207,6 +2207,9 @@ class DynamicReleaseView(APIView):
 
             # Applying the filter if the filter data body is present
             order_data = filter_order_data_by_params(order_data,filter_data)
+            if not order_data:
+                return api_response(order_data, msg="No Data found", status_code=status.HTTP_200_OK)
+
             route_code = [order['route'] for order in order_data]
             
             route_details = RouteDetails.objects.filter(route__in = route_code).values('route','ccr','ccr__ccr_code','ccr__ccr_name','ccr__cumulative_wip_limit')
