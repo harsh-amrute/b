@@ -3793,43 +3793,40 @@ class AddCalendarMasterView(APIView):
     @swagger_auto_schema(
         operation_description="Add Calendar Holidays to Holiday List Table",
         request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),#requesterId_datetime
-                    'ti_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Task Instance Id'), # 1 , 2...
-                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
-                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
-                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'), # 4 for Calendar Master
-                    'cData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'tcmId': openapi.Schema(type=openapi.TYPE_STRING, description='Calendar Master Task Id'),
-                                'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
-                                'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week as JSON e.g. {"mn": "first", "md": "Mo"}'),
-                                'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
-                                'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
-                                'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
-                                'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
-                                'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
-                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
-                                'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
-                                'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
-                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
-                                'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data updated'),
-                                'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data deleted'),
-                                'hlid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List table Id if updated and deleted'),
-                                'cm': openapi.Schema(type=openapi.TYPE_STRING, description='Comment if any row is rejected')
-                            },
-                            required=['tcmId', 'iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'ia','iu', 'id','hlid', 'cm']
-                        )
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),
+                'ti_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Task Instance Id'),
+                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User Name'),
+                'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Mapper Id'),
+                'cData': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'tcmId': openapi.Schema(type=openapi.TYPE_STRING, description='Calendar Master Task Id'),
+                            'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
+                            'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week as JSON e.g. {\"mn\": \"first\", \"md\": \"Mo\"}'),
+                            'sd': openapi.Schema(type=openapi.TYPE_STRING, format='date', description='Holiday Start Date'),
+                            'ed': openapi.Schema(type=openapi.TYPE_STRING, format='date', description='Holiday End Date'),
+                            'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
+                            'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
+                            'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                            'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                            'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repetition Bucket Weekly/Monthly'),
+                            'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repetition Duration in Weeks'),
+                            'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
+                            'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing Data Updated'),
+                            'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing Data Deleted'),
+                            'hlid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List Table Id if Updated or Deleted'),
+                            'cm': openapi.Schema(type=openapi.TYPE_STRING, description='Comment if Any Row is Rejected'),
+                        },
+                        required=['tcmId', 'iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'ia', 'iu', 'id', 'hlid', 'cm']
                     )
-                },
-                required=['mid','uid', 'unm','mmid','cData']
-            )
+                )
+            },
+            required=['tid', 'uid', 'unm', 'mmid', 'cData']
         ),
         responses={
             200: openapi.Response(description="Successful response"),
@@ -3846,7 +3843,6 @@ class AddCalendarMasterView(APIView):
             date_time = datetime.now()
 
             # read data sent in parameters
-            # for data in request.data.get('data'):
             task_id = request.data.get('tid')
             task_instance_id = request.data.get('ti_id')
             user_id = request.data.get('uid')
@@ -3991,48 +3987,45 @@ class SaveCalendarMasterDraftView(APIView):
     @swagger_auto_schema(
         operation_description="Save Calendar Master  draft for Master Mgmt UI",
         request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #504
-                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
-                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
-                    'at': openapi.Schema(type=openapi.TYPE_STRING, description='Action Type'), #Add / Modify
-                    'cData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
-                                'dow': openapi.Schema(type=openapi.TYPE_ARRAY, description='Day of week',
-                                        items=openapi.Schema(type=openapi.TYPE_OBJECT,
-                                            properties={
-                                                'mn': openapi.Schema(type=openapi.TYPE_STRING, description='Month occurrence (e.g., first)'),
-                                                'md': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week (e.g., Mo)')
-                                            },
-                                            required=['mn', 'md']
-                                        )
-                                    ),
-                                'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
-                                'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
-                                'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
-                                'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
-                                'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
-                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
-                                'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
-                                'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
-                                'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
-                                'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data updated'),
-                                'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data deleted'),
-                                'hlid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List table Id'),
-                            },
-                            required=['iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'err','iu', 'id', 'hlid']
-                        )
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #504
+                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                'at': openapi.Schema(type=openapi.TYPE_STRING, description='Action Type'), #Add / Modify
+                'cData':  openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
+                            'dow': openapi.Schema(type=openapi.TYPE_ARRAY, description='Day of week',
+                                    items=openapi.Schema(type=openapi.TYPE_OBJECT,
+                                        properties={
+                                            'mn': openapi.Schema(type=openapi.TYPE_STRING, description='Month occurrence (e.g., first)'),
+                                            'md': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week (e.g., Mo)')
+                                        },
+                                        required=['mn', 'md']
+                                    )
+                                ),
+                            'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
+                            'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
+                            'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
+                            'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
+                            'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                            'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                            'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
+                            'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
+                            'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
+                            'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data updated'),
+                            'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data deleted'),
+                            'hlid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List table Id'),
+                        },
+                        required=['iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'err','iu', 'id', 'hlid']
                     )
-                },
-                required=['mid', 'unm', 'uid', 'at', 'cData']
-            )
+                )
+            },
+            required=['mid', 'unm', 'uid', 'at', 'cData']
         ),
         responses={
             200: openapi.Response(description="Successful response"),
@@ -4044,7 +4037,6 @@ class SaveCalendarMasterDraftView(APIView):
     def put(self, request):
         try:
             # read data sent in parameters
-            # for data in request.data.get('data'):
             user_name = request.data.get('unm')
             user_id = request.data.get('uid')
             param_master_id = request.data.get('mid')
