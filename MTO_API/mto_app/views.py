@@ -3514,8 +3514,8 @@ class GetCalendarDataForMasterMgmtView(APIView):
             #read MDM confog data
             mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
             logger.info('Fetched MDM Config data')
-            holiday_data = PlantHolidayList.objects.filter(is_valid = True).prefetch_related('ccr_group').prefetch_related('plant').values('id', 'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day', 'description',
-                                                                                                                    'ccr', 'ccr__ccr_name', 'plant', 'plant__plant_name', 'repeatation_bucket', 'repeat_duration_in_weeks')
+            holiday_data = PlantHolidayList.objects.filter(is_valid = True).prefetch_related('plant').values('id', 'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day', 'description',
+                                                                                                                    'ccr_id', 'plant', 'plant__plant_name', 'repeatation_bucket', 'repeat_duration_in_weeks')
             logger.info('Fetched holiday list data')
 
     
@@ -3550,9 +3550,9 @@ def filter_calendar_data_by_params_master_mgmt(queryset, filters):
         'holiday_end_date': filters.get('ed', {}),
         'is_working_day': filters.get('iwd', {}),
         'description': filters.get('dsc', {}),
-        'ccr' : filters.get('cid', {}),
-        'ccr__ccr_name': filters.get('cnm', {}),
-        'plant' : filters.get('pl', {}),
+        'ccr_id' : filters.get('cid', {}),
+        # 'ccr__ccr_name': filters.get('cnm', {}),
+        'plant' : filters.get('plid', {}),
         'plant__plant_name' : filters.get('plnm', {}),
         'repeatation_bucket' : filters.get('rb', {}),
         'repeat_duration_in_weeks' : filters.get('rw', {}),
@@ -3639,7 +3639,7 @@ class SaveCalendarTaskView(APIView):
             
             # create draft ccr data instances
 
-            ccr_instances = CCRMaster.objects.filter(is_valid = True)
+            # ccr_instances = CCRMaster.objects.filter(is_valid = True)
             logger.info('Fetched all valid  CCR instances')
             plant_instances = PlantMaster.objects.filter(is_valid = True)
             logger.info('Fetched all valid  Plant instances')
@@ -3662,24 +3662,33 @@ class SaveCalendarTaskView(APIView):
                     logger.info('Fetched new Task Instance')
 
                     for calendar_data in calendar_data_to_be_added:
-                        ccr_instance = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
+                        # ccr_instance = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
+                        ccr_ids = calendar_data.get('ccr')
+                        if not isinstance(ccr_ids, list):
+                            ccr_ids = [ccr_ids] if ccr_ids is not None else []
                         logger.info('Fetched CCR instance')
+
                         plant_instance = plant_instances.filter(plant_id = calendar_data['pl']).first()
                         logger.info('Fetched plant instance')
+
                         plant_holiday_day_instance = None
                         if calendar_data['hlid'] is not None:
                             plant_holiday_day_instance = PlantHolidayList.objects.filter(id = calendar_data['hlid']).first()
+
+
+                        day_of_week_values = [f"{item.get('mn', '').strip()}-{item.get('md', '').strip()}".strip('-')for item in calendar_data.get('dow', [])]
+
                         calendar_task_instance =  TaskCalendarMaster(
                                                     task_instance = new_task_instance,
                                                     is_week_day = calendar_data['iwkd'],
-                                                    day_of_week = calendar_data['dow'],
+                                                    day_of_week = day_of_week_values,
                                                     holiday_start_date = calendar_data['sd'],
                                                     holiday_end_date = calendar_data['ed'],
                                                     is_working_day = calendar_data['iwd'],
                                                     description = calendar_data['dsc'],                                                    
                                                     repeatation_bucket = calendar_data['rb'],
                                                     repeat_duration_in_weeks = calendar_data['rd'],
-                                                    ccr = ccr_instance,
+                                                    ccr = ccr_ids,
                                                     plant = plant_instance,
                                                     status = task_status_instance,
                                                     comments = None,
@@ -3725,36 +3734,52 @@ class GetCalendarTaskByIdView(APIView):
 
             response_data = []
             #create response data            
-            tasks = TaskCalendarMaster.objects.prefetch_related('plant').prefetch_related('ccr').prefetch_related('task_instance').filter(**filter_condition).values('id', 'task_instance__id', 'task_instance__task_id',
-                                                                                                                                                                      'task_instance__master_mapper_id', 'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day', 'description', 'repeatation_bucket', 'repeat_duration_in_weeks', 'ccr_id', 'ccr__ccr_name', 'plant_id', 'plant__plant_name'
-                                                                                                                                                                      , 'is_approved','approver_id','approver_name','approved_on', 'is_deleted','is_updated','plant_holiday_id','comments')
+            tasks = TaskCalendarMaster.objects.prefetch_related('plant', 'task_instance').filter(**filter_condition).values(
+                                'id', 'task_instance__id', 'task_instance__task_id', 'task_instance__master_mapper_id',
+                                'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day',
+                                'description', 'repeatation_bucket', 'repeat_duration_in_weeks', 'ccr_id',
+                                'plant_id', 'plant__plant_name', 'is_approved', 'approver_id', 'approver_name', 'approved_on',
+                                'is_deleted', 'is_updated', 'plant_holiday_id', 'comments')
+            
             for task in tasks:
-                row =   {
-                            'tcmId': task['id'], 
-                            'iwkd': task['is_week_day'],
-                            'dow': task['day_of_week'],
-                            'sd': task['holiday_start_date'],
-                            'ed': task['holiday_end_date'],
-                            'iwd': task['is_working_day'],
-                            'dsc': task['description'],
-                            'rb': task['repeatation_bucket'],
-                            'rd': task['repeat_duration_in_weeks'],
-                            'ccr': task['ccr_id'],
-                            'cnm': task['ccr__ccr_name'],
-                            'pl': task['plant_id'],
-                            'pnm': task['plant__plant_name'],
-                            'cm': task['comments'],
-                            'ia': task['is_approved'],
-                            'aid': task['approver_id'],
-                            'anm': task['approver_name'],
-                            'aon': task['approved_on'],
-                            'tid': task['task_instance__task_id'],
-                            'ti_id': task['task_instance__id'],
-                            'mmid': task['task_instance__master_mapper_id'],
-                            'iu': task['is_updated'],
-                            'id': task['is_deleted'],
-                            'hlid': task['plant_holiday_id'],
-                        }
+                dow_raw = task.get('day_of_week', '')
+                dow_list = []
+                if dow_raw:
+                    for entry in dow_raw.split(','):
+                        parts = entry.strip().split('-')
+                        if len(parts) == 2:
+                            dow_list.append({'mn': parts[0], 'md': parts[1]})
+                        elif len(parts) == 1:
+                            dow_list.append({'mn': '', 'md': parts[0]})
+                
+                ccr_ids = task.get('ccr_id') or []
+
+                row = {
+                        'tcmId': task['id'],
+                        'iwkd': task['is_week_day'],
+                        'dow': dow_list,
+                        'sd': task['holiday_start_date'],
+                        'ed': task['holiday_end_date'],
+                        'iwd': task['is_working_day'],
+                        'dsc': task['description'],
+                        'rb': task['repeatation_bucket'],
+                        'rd': task['repeat_duration_in_weeks'],
+                        'ccr': ccr_ids,
+                        # 'cnm': task['ccr__ccr_name'],
+                        'pl': task['plant_id'],
+                        'pnm': task['plant__plant_name'],
+                        'cm': task['comments'],
+                        'ia': task['is_approved'],
+                        'aid': task['approver_id'],
+                        'anm': task['approver_name'],
+                        'aon': task['approved_on'],
+                        'tid': task['task_instance__task_id'],
+                        'ti_id': task['task_instance__id'],
+                        'mmid': task['task_instance__master_mapper_id'],
+                        'iu': task['is_updated'],
+                        'id': task['is_deleted'],
+                        'hlid': task['plant_holiday_id'],
+                    }
                 response_data.append(row)
             logger.info("Response data created")
 
@@ -3768,43 +3793,40 @@ class AddCalendarMasterView(APIView):
     @swagger_auto_schema(
         operation_description="Add Calendar Holidays to Holiday List Table",
         request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),#requesterId_datetime
-                    'ti_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Task Instance Id'), # 1 , 2...
-                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
-                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
-                    'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master mapper Id'), # 4 for Calendar Master
-                    'cData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'tcmId': openapi.Schema(type=openapi.TYPE_STRING, description='Calendar Master Task Id'),
-                                'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
-                                'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week'),
-                                'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
-                                'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
-                                'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
-                                'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
-                                'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
-                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
-                                'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
-                                'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
-                                'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
-                                'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data updated'),
-                                'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data deleted'),
-                                'hlid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List table Id if updated and deleted'),
-                                'cm': openapi.Schema(type=openapi.TYPE_STRING, description='Comment if any row is rejected')
-                            },
-                            required=['tcmId', 'iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'ia','iu', 'id','hlid', 'cm']
-                        )
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'tid': openapi.Schema(type=openapi.TYPE_STRING, description='Task Id'),
+                'ti_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='Task Instance Id'),
+                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User Name'),
+                'mmid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Mapper Id'),
+                'cData': openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'tcmId': openapi.Schema(type=openapi.TYPE_STRING, description='Calendar Master Task Id'),
+                            'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
+                            'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week as JSON e.g. {\"mn\": \"first\", \"md\": \"Mo\"}'),
+                            'sd': openapi.Schema(type=openapi.TYPE_STRING, format='date', description='Holiday Start Date'),
+                            'ed': openapi.Schema(type=openapi.TYPE_STRING, format='date', description='Holiday End Date'),
+                            'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
+                            'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
+                            'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                            'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                            'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repetition Bucket Weekly/Monthly'),
+                            'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repetition Duration in Weeks'),
+                            'ia': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Approved'),
+                            'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing Data Updated'),
+                            'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Existing Data Deleted'),
+                            'hlid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List Table Id if Updated or Deleted'),
+                            'cm': openapi.Schema(type=openapi.TYPE_STRING, description='Comment if Any Row is Rejected'),
+                        },
+                        required=['tcmId', 'iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'ia', 'iu', 'id', 'hlid', 'cm']
                     )
-                },
-                required=['mid','uid', 'unm','mmid','cData']
-            )
+                )
+            },
+            required=['tid', 'uid', 'unm', 'mmid', 'cData']
         ),
         responses={
             200: openapi.Response(description="Successful response"),
@@ -3821,13 +3843,12 @@ class AddCalendarMasterView(APIView):
             date_time = datetime.now()
 
             # read data sent in parameters
-            for data in request.data.get('data'):
-                task_id = data.get('tid')
-                task_instance_id = data.get('ti_id')
-                user_id = data.get('uid')
-                user_name = data.get('unm')
-                master_mapper_id = data.get('mmid')
-                calendar_data_to_be_added = data.get('cData', [])
+            task_id = request.data.get('tid')
+            task_instance_id = request.data.get('ti_id')
+            user_id = request.data.get('uid')
+            user_name = request.data.get('unm')
+            master_mapper_id = request.data.get('mmid')
+            calendar_data_to_be_added = request.data.get('cData', [])
             logger.info('Read parameters for API')
 
             task_action_status_instances = TaskActionStatusMaster.objects.all()
@@ -3852,8 +3873,8 @@ class AddCalendarMasterView(APIView):
             else:
                 new_holiday_data_id = 1
 
-            ccr_instances = CCRMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid CCR instances')
+            # ccr_instances = CCRMaster.objects.filter(is_valid = True)
+            # logger.info('Fetched all valid CCR instances')
             plant_instances = PlantMaster.objects.filter(is_valid = True)
             logger.info('Fetched all valid Plant instances')
 
@@ -3869,6 +3890,7 @@ class AddCalendarMasterView(APIView):
                 task.approver_name =  user_name
                 task.approved_on = date_time
                 task.comments = calendar_data['cm']
+                
                 if calendar_data['ia'] is True:
                     approved_record_count +=1
                     if calendar_data['id'] or calendar_data['iu'] is True:
@@ -3885,9 +3907,10 @@ class AddCalendarMasterView(APIView):
                             plant_holiday_instance.description = calendar_data['dsc']
                             plant_holiday_instance.repeat_duration_in_weeks = calendar_data['rd']
                             plant_holiday_instance.repeatation_bucket = calendar_data['rb']
+                            plant_holiday_instance.ccr = calendar_data['ccr']
                             plant_holiday_records_to_update.append(plant_holiday_instance)
                     else:
-                        ccr_instance = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
+                        # ccr_instance = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
                         plant_instance = plant_instances.filter(plant_id = calendar_data['pl']).first()
                         calendar_data_to_create.append(
                             PlantHolidayList(
@@ -3899,7 +3922,7 @@ class AddCalendarMasterView(APIView):
                                 description=calendar_data['dsc'],
                                 repeatation_bucket=calendar_data['rb'],
                                 repeat_duration_in_weeks=calendar_data['rd'],
-                                ccr=ccr_instance,
+                                ccr=calendar_data['ccr'],
                                 plant=plant_instance
                             )
                         )
@@ -3920,7 +3943,8 @@ class AddCalendarMasterView(APIView):
                                                    'holiday_end_date',
                                                    'description',
                                                    'repeat_duration_in_weeks',
-                                                   'repeatation_bucket'
+                                                   'repeatation_bucket',
+                                                   'ccr'
                                                    }
             fields_to_update_calendar_tasks = {'is_approved',
                                                'approver_id',
@@ -3963,40 +3987,45 @@ class SaveCalendarMasterDraftView(APIView):
     @swagger_auto_schema(
         operation_description="Save Calendar Master  draft for Master Mgmt UI",
         request_body=openapi.Schema(
-            type=openapi.TYPE_ARRAY,
-            items=openapi.Schema(
-                type=openapi.TYPE_OBJECT,
-                properties={
-                    'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #504
-                    'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
-                    'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
-                    'at': openapi.Schema(type=openapi.TYPE_STRING, description='Action Type'), #Add / Modify
-                    'cData':  openapi.Schema(
-                        type=openapi.TYPE_ARRAY,
-                        items=openapi.Schema(
-                            type=openapi.TYPE_OBJECT,
-                            properties={
-                                'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
-                                'dow': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week'),
-                                'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
-                                'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
-                                'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
-                                'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
-                                'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
-                                'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
-                                'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
-                                'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
-                                'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
-                                'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data updated'),
-                                'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data deleted'),
-                                'hlid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List table Id'),
-                            },
-                            required=['iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'err','iu', 'id', 'hlid']
-                        )
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'mid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Master Id'), #504
+                'unm': openapi.Schema(type=openapi.TYPE_STRING, description='User name'),
+                'uid': openapi.Schema(type=openapi.TYPE_STRING, description='User Id'),
+                'at': openapi.Schema(type=openapi.TYPE_STRING, description='Action Type'), #Add / Modify
+                'cData':  openapi.Schema(
+                    type=openapi.TYPE_ARRAY,
+                    items=openapi.Schema(
+                        type=openapi.TYPE_OBJECT,
+                        properties={
+                            'iwkd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Week Day'),
+                            'dow': openapi.Schema(type=openapi.TYPE_ARRAY, description='Day of week',
+                                    items=openapi.Schema(type=openapi.TYPE_OBJECT,
+                                        properties={
+                                            'mn': openapi.Schema(type=openapi.TYPE_STRING, description='Month occurrence (e.g., first)'),
+                                            'md': openapi.Schema(type=openapi.TYPE_STRING, description='Day of week (e.g., Mo)')
+                                        },
+                                        required=['mn', 'md']
+                                    )
+                                ),
+                            'sd': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Start date'),
+                            'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
+                            'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
+                            'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
+                            'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                            'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
+                            'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
+                            'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
+                            'err' : openapi.Schema(type=openapi.TYPE_STRING, description='Error'),
+                            'iu': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data updated'),
+                            'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data deleted'),
+                            'hlid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List table Id'),
+                        },
+                        required=['iwkd', 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd', 'err','iu', 'id', 'hlid']
                     )
-                },
-                required=['mid', 'unm', 'uid', 'at', 'cData']
-            )
+                )
+            },
+            required=['mid', 'unm', 'uid', 'at', 'cData']
         ),
         responses={
             200: openapi.Response(description="Successful response"),
@@ -4008,12 +4037,11 @@ class SaveCalendarMasterDraftView(APIView):
     def put(self, request):
         try:
             # read data sent in parameters
-            for data in request.data.get('data'):
-                user_name = data.get('unm')
-                user_id = data.get('uid')
-                param_master_id = data.get('mid')
-                action_type = data.get('at')
-                calendar_data_to_be_added = data.get('cData', [])
+            user_name = request.data.get('unm')
+            user_id = request.data.get('uid')
+            param_master_id = request.data.get('mid')
+            action_type = request.data.get('at')
+            calendar_data_to_be_added = request.data.get('cData', [])
             logger.info('Read parameters for API')
          
             # read MDM confog data
@@ -4034,8 +4062,8 @@ class SaveCalendarMasterDraftView(APIView):
             action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc=action_type)[0]
             logger.info('Fetched action type instance')
 
-            ccr_instances = CCRMaster.objects.filter(is_valid = True)
-            logger.info('Fetched all valid CCR Group instances')
+            # ccr_instances = CCRMaster.objects.filter(is_valid = True)
+            # logger.info('Fetched all valid CCR Group instances')
             plant_instances = PlantMaster.objects.filter(is_valid = True)
             logger.info('Fetched all valid Plant instances')
 
@@ -4054,31 +4082,33 @@ class SaveCalendarMasterDraftView(APIView):
                 new_row_id = 1
                 calendar_draft_data_instances = []
                 plant_holiday_instance = None
+
                 for calendar_data in calendar_data_to_be_added:
-                        ccr_instance = ccr_instances.filter(ccr_id=calendar_data['ccr']).first()
-                        plant_instance = plant_instances.filter(plant_id=calendar_data['pl']).first()
-                        if calendar_data['hlid'] is not None:
-                            plant_holiday_instance = PlantHolidayList.objects.filter(id = calendar_data['hlid']).first()
-                        calendar_draft_data_instance = CalendarMasterDraft(
-                            row_id=new_row_id,
-                            is_week_day=calendar_data['iwkd'],
-                            day_of_week=calendar_data['dow'],
-                            holiday_start_date=calendar_data['sd'],
-                            holiday_end_date=calendar_data['ed'],
-                            is_working_day=calendar_data['iwd'],
-                            description=calendar_data['dsc'],
-                            repeatation_bucket=calendar_data['rb'],
-                            repeat_duration_in_weeks=calendar_data['rd'],
-                            ccr=ccr_instance,
-                            plant=plant_instance,
-                            draft_instance_id=new_draft_id,
-                            error=calendar_data['err'],
-                            is_updated = calendar_data['iu'],
-                            is_deleted = calendar_data['id'],
-                            plant_holiday = plant_holiday_instance
-                        )
-                        calendar_draft_data_instances.append(calendar_draft_data_instance)
-                        new_row_id += 1
+                    # ccr_instance = ccr_instances.filter(ccr_id=calendar_data['ccr']).first()
+                    plant_instance = plant_instances.filter(plant_id=calendar_data['pl']).first()
+                    if calendar_data['hlid'] is not None:
+                        plant_holiday_instance = PlantHolidayList.objects.filter(id = calendar_data['hlid']).first()
+                    calendar_draft_data_instance = CalendarMasterDraft(
+                        row_id=new_row_id,
+                        is_week_day=calendar_data['iwkd'],
+                        day_of_week=calendar_data.get('dow', []),
+                        holiday_start_date=calendar_data['sd'],
+                        holiday_end_date=calendar_data['ed'],
+                        is_working_day=calendar_data['iwd'],
+                        description=calendar_data['dsc'],
+                        repeatation_bucket=calendar_data['rb'],
+                        repeat_duration_in_weeks=calendar_data['rd'],
+                        ccr=calendar_data['ccr'],
+                        plant=plant_instance,
+                        draft_instance_id=new_draft_id,
+                        error=calendar_data['err'],
+                        is_updated = calendar_data['iu'],
+                        is_deleted = calendar_data['id'],
+                        plant_holiday = plant_holiday_instance
+                    )
+                    calendar_draft_data_instances.append(calendar_draft_data_instance)
+                    new_row_id += 1
+
                 CalendarMasterDraft.objects.bulk_create(calendar_draft_data_instances)
             logger.info('Draft instance and calendar data draft created')
 
@@ -4109,10 +4139,10 @@ class GetCalendarMasterDraftView(APIView):
             calendar_draft_id =  request.GET.get('did')
 
             #get calendar draft data
-            calendar_draft_data = CalendarMasterDraft.objects.filter(draft_instance_id=calendar_draft_id).prefetch_related('ccr').prefetch_related('plant').values(
-                'row_id', 'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day', 'description',
-                'ccr_id', 'ccr__ccr_name', 'plant_id', 'plant__plant_name', 'repeatation_bucket', 'repeat_duration_in_weeks'
-                ,'draft_instance_id', 'error')
+            calendar_draft_data = CalendarMasterDraft.objects.filter(draft_instance_id=calendar_draft_id).prefetch_related('plant').values(
+                                    'row_id', 'is_week_day', 'day_of_week', 'holiday_start_date', 'holiday_end_date', 'is_working_day', 'description',
+                                    'ccr_id', 'plant_id', 'plant__plant_name', 'repeatation_bucket', 'repeat_duration_in_weeks'
+                                    ,'draft_instance_id', 'error')
             logger.info('Fetched calendar draft data')
 
             #create response data
@@ -4129,7 +4159,7 @@ class GetCalendarMasterDraftView(APIView):
                     'rb': calendar_data['repeatation_bucket'],
                     'rd': calendar_data['repeat_duration_in_weeks'],
                     'ccr': calendar_data['ccr_id'],
-                    'cnm': calendar_data['ccr__ccr_name'],
+                    # 'cnm': calendar_data['ccr__ccr_name'],
                     'pl': calendar_data['plant_id'],
                     'pnm': calendar_data['plant__plant_name'],
                     'did': calendar_data['draft_instance_id'],
