@@ -2396,7 +2396,8 @@ class MTOPermissionDetails(models.Model):
 # Projection_Order model
 # ========================================================
 class ProjectionOrder(models.Model):
-    order_id = models.CharField(max_length=200, primary_key=True)
+    order_plant_code = models.CharField(max_length=250, primary_key=True)
+    order_id = models.CharField(max_length=200)
     cust_code = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='projection_order_master_customer', null=True, blank=True)
     cust_name = models.CharField(max_length=50, null=True, blank=True)
     customer_expected_date = models.DateField()
@@ -2412,7 +2413,7 @@ class ProjectionOrder(models.Model):
 # Projection_OrderDetails model
 # ========================================================
 class ProjectionOrderDetails(models.Model):
-    order = models.ForeignKey(ProjectionOrder, on_delete=models.CASCADE, related_name="projection_orders", related_query_name="projection_orders")
+    order_plant_code = models.ForeignKey(ProjectionOrder, on_delete=models.CASCADE, related_name="projection_order_code", related_query_name="projection_order_code")
     line_item = models.CharField(max_length=200)
     item_code = models.CharField(max_length=50)
     quantity = models.DecimalField(max_digits=13, decimal_places=3)
@@ -2423,6 +2424,8 @@ class ProjectionOrderDetails(models.Model):
     due_date = models.DateField(null=True, blank=True)
     bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     allocated_fg = models.DecimalField(max_digits=13,decimal_places=3,null=True,blank=True)
+    order_line_srl_no = models.CharField(max_length=250, null=False)
+    order_id = models.CharField(max_length=250, null=False)
     
     class Meta:
         db_table = "Projection_Order_Details"
@@ -2769,7 +2772,8 @@ class MasterLocation(models.Model):
 # ProjectionOrderRaw Model
 # =======================================================
 class ProjectionOrderRaw(models.Model):
-    order_id = models.CharField(primary_key=True, max_length=200)
+    order_plant_code = models.CharField(max_length=250, primary_key=True),
+    order_id = models.CharField(max_length=200, null=False)
     cust_name = models.CharField(max_length=50, null=True)
     customer_expected_date = models.DateField()
     order_date = models.CharField(max_length=50)
@@ -2786,6 +2790,8 @@ class ProjectionOrderRaw(models.Model):
 # ProjectionOrderDetailsRaw Model
 # =======================================================
 class ProjectionOrderDetailsRaw(models.Model):
+    order_line_srl_no = models.CharField(max_length=250, null=True)
+    order_plant_code = models.ForeignKey(ProjectionOrderRaw, on_delete=models.CASCADE, related_name="projection_order_raw", related_query_name="projection_order_raw")
     line_item = models.CharField(max_length=200)
     item_code = models.CharField(max_length=50)
     quantity =	models.DecimalField(max_digits=13, decimal_places=3)

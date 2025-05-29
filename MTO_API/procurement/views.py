@@ -12,13 +12,14 @@ from mto_app.common.commonfunctions import api_response , CustomPagination, fetc
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
-from django.db.models import Prefetch
+from django.db.models import Prefetch,Subquery
 import logging
 from django.db.models import Sum, Q ,Count,CharField, Value, DecimalField, F, DateField, IntegerField, Case, When
 from django.utils import timezone
 from math import modf
 from decimal import Decimal
 from django.db import transaction
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -141,12 +142,27 @@ class ProcurementPlanningView(APIView):
 
                 # fetch children(order) related details
                 all_order_ids = {(order_id, line_id) for order_ids in component_to_order_map.values() for order_id, line_id in order_ids}
-                unique_order_ids = {order_id for order_id, line_id in all_order_ids}
+                # unique_order_ids = {order_id for order_id, line_id in all_order_ids}
                 
                 mto_orderdata_map = {(mo['order_id'], mo['line_id']): mo for mo in OrderData.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids],
                                     line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color', 'due_date', 'actual_released_date', 'bpp')}
                 
-                projection_order_map = {po['order_id']: po for po in ProjectionOrder.objects.filter(order_id__in=unique_order_ids).values('order_id', 'cust_name', 'cust_code')}
+                tuple_order_ids, tuple_line_item_ids = zip(*all_order_ids) 
+
+                # Step 1 and 2: Fetch projection order IDs associated with the given order ID and line ID directly
+                projection_order_plant_codes = ProjectionOrderDetails.objects.filter(
+                    order_id__in=tuple_order_ids,
+                    line_item__in=tuple_line_item_ids
+                ).values_list(
+                    'order_plant_code', flat=True
+                )
+
+                # Directly fetch the order_ids from ProjectionOrder using distinct order_plant_codes in a single query
+                projection_order_ids = ProjectionOrder.objects.filter(
+                    order_plant_code__in=projection_order_plant_codes
+                ).values_list('order_id', flat=True).distinct()
+
+                projection_order_map = {po['order_id']: po for po in ProjectionOrder.objects.filter(order_id__in=projection_order_ids).values('order_id', 'cust_name', 'cust_code')}
                 
                 all_component_allocations = BatchwiseComponentAllocation.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids], line_item__in= [line_id for order_id, line_id in all_order_ids],item_code__in=final_component_item_codes,order_qty__gt = 0).values('order_id', 'item_code', 'line_item', 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining','srl_no')
                 
@@ -411,15 +427,30 @@ class GetProdDataAfterSimulationView(APIView):
 
             orders = OrderData.objects.filter(actual_released_date__lte=release_date).values('order_id', 'line_id','color', 'actual_released_date','due_date')
             order_ids = [order['order_id'] for order in orders]
+            line_ids = [order['line_id'] for order in orders]
             distinct_order_ids = set(order_ids)
+            distinct_line_ids = set(line_ids)
             logger.info("Fetched no of orders")
 
-            projection_orders = ProjectionOrder.objects.filter(order_id__in=distinct_order_ids).prefetch_related('projection_orders').values(
+            # Step 1 and 2: Fetch projection order IDs associated with the given order ID and line ID directly
+            projection_order_plant_codes = ProjectionOrderDetails.objects.filter(
+                order_id__in=distinct_order_ids,
+                line_item__in=distinct_line_ids
+            ).values_list(
+                'order_plant_code', flat=True
+            )
+
+            # Directly fetch the order_ids from ProjectionOrder using distinct order_plant_codes in a single query
+            projection_order_ids = ProjectionOrder.objects.filter(
+                order_plant_code__in=projection_order_plant_codes
+            ).values_list('order_id', flat=True).distinct()
+
+            projection_orders = ProjectionOrder.objects.filter(order_id__in=projection_order_ids).prefetch_related('projection_order_code').values(
                 'order_id', 'cust_code', 'cust_name', 'order_date', 
-                'projection_orders__line_item', 'projection_orders__item_code', 'projection_orders__balance_order_qty'
+                'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty'
             )
             
-            projection_order_dict = {(po['order_id'], po['projection_orders__line_item']): po for po in projection_orders}
+            projection_order_dict = {(po['order_id'], po['projection_order_code__line_item']): po for po in projection_orders}
             logger.info("Fetched projection orders")
 
             # Call the common function to fetch leaf nodes
@@ -428,7 +459,7 @@ class GetProdDataAfterSimulationView(APIView):
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
                 order_id__in=order_ids,
-                line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
+                line_item__in=[po['projection_order_code__line_item'] for po in projection_orders]
             ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code')
             logger.info("Fetched Batchwise Component Allocations data")
             
@@ -449,8 +480,8 @@ class GetProdDataAfterSimulationView(APIView):
             # Fetch data from BatchwiseOrderAllocation
             batchwise_order_allocations = BatchwiseOrderAllocation.objects.filter(
                 order_id__in=order_ids,
-                line_item__in=[po['projection_orders__line_item'] for po in projection_orders],
-                item_code__in=[po['projection_orders__item_code'] for po in projection_orders]
+                line_item__in=[po['projection_order_code__line_item'] for po in projection_orders],
+                item_code__in=[po['projection_order_code__item_code'] for po in projection_orders]
             ).values('order_id', 'line_item','item_code', 'stock_on_hand','stock_in_qc','stock_in_transit')
             logger.info("Fetched Batchwise Order Allocations data")
 
@@ -462,7 +493,7 @@ class GetProdDataAfterSimulationView(APIView):
                 kbs_dict[kbs_key] = kbs_value
             
             # Fetch item descriptions from ItemMaster
-            all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
+            all_item_codes = set([po['projection_order_code__item_code'] for po in projection_orders])
             all_item_codes.update(leaf_item_codes)
             item_descriptions = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
             logger.info("Fetched SKU descriptions from ItemMaster")
@@ -494,15 +525,15 @@ class GetProdDataAfterSimulationView(APIView):
                 projection_order = projection_order_dict.get((order_id, line_id), {})
                 if not projection_order:
                     continue # Skip if projection_order is empty
-                kbs_key = (order_id, line_id, projection_order.get("projection_orders__item_code"))
+                kbs_key = (order_id, line_id, projection_order.get("projection_order_code__item_code"))
                 kbs_value = kbs_dict.get(kbs_key, 0)
 
-                batch_size = get_item_batchsize(projection_order.get("projection_orders__item_code"))
+                batch_size = get_item_batchsize(projection_order.get("projection_order_code__item_code"))
                 batch_size_value = 0
-                batch_size_value = batch_size.get(projection_order.get("projection_orders__item_code"),1)
+                batch_size_value = batch_size.get(projection_order.get("projection_order_code__item_code"),1)
 
                 if not eas_data_param:
-                    childrens = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                    childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
                     eas = True
                     if childrens:
                         for child in childrens:
@@ -516,11 +547,11 @@ class GetProdDataAfterSimulationView(APIView):
 
                 combined_data = {
                     "cp": order["color"],
-                    "oli": projection_order.get("projection_orders__line_item"),
+                    "oli": projection_order.get("projection_order_code__line_item"),
                     "on": order_id,
-                    "item": projection_order.get("projection_orders__item_code"),
-                    "id": item_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
-                    "oq": projection_order.get("projection_orders__balance_order_qty"),
+                    "item": projection_order.get("projection_order_code__item_code"),
+                    "id": item_descriptions.get(projection_order.get("projection_order_code__item_code"), ""),
+                    "oq": projection_order.get("projection_order_code__balance_order_qty"),
                     "bs": batch_size_value,
                     "kbs": kbs_dict.get(kbs_key, 0),
                     "fka": 0,
@@ -529,7 +560,7 @@ class GetProdDataAfterSimulationView(APIView):
                     "od": projection_order.get("order_date"),
                     "odd": order['due_date'],
                     "ord": order["actual_released_date"],
-                    "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                    "children": allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
                 }
                 data.append(combined_data)
             
@@ -540,7 +571,7 @@ class GetProdDataAfterSimulationView(APIView):
                 line_id = combined_data["oli"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
                 # Calculate batch size
-                children_data = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                children_data = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
                 if not children_data:
                     continue  # Skip if projection_order is empty or line_item is empt
                 adjusted_rmall_values = [(child['rmall'] - child['eas'], child['rm'], child['rmall']) for child in children_data]
@@ -610,15 +641,30 @@ class GetOpenSOSummaryDataView(APIView):
             logger.info('Filtered the order data based on the permissions of the user')
             
             order_ids = [order['order_id'] for order in orders]
+            line_ids = [order['line_id'] for order in orders]
             distinct_order_ids = set(order_ids)
+            distinct_line_ids = set(line_ids)
             logger.info("Fetched no of orders")
 
             if filter_data:
                 orders = filter_order_data_by_params(orders, filter_data)
 
-            projection_orders = ProjectionOrder.objects.filter(order_id__in=distinct_order_ids).prefetch_related('projection_orders').values(
-                'order_id','projection_orders__line_item', 'projection_orders__item_code')
-            projection_order_dict = {(po['order_id'], po['projection_orders__line_item']): po for po in projection_orders}
+            # Step 1 and 2: Fetch projection order IDs associated with the given order ID and line ID directly
+            projection_order_plant_codes = ProjectionOrderDetails.objects.filter(
+                order_id__in=distinct_order_ids,
+                line_item__in=distinct_line_ids
+            ).values_list(
+                'order_plant_code', flat=True
+            )
+
+            # Directly fetch the order_ids from ProjectionOrder using distinct order_plant_codes in a single query
+            projection_order_ids = ProjectionOrder.objects.filter(
+                order_plant_code__in=projection_order_plant_codes
+            ).values_list('order_id', flat=True).distinct()
+
+            projection_orders = ProjectionOrder.objects.filter(order_id__in=projection_order_ids).prefetch_related('projection_order_code').values(
+                'order_id','projection_order_code__line_item', 'projection_order_code__item_code')
+            projection_order_dict = {(po['order_id'], po['projection_order_code__line_item']): po for po in projection_orders}
             logger.info("Fetched projection orders")
 
             # Call the common function to fetch leaf nodes
@@ -627,11 +673,10 @@ class GetOpenSOSummaryDataView(APIView):
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
                 order_id__in=order_ids,
-                line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
+                line_item__in=[po['projection_order_code__line_item'] for po in projection_orders]
             ).values('order_id', 'line_item', 'item_code','order_remaining','order_qty')
             logger.info("Fetched Batchwise Component Allocations data")
-            
-            # Organize BatchwiseComponentAllocation data by order_id and line_item
+
             allocation_dict = {}
             for allocation in batchwise_component_allocations:
                 allocation_key = (allocation['order_id'], allocation['line_item'])
@@ -652,7 +697,7 @@ class GetOpenSOSummaryDataView(APIView):
                 order_id = order["order_id"]
                 line_id = order["line_id"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
-                line_item = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
 
                 if not projection_order or not line_item:
                     continue  # Skip if projection_order is empty or line_item is empt
@@ -925,16 +970,31 @@ class GetOpenSODetailsView(APIView):
             order_ids = [order['order_id'] for order in orders]
             item_codes = [data['item'] for data in orders]
             distinct_order_ids = set(order_ids)
+            item_codes = [data['line_id'] for data in orders]
+            distinct_line_ids = set(item_codes)
             logger.info("Fetched no of orders")
 
             item_batch_size_map = get_item_batchsize(item_codes)
-            
-            projection_orders = ProjectionOrder.objects.filter(order_id__in=distinct_order_ids).prefetch_related('projection_orders').values(
-                'order_id', 'cust_code', 'cust_name', 'order_date', 
-                'projection_orders__line_item', 'projection_orders__item_code', 'projection_orders__balance_order_qty'
+
+            # Step 1 and 2: Fetch projection order IDs associated with the given order ID and line ID directly
+            projection_order_plant_codes = ProjectionOrderDetails.objects.filter(
+                order_id__in=distinct_order_ids,
+                line_item__in=distinct_line_ids
+            ).values_list(
+                'order_plant_code', flat=True
             )
 
-            projection_order_dict = {(po['order_id'], po['projection_orders__line_item']): po for po in projection_orders}
+            # Directly fetch the order_ids from ProjectionOrder using distinct order_plant_codes in a single query
+            projection_order_ids = ProjectionOrder.objects.filter(
+                order_plant_code__in=projection_order_plant_codes
+            ).values_list('order_id', flat=True).distinct()
+            
+            projection_orders = ProjectionOrder.objects.filter(order_id__in=projection_order_ids).prefetch_related('projection_order_code').values(
+                'order_id', 'cust_code', 'cust_name', 'order_date', 
+                'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty'
+            )
+
+            projection_order_dict = {(po['order_id'], po['projection_order_code__line_item']): po for po in projection_orders}
             logger.info("Fetched projection orders")
 
             # Call the common function to fetch leaf nodes
@@ -943,7 +1003,7 @@ class GetOpenSODetailsView(APIView):
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
                 order_id__in=order_ids,
-                line_item__in=[po['projection_orders__line_item'] for po in projection_orders]
+                line_item__in=[po['projection_order_code__line_item'] for po in projection_orders]
             ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','order_remaining','purchase_gap')
             logger.info("Fetched Batchwise Component Allocations data")
             
@@ -965,7 +1025,7 @@ class GetOpenSODetailsView(APIView):
                     })
 
             # Fetch item descriptions from ItemMaster
-            all_item_codes = set([po['projection_orders__item_code'] for po in projection_orders])
+            all_item_codes = set([po['projection_order_code__item_code'] for po in projection_orders])
             all_item_codes.update(leaf_item_codes)
             item_descriptions = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
             logger.info("Fetched Item descriptions from ItemMaster")
@@ -995,7 +1055,7 @@ class GetOpenSODetailsView(APIView):
                 order_id = order["order_id"]
                 line_id = order["line_id"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
-                line_item = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
 
                 if not projection_order or not line_item:
                     continue  # Skip if projection_order is empty or line_item is empt
@@ -1012,7 +1072,7 @@ class GetOpenSODetailsView(APIView):
                 else:
                     order_kit_status = "PK"
 
-                childrens = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
                 if order_kit_status == "PK":
                     if childrens:
                         for data_rm in childrens:
@@ -1021,12 +1081,12 @@ class GetOpenSODetailsView(APIView):
                                 
                 combined_data = {
                     "cp": order["color"],
-                    "oli": projection_order.get("projection_orders__line_item"),
+                    "oli": projection_order.get("projection_order_code__line_item"),
                     "on": order_id,
                     "ic" : order['item'],
-                    "fgc": projection_order.get("projection_orders__item_code"),
-                    "fgd": item_descriptions.get(projection_order.get("projection_orders__item_code"), ""),
-                    "oq": projection_order.get("projection_orders__balance_order_qty"),
+                    "fgc": projection_order.get("projection_order_code__item_code"),
+                    "fgd": item_descriptions.get(projection_order.get("projection_order_code__item_code"), ""),
+                    "oq": projection_order.get("projection_order_code__balance_order_qty"),
                     "bs": 0,
                     "fka": 0,
                     "cn": projection_order.get("cust_name"),
@@ -1035,7 +1095,7 @@ class GetOpenSODetailsView(APIView):
                     "odd": order['due_date'],
                     "ordRD": order["actual_released_date"],
                     "kit_value":order_kit_status,
-                    "children": allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                    "children": allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
                 }
                 line_attributes = order['line_order_attributes']
                 if line_attributes:
@@ -1060,7 +1120,7 @@ class GetOpenSODetailsView(APIView):
                 projection_order = projection_order_dict.get((order_id, line_id), {})
 
                 # Calculate batch size
-                children_data = allocation_dict.get((order_id, projection_order.get("projection_orders__line_item")), [])
+                children_data = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
                 adjusted_rmall_values = [(child['rmall'], child['rm'], child['rmall'] + child['eas']) for child in children_data]
                 min_rmall, min_rm, bs_value = min(adjusted_rmall_values, key=lambda x: x[0])
 
