@@ -908,7 +908,7 @@ class GetOpenSODetailsView(APIView):
                     'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
                     'computed_dd', 'order_attributes', 'line_order_attributes', 'vf_order_type'
                 )
-            elif all(color in allColors and color not in {'Blue', 'White'} for color in colors) or all_orders_flag:
+            else:
                 # Query MTOOrderData for other colors without date range
                 orders = OrderData.objects.filter(color__in=colors).values(
                     'order_id', 'item', 'line_id', 'color', 'actual_released_date', 'due_date','order_key', 'item__attributes', 'item__item_code',
