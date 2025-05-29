@@ -854,22 +854,22 @@ class GetOpenSODetailsView(APIView):
             headers = data.get('headers',{}) if data else None
             export = request.GET.get('export')
             report_name = request.GET.get('report_name')
+            all_orders_flag = (request.GET.get('AOD') == 'true')
             allColors = ['Black', 'Red', 'Yellow', 'Green', 'White', 'Blue','']  # All colors for MTO orders
             all_kit_status = ['PK', 'NK', 'FK']  # All kit status
-            colors = allColors  
-            kit_status = all_kit_status
-            all_orders_flag = (request.GET.get('AOD') == 'true')
-            s = 0
-            e = 30
-            if not all_orders_flag:
-                colors=request.GET.get('Color').split(',')
-                kit_status = request.GET.get('KitStatus')
-                s = int(request.GET.get('S'))
-                e = int(request.GET.get('E'))
+            colors=request.GET.get('Color').split(',')
+            kit_status = request.GET.get('KitStatus')
+            s = int(request.GET.get('S'))
+            e = int(request.GET.get('E'))
             filter_data = request.data
 
             orders = None
             if all_orders_flag:
+                colors = allColors  
+                kit_status = all_kit_status
+                all_orders_flag = (request.GET.get('AOD') == 'true')
+                s = 0
+                e = 30
                 today = timezone.now().date()
                 start_date = today + timedelta(days=s)
                 end_date = today + timedelta(days=e)
