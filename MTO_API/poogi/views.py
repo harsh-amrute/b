@@ -7,8 +7,8 @@ from rest_framework import status
 from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params, getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_range_index
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
-from django.db.models import Count, F
-from mto_app.models import BMReportRemarks, CCRUtilizationHistory, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder, ReportConfiguration, FailureReasonsTrend
+from django.db.models import Count, F, Subquery
+from mto_app.models import BMReportRemarks, CCRUtilizationHistory, DBRSettings, OrderData,POOGIMajorReason,POOGIMinorReason,ClosedOrders, ProjectionOrder, ReportConfiguration, FailureReasonsTrend, ProjectionOrderDetails
 from .models import *
 import logging
 from datetime import date, datetime, timedelta
@@ -380,9 +380,23 @@ class GetOTIFAnalysisView(APIView):
                 orders = filter_closed_orders_data_by_params(orders,filter_data)
             
             order_ids = [order['oid'] for order in orders]
+            line_item_ids = [order['lid'] for order in orders]
+
+            # Step 1 and 2: Fetch projection order IDs associated with the given order ID and line ID directly
+            projection_order_plant_codes = ProjectionOrderDetails.objects.filter(
+                order_id__in=order_ids,
+                line_item__in=line_item_ids
+            ).values_list(
+                'order_plant_code', flat=True
+            )
+
+            # Directly fetch the order_ids from ProjectionOrder using distinct order_plant_codes in a single query
+            projection_order_ids = ProjectionOrder.objects.filter(
+                order_plant_code__in=projection_order_plant_codes
+            ).values_list('order_id', flat=True).distinct()
 
             # to get customer requested due date
-            projection_orders = ProjectionOrder.objects.filter(order_id__in = order_ids).values('order_id', 'customer_expected_date')
+            projection_orders = ProjectionOrder.objects.filter(order_id__in = projection_order_ids).values('order_id', 'customer_expected_date')
             logger.info('projection orders data fetched successfully')
 
             flags = [DBR_Settings.delivery_tolerance, DBR_Settings.mfg_tolerance, DBR_Settings.unit_of_measurement]
@@ -1190,9 +1204,23 @@ class GetOTandIFAnalysisView(APIView):
 
 
             order_ids = [order['oid'] for order in orders]
+            line_item_ids = [order['lid'] for order in orders]
+
+            # Step 1 and 2: Fetch projection order IDs associated with the given order ID and line ID directly
+            projection_order_plant_codes = ProjectionOrderDetails.objects.filter(
+                order_id__in=order_ids,
+                line_item__in=line_item_ids
+            ).values_list(
+                'order_plant_code', flat=True
+            )
+
+            # Directly fetch the order_ids from ProjectionOrder using distinct order_plant_codes in a single query
+            projection_order_ids = ProjectionOrder.objects.filter(
+                order_plant_code__in=projection_order_plant_codes
+            ).values_list('order_id', flat=True).distinct()
 
             # to get customer requested due date
-            projection_orders = ProjectionOrder.objects.filter(order_id__in = order_ids).values('order_id', 'customer_expected_date')
+            projection_orders = ProjectionOrder.objects.filter(order_id__in = projection_order_ids).values('order_id', 'customer_expected_date')
             logger.info('projection orders data fetched successfully')
 
             grid_orders = {}

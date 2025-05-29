@@ -26,3 +26,4 @@ venv/
 /.vs
 
 /MTO_API/mto_app/migrations
+MTO_API/logs/api.log
