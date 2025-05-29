@@ -854,14 +854,45 @@ class GetOpenSODetailsView(APIView):
             headers = data.get('headers',{}) if data else None
             export = request.GET.get('export')
             report_name = request.GET.get('report_name')
-            colors =request.GET.get('Color').split(',')
-            kit_status = request.GET.get('KitStatus')
-            s = int(request.GET.get('S'))
-            e = int(request.GET.get('E'))
+            allColors = ['Black', 'Red', 'Yellow', 'Green', 'White', 'Blue','']  # All colors for MTO orders
+            all_kit_status = ['PK', 'NK', 'FK']  # All kit status
+            colors = allColors  
+            kit_status = all_kit_status
+            all_orders_flag = (request.GET.get('AOD') == 'true')
+            s = 0
+            e = 30
+            if not all_orders_flag:
+                colors=request.GET.get('Color').split(',')
+                kit_status = request.GET.get('KitStatus')
+                s = int(request.GET.get('S'))
+                e = int(request.GET.get('E'))
             filter_data = request.data
 
+            orders = None
+            if all_orders_flag:
+                today = timezone.now().date()
+                start_date = today + timedelta(days=s)
+                end_date = today + timedelta(days=e)
+
+                # Create a filter for white/blue (date-filtered) and others (no date filter)
+                white_blue_filter = Q(color__in=['White', 'Blue']) & Q(due_date__range=(start_date, end_date))
+                other_colors_filter = Q(color__in=colors) & ~Q(color__in=['White', 'Blue'])
+
+                final_filter = white_blue_filter | other_colors_filter
+
+                orders = OrderData.objects.filter(final_filter).values(
+                    'order_id', 'item', 'line_id', 'color', 'actual_released_date', 'due_date', 'order_key',
+                    'item__attributes', 'item__item_code', 'item__item_description', 'item__item_type__item_type',
+                    'item__item_type__item_type_id', 'total_qty', 'pending_qty', 'pending_ccr_qty',
+                    'plant__plant_id', 'plant__plant_name', 'dept__dept_id', 'dept__dept_name',
+                    'customer__cust_code', 'customer__attribute', 'customer__cust_name',
+                    'market_based_order_type', 'route__route_code', 'route__route_id', 'route__route_name',
+                    'expected_due_date', 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name',
+                    'ccr__capacity_per_day', 'computed_dd', 'order_attributes', 'line_order_attributes',
+                    'vf_order_type'
+                )
             # Check if 'White' or 'Blue' are in the colors list
-            if 'White' in colors or 'Blue' in colors:
+            elif 'White' in colors or 'Blue' in colors:
                 # Calculate date range based on today's date
                 today = timezone.now().date()
                 start_date = today + timedelta(days=s)
@@ -877,7 +908,7 @@ class GetOpenSODetailsView(APIView):
                     'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
                     'computed_dd', 'order_attributes', 'line_order_attributes', 'vf_order_type'
                 )
-            else:
+            elif all(color in allColors and color not in {'Blue', 'White'} for color in colors) or all_orders_flag:
                 # Query MTOOrderData for other colors without date range
                 orders = OrderData.objects.filter(color__in=colors).values(
                     'order_id', 'item', 'line_id', 'color', 'actual_released_date', 'due_date','order_key', 'item__attributes', 'item__item_code',
@@ -889,7 +920,7 @@ class GetOpenSODetailsView(APIView):
                     'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
                     'computed_dd', 'order_attributes', 'line_order_attributes', 'vf_order_type'
                 )
-                
+
             orders = filter_order_data_by_params(orders, filter_data)
             order_ids = [order['order_id'] for order in orders]
             item_codes = [data['item'] for data in orders]
@@ -1015,8 +1046,10 @@ class GetOpenSODetailsView(APIView):
                 data.append(combined_data)
             
              # Filter data based on the provided KitStatus
-            filtered_data = [item for item in data if item["kit_value"] == kit_status]
-
+            if all_orders_flag:
+                filtered_data = [item for item in data if item["kit_value"] in kit_status]
+            else:
+                filtered_data = [item for item in data if item["kit_value"] == kit_status]
             # Now perform the batch size calculations
             logger.info("Performing batch size calculations")
             for combined_data in filtered_data:
@@ -1045,12 +1078,24 @@ class GetOpenSODetailsView(APIView):
                 combined_data["bs"] = item_batch_size_map.get(combined_data['ic'],1)
                 combined_data["fka"] = fka_value
 
-                for child in combined_data["children"]:
-                    if kit_status in ["NK", "PK"]:
-                        child["clr"] = "Orange"
-                    elif kit_status == "FK":
-                        child["clr"] = "Purple"
+                color = ""
+                if order_status == "FK":
+                    color="Purple"
+                elif order_status == "PK" or order_status=="NK":
+                    color="Orange"
 
+                ord_status = ""
+                if order_status == "PK":
+                    ord_status = "Partial Kit"
+                elif order_status == "NK":
+                    ord_status = "No Kit"
+                elif order_status == "FK":
+                    ord_status = "Full Kit"
+                
+                combined_data["fk_status"] = ord_status
+
+                for child in combined_data["children"]:
+                    child["clr"]= color
                     child["rmd"] = item_descriptions.get(child["rm"], "")
                     child["rma"] = eco_stock_dict.get(child["rm"], 0)
 
