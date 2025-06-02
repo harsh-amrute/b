@@ -2857,9 +2857,12 @@ class DeptWiseBMReportView(APIView):
                             line_item=OuterRef('line_id')
                         )
                     )
-                ).order_by('-in_batchwise_allocation', '-bpp', 'order_id')
+                ).order_by( '-bpp','-in_batchwise_allocation', 'order_id')
             order_data = DataPermissionFilter(order_data,product_permissions,location_permissions,is_admin)  #currently commented because data generation for the permissions details is still pending in the Engine
             logger.info('Filtered the order data based on the permissions of the user')
+
+            if filter_data:
+                order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
 
             if not order_data:
                 return api_response(msg="There is no order  available for release",status_code=status.HTTP_200_OK)
@@ -2869,35 +2872,35 @@ class DeptWiseBMReportView(APIView):
             plant_ids = [data['plant_id'] for data in order_data]
             dept_names_map = { data['dept_id'] : data['dept_name'] for data in DeptMaster.objects.filter(dept_id__in=dept_ids).values('dept_id','dept_name')}
             plant_names_map = { data['plant_id'] : data['plant_code'] for data in PlantMaster.objects.filter(plant_id__in=plant_ids).values('plant_id','plant_code')}
-            if filter_data:
-                order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
             logger.info('Fetched order data')
             order_keys = [order['order_key'] for order in order_data]
             order_wip_details = Order_WIPDetails.objects.filter(order__in=order_keys).values('wip_on_hand','mfg_balance','elapsed_days','order','dept')
             logger.info('Fetched order WIP data')
 
             wip_data = {}
-            order_elapsed_days = order_wip_details.values('order', 'dept', 'elapsed_days')
-            order_elapsed_days_map = {(data['order'], data['dept']): data['elapsed_days'] for data in order_elapsed_days}
-            logger.info('Fetched order and department-wise elapsed days')            
-
-            for data in order_wip_details:
-                if data['order'] not in wip_data:
-                    wip_data[data['order']] = {
-                        'woh': 0,
-                        'mfg': 0,
-                        'ed': 0
-                    }
-                wip_data[data['order']]['woh'] += data['wip_on_hand'] if data['wip_on_hand'] else 0
-                wip_data[data['order']]['mfg'] += data['mfg_balance'] if data['mfg_balance'] else 0
-                wip_data[data['order']]['ed'] += data['elapsed_days'] if data['elapsed_days'] else 0
-            logger.info('Fetched order WIP cumulative data')
-
             orders_with_wip = []
-            for order_key,values in wip_data.items():
-                if values.get('woh') > 0:
-                    orders_with_wip.append(order_key)
-            logger.info('Order that needed to be considered are calculated')
+            order_elapsed_days_map = {}
+            if wip_available_param:
+                order_elapsed_days = order_wip_details.values('order', 'dept', 'elapsed_days')
+                order_elapsed_days_map = {(data['order'], data['dept']): data['elapsed_days'] for data in order_elapsed_days}
+                logger.info('Fetched order and department-wise elapsed days')            
+
+                for data in order_wip_details:
+                    if data['order'] not in wip_data:
+                        wip_data[data['order']] = {
+                            'woh': 0,
+                            'mfg': 0,
+                            'ed': 0
+                        }
+                    wip_data[data['order']]['woh'] += data['wip_on_hand'] if data['wip_on_hand'] else 0
+                    wip_data[data['order']]['mfg'] += data['mfg_balance'] if data['mfg_balance'] else 0
+                    wip_data[data['order']]['ed'] += data['elapsed_days'] if data['elapsed_days'] else 0
+                logger.info('Fetched order WIP cumulative data')
+
+                for order_key,values in wip_data.items():
+                    if values.get('woh') > 0:
+                        orders_with_wip.append(order_key)
+                logger.info('Order that needed to be considered are calculated')
 
             if wip_available_param:
                 filter_condition = {'order_key__in': orders_with_wip}
@@ -5029,6 +5032,7 @@ class OverAllBMReportView(APIView):
                 }
                 combined_data.append(combined_order_data)
 
+            logger.info("Combined BM report and WIP data fetched successfully")
             # Paginate the combined data
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(combined_data, request)
