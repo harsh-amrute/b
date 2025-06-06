@@ -103,20 +103,9 @@ class ProcurementPlanningView(APIView):
             query = Q()
             for order in orders:
                 query |= Q(order_id=order[0], line_item=order[1])
-            
-            if orders:
-                order_ids = orders.values_list('order_id', 'line_id')
-            else:
-                order_ids = []
-            logger.info("Fetched order_ids")
-            order_data_ids =  None
-            line_data_ids = None
-
-            if order_ids:
-                order_data_ids, line_data_ids = zip(*order_ids)
 
             response_data = []
-            if order_data_ids and line_data_ids:
+            if len(orders) > 0:
                 # Filter ProjectionOrderData based on the extracted order_ids
                 order_related_item_codes = ProjectionOrderDetails.objects.filter(query).values_list('item_code', flat=True)
                 item_codes = list(set(order_related_item_codes))
