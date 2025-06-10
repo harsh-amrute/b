@@ -1447,6 +1447,7 @@ class CalculateAndUpdateBufferPenetration(APIView):
             return api_response(msg=f'An Exception has occured in the buffer penetration assignment due to {str(ex)}',status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class OrdersAtRiskView(APIView):
+    pagination_class = CustomPagination
     @swagger_auto_schema(
         operation_description='Get Orders at Risk data',
         manual_parameters=[
@@ -1470,6 +1471,8 @@ class OrdersAtRiskView(APIView):
             filter_data = request.data
             default_no_of_reasons_to_display = 10
             export = request.GET.get('export')
+            graphflag =request.GET.get('graphflag')
+            graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
@@ -1535,11 +1538,17 @@ class OrdersAtRiskView(APIView):
             logger.info('Top 10 reasons fetched successfully')
             if export_param:
                 return ExcelExportData(orders_at_risk, report_name , headers)
-            response_data = {
-                    'r': top_ten_reasons,
-                    'g': orders_at_risk
-            }
-            return api_response(data = response_data,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
+        
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(orders_at_risk, request)
+            paginated_orders = paginator.get_paginated_response(paginated_response_data, msg="fetched successfully", status_code=status.HTTP_200_OK)
+            # return paginated_orders
+            if(graph_data_param):
+                response_data = top_ten_reasons
+                return api_response(data=response_data, msg='Data fetched successfully', status_code=status.HTTP_200_OK);
+         
+            return api_response(data = paginated_orders,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.info(f'An Exception has occurred in the order at risk of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the order at risk because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
