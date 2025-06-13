@@ -1542,15 +1542,25 @@ class OrdersAtRiskView(APIView):
                 return ExcelExportData(orders_at_risk, report_name , headers)
         
 
+<<<<<<< HEAD
             # paginated_orders = paginator.get_paginated_response(paginated_response_data, msg="fetched successfully", status_code=status.HTTP_200_OK)
+=======
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(orders_at_risk, request)
+            paginated_orders = paginator.get_paginated_response(paginated_response_data, msg="fetched successfully", status_code=status.HTTP_200_OK)
+>>>>>>> 5fc1529383890a051ca34640e6553f5cb705d0ab
             # return paginated_orders
             if(graph_data_param):
                 response_data = top_ten_reasons
                 return api_response(data=response_data, msg='Data fetched successfully', status_code=status.HTTP_200_OK);
          
+<<<<<<< HEAD
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(orders_at_risk, request)
             return paginator.get_paginated_response(paginated_response_data, msg="Orders at risk fetched successfully", status_code=status.HTTP_200_OK)
+=======
+            return api_response(data = paginated_orders,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
+>>>>>>> 5fc1529383890a051ca34640e6553f5cb705d0ab
         except Exception as e:
             logger.info(f'An Exception has occurred in the order at risk of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the order at risk because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
