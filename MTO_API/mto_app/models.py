@@ -63,7 +63,7 @@ class InputTableList(models.Model):
 
     database_name = models.CharField(max_length=100)
     tbl_name = models.CharField(max_length=100) 
-    condition = models.CharField(max_length=500)
+    condition = models.CharField(max_length=500, null=True, blank=True)
 
     class Meta:
         db_table = 'InputTable_List'
@@ -466,11 +466,9 @@ class DailyWorkingCalendar(models.Model):
 # ========================================================
 class PlantHolidayList(models.Model):
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_master_plant')
-    # ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_master_ccr')
-    ccr_id = ArrayField(models.IntegerField(), null=True, blank=True, default=list)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_master_ccr')
     is_week_day = models.BooleanField(default=False)
-    day_of_week = models.JSONField(default=list, null=True, blank=True)
-    # day_of_week = models.CharField(max_length=200, null=True, blank=True)
+    day_of_week = models.CharField(max_length=200, null= True, blank= True)
     holiday_start_date = models.DateField(null= True, blank= True)
     holiday_end_date = models.DateField(null= True, blank= True)
     is_working_day = models.BooleanField(default= False)    
@@ -490,14 +488,12 @@ class PlantHolidayList(models.Model):
 # ========================================================
 class PlantHolidayListLog(models.Model):
     is_week_day = models.BooleanField()
-    day_of_week = models.JSONField(default=list, null=True, blank=True)
-    # day_of_week = models.CharField(max_length=200, null=True, blank=True)
+    day_of_week = models.CharField(max_length=200, null= True, blank= True)    
     holiday_start_date = models.DateField(null= True, blank= True)
     holiday_end_date = models.DateField(null= True, blank= True)
     is_working_day = models.BooleanField()    
     description = models.CharField(max_length=200)
-    # ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_log_master_ccr')
-    ccr_id = ArrayField(models.IntegerField(), null=True, blank=True, default=list)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_log_master_ccr')
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='plant_holiday_list_log_master_plant')
     execution_date = models.CharField(max_length=50)
     repeatation_bucket = models.CharField(max_length=100, null= True, blank= True)
@@ -2280,8 +2276,7 @@ class PoogiMinorReasonDraft(models.Model):
 class TaskCalendarMaster(models.Model):
     task_instance = models.ForeignKey(TaskInstances, on_delete=models.RESTRICT, related_name='task_calendar_holiday_task_instances')
     is_week_day = models.BooleanField(default=False)
-    day_of_week = models.JSONField(default=list, null=True, blank=True)
-    # day_of_week = models.CharField(max_length=200, null=True, blank=True)
+    day_of_week = models.CharField(max_length=200, null= True, blank= True)
     holiday_start_date = models.DateField(null= True, blank= True)
     holiday_end_date = models.DateField(null= True, blank= True)
     is_working_day = models.BooleanField(default= False)    
@@ -2289,8 +2284,7 @@ class TaskCalendarMaster(models.Model):
     repeatation_bucket = models.CharField(max_length=100, null= True, blank= True)
     repeat_duration_in_weeks = models.IntegerField(null= True, blank= True)    
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='task_calendar_holiday_master_plant')
-    # ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='task_calendar_holiday_master_ccr')
-    ccr_id = ArrayField(models.IntegerField(), default=list)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='task_calendar_holiday_master_ccr')
     status = models.ForeignKey(TaskActionStatusMaster, on_delete=models.RESTRICT, related_name='task_action_status_master_task_calendar_holiday')
     comments = models.CharField(max_length=500, null= True, blank=True)
     is_approved = models.BooleanField(default=False)
@@ -2315,8 +2309,7 @@ class CalendarMasterDraft(models.Model):
     draft_instance = models.ForeignKey(DraftInstances, on_delete=models.RESTRICT, related_name='draft_calendar_master_draft_instances')
     error = models.CharField(max_length=1000, null= True, blank=True)
     is_week_day = models.BooleanField(default=False)
-    day_of_week = models.JSONField(default=list, null=True, blank=True)
-    # day_of_week = models.CharField(max_length=200, null=True, blank=True)
+    day_of_week = models.CharField(max_length=200, null= True, blank= True)
     holiday_start_date = models.DateField(null= True, blank= True)
     holiday_end_date = models.DateField(null= True, blank= True)
     is_working_day = models.BooleanField(default= False)    
@@ -2324,8 +2317,7 @@ class CalendarMasterDraft(models.Model):
     repeatation_bucket = models.CharField(max_length=100, null= True, blank= True)
     repeat_duration_in_weeks = models.IntegerField(null= True, blank= True)
     plant = models.ForeignKey(PlantMaster, on_delete=models.RESTRICT, related_name='draft_calendar_master_master_plant')
-    # ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='draft_calendar_master_master_ccr')
-    ccr_id = ArrayField(models.IntegerField(), null=True, blank=True, default=list)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='draft_calendar_master_master_ccr')
     is_updated = models.BooleanField(default=False, null=True, blank=True)
     is_deleted = models.BooleanField(default=False, null=True, blank=True)
     plant_holiday = models.ForeignKey(PlantHolidayList, on_delete=models.RESTRICT, related_name='draft_calendar_master_plant_holiday_list', null=True, blank=True)
@@ -2396,8 +2388,8 @@ class MTOPermissionDetails(models.Model):
 # Projection_Order model
 # ========================================================
 class ProjectionOrder(models.Model):
-    order_plant_code = models.CharField(max_length=250, primary_key=True)
     order_id = models.CharField(max_length=200)
+    order_plant_code = models.CharField(max_length=250, primary_key=True)
     cust_code = models.ForeignKey(CustomerMaster, on_delete=models.RESTRICT, related_name='projection_order_master_customer', null=True, blank=True)
     cust_name = models.CharField(max_length=50, null=True, blank=True)
     customer_expected_date = models.DateField()
@@ -2413,7 +2405,8 @@ class ProjectionOrder(models.Model):
 # Projection_OrderDetails model
 # ========================================================
 class ProjectionOrderDetails(models.Model):
-    order_plant_code = models.ForeignKey(ProjectionOrder, on_delete=models.CASCADE, related_name="projection_order_code", related_query_name="projection_order_code")
+    order_plant_code = models.ForeignKey(ProjectionOrder, on_delete=models.CASCADE, related_name="projection_order_code", related_query_name="projection_order_code", null=False)
+    order_line_srl_no = models.CharField(max_length=250, null=False)
     line_item = models.CharField(max_length=200)
     item_code = models.CharField(max_length=50)
     quantity = models.DecimalField(max_digits=13, decimal_places=3)
@@ -2424,7 +2417,6 @@ class ProjectionOrderDetails(models.Model):
     due_date = models.DateField(null=True, blank=True)
     bpp = models.DecimalField(max_digits=13, decimal_places=2, null=True, blank=True)
     allocated_fg = models.DecimalField(max_digits=13,decimal_places=3,null=True,blank=True)
-    order_line_srl_no = models.CharField(max_length=250, null=False)
     order_id = models.CharField(max_length=250, null=False)
     
     class Meta:
@@ -2772,8 +2764,8 @@ class MasterLocation(models.Model):
 # ProjectionOrderRaw Model
 # =======================================================
 class ProjectionOrderRaw(models.Model):
-    order_plant_code = models.CharField(max_length=250, primary_key=True),
-    order_id = models.CharField(max_length=200, null=False)
+    order_id = models.CharField(max_length=200)
+    order_plant_code = models.CharField(max_length=250, primary_key=True)
     cust_name = models.CharField(max_length=50, null=True)
     customer_expected_date = models.DateField()
     order_date = models.CharField(max_length=50)
@@ -2790,8 +2782,8 @@ class ProjectionOrderRaw(models.Model):
 # ProjectionOrderDetailsRaw Model
 # =======================================================
 class ProjectionOrderDetailsRaw(models.Model):
-    order_line_srl_no = models.CharField(max_length=250, null=True)
-    order_plant_code = models.ForeignKey(ProjectionOrderRaw, on_delete=models.CASCADE, related_name="projection_order_raw", related_query_name="projection_order_raw")
+    order_line_srl_no = models.CharField(max_length=250, null=False)
+    order_plant_code = models.ForeignKey(ProjectionOrderRaw, on_delete=models.CASCADE, related_name="projection_order_raw", related_query_name="projection_order_raw", null=False)
     line_item = models.CharField(max_length=200)
     item_code = models.CharField(max_length=50)
     quantity =	models.DecimalField(max_digits=13, decimal_places=3)
