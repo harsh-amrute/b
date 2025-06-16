@@ -899,10 +899,13 @@ class GetOpenSODetailsView(APIView):
             all_orders_flag = (request.GET.get('AOD') == 'true')
             allColors = ['Black', 'Red', 'Yellow', 'Green', 'White', 'Blue','']  # All colors for MTO orders
             all_kit_status = ['PK', 'NK', 'FK']  # All kit status
-            colors=request.GET.get('Color').split(',')
-            kit_status = request.GET.get('KitStatus')
-            s = int(request.GET.get('S'))
-            e = int(request.GET.get('E'))
+            colors = None
+            kit_status = None
+            if (not all_orders_flag): 
+                colors=request.GET.get('Color').split(',')
+                kit_status = request.GET.get('KitStatus')
+                s = int(request.GET.get('S'))
+                e = int(request.GET.get('E'))
             filter_data = request.data
 
             orders = None

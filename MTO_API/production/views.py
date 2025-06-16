@@ -1447,6 +1447,7 @@ class CalculateAndUpdateBufferPenetration(APIView):
             return api_response(msg=f'An Exception has occured in the buffer penetration assignment due to {str(ex)}',status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class OrdersAtRiskView(APIView):
+    pagination_class = CustomPagination
     @swagger_auto_schema(
         operation_description='Get Orders at Risk data',
         manual_parameters=[
@@ -1470,6 +1471,8 @@ class OrdersAtRiskView(APIView):
             filter_data = request.data
             default_no_of_reasons_to_display = 10
             export = request.GET.get('export')
+            graphflag =request.GET.get('graphflag')
+            graph_data_param = bool(int(graphflag)) if graphflag is not None else False
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
@@ -1502,9 +1505,10 @@ class OrdersAtRiskView(APIView):
                         'ro': 0,
                         'bo': 0,
                     }
-                reasons[order_key]['ro'] += 1 if order['color'].lower() == 'red' else 0
-                reasons[order_key]['bo'] +=1 if order['color'].lower() == 'black' else 0
-                logger.info('Reasosns based on plant, department and major reason fetched successfully')
+                if (graph_data_param):    
+                    reasons[order_key]['ro'] += 1 if order['color'].lower() == 'red' else 0
+                    reasons[order_key]['bo'] +=1 if order['color'].lower() == 'black' else 0
+                    logger.info('Reasosns based on plant, department and major reason fetched successfully')
 
                 orders_at_risk.append({
                     'bpp': order['bpp'],
@@ -1523,23 +1527,29 @@ class OrdersAtRiskView(APIView):
                 })
                 logger.info('Order at risk fetched successfully')
 
-            reasons_list = list(reasons.values())
-            sorted_reasons_list = sorted(reasons_list, key=lambda x : x['ro'] + x['bo'], reverse=True)
-            top_ten_reasons = []
+            if(graph_data_param):
+                reasons_list = list(reasons.values())
+                sorted_reasons_list = sorted(reasons_list, key=lambda x : x['ro'] + x['bo'], reverse=True)
+                top_ten_reasons = []
 
-            if len(sorted_reasons_list) <= default_no_of_reasons_to_display:
-                top_ten_reasons = sorted_reasons_list
-            else :
-                top_ten_reasons = sorted_reasons_list[:default_no_of_reasons_to_display]
+                if len(sorted_reasons_list) <= default_no_of_reasons_to_display:
+                    top_ten_reasons = sorted_reasons_list
+                else :
+                    top_ten_reasons = sorted_reasons_list[:default_no_of_reasons_to_display]
 
-            logger.info('Top 10 reasons fetched successfully')
+                logger.info('Top 10 reasons fetched successfully')
             if export_param:
                 return ExcelExportData(orders_at_risk, report_name , headers)
-            response_data = {
-                    'r': top_ten_reasons,
-                    'g': orders_at_risk
-            }
-            return api_response(data = response_data,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
+        
+
+            # return paginated_orders
+            if(graph_data_param):
+                response_data = top_ten_reasons
+                return api_response(data=response_data, msg='Data fetched successfully', status_code=status.HTTP_200_OK);
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(orders_at_risk, request)
+            return paginator.get_paginated_response(paginated_response_data, msg="Orders at risk fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.info(f'An Exception has occurred in the order at risk of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the order at risk because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
