@@ -2481,7 +2481,7 @@ class BOMDetail(models.Model):
     component_item_code = models.CharField(max_length=50)
     component_uom = models.CharField(max_length=50, null=True, blank=True)
     conversion = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
-    component_qty = models.DecimalField(max_digits=13, decimal_places=5)
+    component_qty = models.DecimalField(max_digits=30, decimal_places=13)
     fixed_multiplier_flag = models.BooleanField(null=False,default = False)
 
  

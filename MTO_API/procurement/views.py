@@ -708,7 +708,7 @@ class GetOpenSOSummaryDataView(APIView):
                     kit_status = "NK"
                 elif cum_rem_qty == 0:
                     kit_status = "FK"
-                else:
+                elif (cum_rem_qty > 0) and (cum_rem_qty < cum_ord_qty):
                     kit_status = "PK"
 
                 childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
@@ -1070,7 +1070,7 @@ class GetOpenSODetailsView(APIView):
                     order_kit_status = "NK"
                 elif cum_rem_qty == 0:
                     order_kit_status = "FK"
-                else:
+                elif (cum_rem_qty > 0) and (cum_rem_qty < cum_ord_qty):
                     order_kit_status = "PK"
 
                 childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])

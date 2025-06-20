@@ -1282,11 +1282,14 @@ class AssignDueDateView(APIView):
                 
                 order.planned_release_date = release_date
                 order.post_order_buffer_size = post_order_buffer_size
+                formatted_release_date = (datetime.strptime(release_date, '%Y-%m-%d').date())
+                calculated_pre_order_buffer_size = (formatted_release_date - todays_date).days
+                order.pre_order_buffer_size = max(calculated_pre_order_buffer_size, 0)
                 order.due_date = due_date
                 order.scheduled_on = todays_date
                 
                 # Changes requested by Soumya as it is observed in Mallcom Shoes , future actual release date was captured
-                if int(auto_release.value) == 1 or auto_release.value == 'True':
+                if (int(auto_release.value) == 1 or auto_release.value == 'True') and (formatted_release_date == todays_date):
                     order.actual_released_date = date.today() 
                     order.is_rm_released = True 
                 else:
@@ -1303,6 +1306,7 @@ class AssignDueDateView(APIView):
                 'is_rm_released',
                 'actual_released_date',
                 'planned_release_date',
+                'pre_order_buffer_size',
                 
             }
 
