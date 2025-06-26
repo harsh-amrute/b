@@ -7,8 +7,8 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.common.commonfunctions import filter_attribute_data_by_params
-from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData , get_color_mapping
+from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory, KitAllocation
+from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData , get_color_mapping, is_batchwise_allocation, get_kit_allocation_data, get_order_fullkit_value
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -20,6 +20,7 @@ from math import modf
 from decimal import Decimal
 from django.db import transaction
 import pandas as pd
+from mto_app.utils import DBR_Settings
 
 logger = logging.getLogger(__name__)
 
@@ -661,7 +662,7 @@ class GetOpenSOSummaryDataView(APIView):
             ).values_list('order_id', flat=True).distinct()
 
             projection_orders = ProjectionOrder.objects.filter(order_id__in=projection_order_ids).prefetch_related('projection_order_code').values(
-                'order_id','projection_order_code__line_item', 'projection_order_code__item_code')
+                'order_id','projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty', 'plant_code')
             projection_order_dict = {(po['order_id'], po['projection_order_code__line_item']): po for po in projection_orders}
             logger.info("Fetched projection orders")
 
@@ -687,6 +688,12 @@ class GetOpenSOSummaryDataView(APIView):
                     })
             
             logger.info("Processing orders for color and kit determination.")
+
+            kit_allocation_data = None
+            kit_allocation_data = {}
+            if not is_batchwise_allocation():
+                kit_allocation_data = get_kit_allocation_data(query)
+            logger.info("Fetched kit allocation details")
             
             data_with_color_kit = []
             other_orders = []
@@ -694,29 +701,45 @@ class GetOpenSOSummaryDataView(APIView):
                 order_id = order["order_id"]
                 line_id = order["line_id"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
-                line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
+                if is_batchwise_allocation():
+                    line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
 
-                if not projection_order or not line_item:
-                    continue  # Skip if projection_order is empty or line_item is empt
+                    if not projection_order or not line_item:
+                        continue  # Skip if projection_order is empty or line_item is empt
 
-                # Calculate cumulative order quantities and remaining quantities
-                cum_ord_qty = sum(child['order_qty'] for child in line_item)
-                cum_rem_qty = sum(child['order_remaining'] for child in line_item)
+                    # Calculate cumulative order quantities and remaining quantities
+                    cum_ord_qty = sum(child['order_qty'] for child in line_item)
+                    cum_rem_qty = sum(child['order_remaining'] for child in line_item)
 
-                # Determine the value for "kit"
-                if cum_ord_qty == cum_rem_qty:
-                    kit_status = "NK"
-                elif cum_rem_qty == 0:
-                    kit_status = "FK"
-                elif (cum_rem_qty > 0) and (cum_rem_qty < cum_ord_qty):
-                    kit_status = "PK"
-
-                childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
-                if kit_status == "PK":
-                    if childrens:
-                        for data in childrens:
-                            if data.get('order_remaining') == 0 and data.get('order_qty')!=0:
+                    # Determine the value for "kit"
+                    if cum_ord_qty == cum_rem_qty:
+                        kit_status = "NK"
+                    elif cum_rem_qty == 0:
+                        kit_status = "FK"
+                    elif (cum_rem_qty > 0) and (cum_rem_qty < cum_ord_qty):
+                        kit_status = "PK"
+                else:
+                    if not projection_order:
+                        continue  # Skip if projection_order is empty or line_item is empt
+                    order_fullkit_value = None
+                    if kit_allocation_data:
+                        order_fullkit_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,projection_order.get("plant_code"))
+                        if order_fullkit_value is not None:
+                            if order_fullkit_value == projection_order.get("projection_order_code__balance_order_qty"):
+                                kit_status = "FK"
+                            elif order_fullkit_value < projection_order.get("projection_order_code__balance_order_qty") and order_fullkit_value != 0:
+                                kit_status = "PK"
+                            elif order_fullkit_value == 0:
                                 kit_status = "NK"
+                        else:
+                            continue
+
+                # childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
+                # if kit_status == "PK":
+                #     if childrens:
+                #         for data in childrens:
+                #             if data.get('order_remaining') == 0 and data.get('order_qty')!=0:
+                #                 kit_status = "NK"
                 combined_data = {
                     "on": order_id,
                     "li": line_id,
@@ -992,7 +1015,7 @@ class GetOpenSODetailsView(APIView):
             ).values_list('order_id', flat=True).distinct()
             
             projection_orders = ProjectionOrder.objects.filter(order_id__in=projection_order_ids).prefetch_related('projection_order_code').values(
-                'order_id', 'cust_code', 'cust_name', 'order_date', 
+                'order_id', 'cust_code', 'cust_name', 'order_date', 'plant_code',
                 'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty'
             )
 
@@ -1051,34 +1074,55 @@ class GetOpenSODetailsView(APIView):
                 key = (detail['component_item_code'], detail['bom_srl_no__parent_item_code'])
                 bom_detail_dict[key] = detail['component_qty']
 
+            kit_allocation_data = None
+            kit_allocation_data = {}
+            if not is_batchwise_allocation():
+                kit_allocation_data = get_kit_allocation_data(query)
+            logger.info("Fetched kit allocation details")
+
             data = []
             for order in orders:
                 order_id = order["order_id"]
                 line_id = order["line_id"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
-                line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
+                if is_batchwise_allocation():
+                    line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
 
-                if not projection_order or not line_item:
-                    continue  # Skip if projection_order is empty or line_item is empt
+                    if not projection_order or not line_item:
+                        continue  # Skip if projection_order is empty or line_item is empt
 
-                # Calculate cumulative order quantities and remaining quantities
-                cum_ord_qty = sum(child['order_qty'] for child in line_item)
-                cum_rem_qty = sum(child['order_remaining'] for child in line_item)
+                    # Calculate cumulative order quantities and remaining quantities
+                    cum_ord_qty = sum(child['order_qty'] for child in line_item)
+                    cum_rem_qty = sum(child['order_remaining'] for child in line_item)
 
-                # Determine the value for "kit"
-                if cum_ord_qty == cum_rem_qty:
-                    order_kit_status = "NK"
-                elif cum_rem_qty == 0:
-                    order_kit_status = "FK"
-                elif (cum_rem_qty > 0) and (cum_rem_qty < cum_ord_qty):
-                    order_kit_status = "PK"
+                    # Determine the value for "kit"
+                    order_kit_status = None
+                    if cum_ord_qty == cum_rem_qty:
+                        order_kit_status = "NK"
+                    elif cum_rem_qty == 0:
+                        order_kit_status = "FK"
+                    elif (cum_rem_qty > 0) and (cum_rem_qty < cum_ord_qty):
+                        order_kit_status = "PK"
+                else:
+                    if not projection_order:
+                        continue  # Skip if projection_order is empty or line_item is empt
+                    order_fullkit_value = None
+                    if kit_allocation_data:
+                        order_fullkit_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,projection_order.get("plant_code"))
+                        if order_fullkit_value == projection_order.get("projection_order_code__balance_order_qty"):
+                            order_kit_status = "FK"
+                        elif order_fullkit_value < projection_order.get("projection_order_code__balance_order_qty") and order_fullkit_value != 0:
+                            order_kit_status = "PK"
+                        elif order_fullkit_value == 0:
+                            order_kit_status = "NK"
 
-                childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
-                if order_kit_status == "PK":
-                    if childrens:
-                        for data_rm in childrens:
-                            if data_rm.get('order_remaining') == 0 and data_rm.get('order_qty')!=0:
-                                order_kit_status = "NK"
+
+                # childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
+                # if order_kit_status == "PK":
+                #     if childrens:
+                #         for data_rm in childrens:
+                #             if data_rm.get('order_remaining') == 0 and data_rm.get('order_qty')!=0:
+                #                 order_kit_status = "NK"
                                 
                 combined_data = {
                     "cp": order["color"],
@@ -1097,7 +1141,8 @@ class GetOpenSODetailsView(APIView):
                     "ordRD": order["actual_released_date"],
                     "kit_value":order_kit_status,
                     "children": allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), []),
-                    "pl": order.get("plant__plant_id")
+                    "pl": order.get("plant__plant_id"),
+                    "pln": projection_order.get("plant_code"),
                 }
                 line_attributes = order['line_order_attributes']
                 if line_attributes:
@@ -1114,12 +1159,14 @@ class GetOpenSODetailsView(APIView):
                 filtered_data = [item for item in data if item["kit_value"] == kit_status]
             # Now perform the batch size calculations
             logger.info("Performing batch size calculations")
+
             for combined_data in filtered_data:
                 order_id = combined_data["on"]
                 line_id = combined_data["oli"]
                 fk_order_qty = combined_data["oq"]
                 order_status = combined_data["kit_value"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
+                plant_code = combined_data["pln"]
 
                 # Calculate batch size
                 children_data = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
@@ -1131,11 +1178,20 @@ class GetOpenSODetailsView(APIView):
 
                 # Fetch component_qty from bom_detail_dict and calculate fka_value
                 component_qty = bom_detail_dict.get((min_rm, parent_code))
-                
-                if order_status == "FK":
-                    fka_value = fk_order_qty
+
+                fka_value = 0
+
+                if is_batchwise_allocation():
+                    if order_status == "FK":
+                        fka_value = fk_order_qty
+                    else:
+                        fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
                 else:
-                    fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
+                    if kit_allocation_data:
+                        if order_status == "FK":
+                            fka_value = fk_order_qty
+                        elif kit_allocation_data:
+                            fka_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,plant_code)
                 
                 combined_data["bs"] = item_batch_size_map.get(combined_data['ic'],1)
                 combined_data["fka"] = fka_value

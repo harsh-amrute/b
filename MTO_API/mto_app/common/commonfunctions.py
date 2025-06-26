@@ -1240,4 +1240,22 @@ def get_range_index(value, ranges):
         if range_value['low'] <= value <= range_value['high']:
             return key
     return None
+
+def is_batchwise_allocation():
+    dbr_setting = DBRSettings.objects.filter(flag = DBR_Settings.bom_component_allocation_type).values_list('value', flat=True).first()
+    is_batchwise_allocation = False if dbr_setting == '0' else True
+    return is_batchwise_allocation
     
+def get_kit_allocation_data(query):
+    kit_allocation_data = KitAllocation.objects.filter(query).values('order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits')
+    if kit_allocation_data:
+        kit_allocation_data_dict = {(kit_data['order_id'], kit_data['line_item'], kit_data['plant_code'], kit_data['bom_level']): kit_data for kit_data in kit_allocation_data}
+    return kit_allocation_data_dict
+
+def get_order_fullkit_value(kit_allocation_data,order_id,line_id,plant_code):
+    bom_level = 0
+    order_fullkit_value = None
+    fg_fullkit_details = kit_allocation_data.get((order_id,line_id,plant_code,bom_level))
+    if fg_fullkit_details:
+        order_fullkit_value = fg_fullkit_details.get("no_of_kits")
+    return order_fullkit_value
