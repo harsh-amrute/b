@@ -16,6 +16,7 @@ class DBR_Settings(StrEnum):
     emergent_reason_threshold = 'EmergentReasonThreshold',
     close_orders_from_ui  = 'CloseOrdersFromUI'
     is_data_permission_enabled = 'IsDataPermissionEnabled'
+    bom_component_allocation_type = 'BOM_Component_Allocation_Type'
 
 class Report_Configurations(StrEnum):
     OT_failed_difference_range = 'OTFailedDifferenceRange',

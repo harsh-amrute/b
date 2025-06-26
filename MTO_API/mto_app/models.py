@@ -1,6 +1,7 @@
 from decimal import Decimal
 from django.db import models
 from django.contrib.postgres.fields import ArrayField
+from django.core.exceptions import ValidationError
 
 # Create your models here.
 
@@ -64,9 +65,13 @@ class InputTableList(models.Model):
     database_name = models.CharField(max_length=100)
     tbl_name = models.CharField(max_length=100) 
     condition = models.CharField(max_length=500, null=True, blank=True)
+    is_critical = models.BooleanField(default=False ,null = False)
 
     class Meta:
         db_table = 'InputTable_List'
+        constraints = [
+            models.UniqueConstraint(fields=['database_name', 'tbl_name'], name='inputtable_list_pkey')
+        ]
  
     def __str__(self):
         return f'{self.database_name}-{self.tbl_name}'
@@ -2380,6 +2385,21 @@ class MTOPermissionDetails(models.Model):
     def __str__(self):
         return f'{self.permission_details_id} - {self.details}'
 
+# ========================================================
+# RunAbortReasonsTable
+# ========================================================
+
+class RunAbortReasonsInputTable(models.Model):
+    run_date_time = models.DateTimeField()
+    reason = models.CharField(max_length=512)
+    table = models.ForeignKey(InputTableList,on_delete=models.DO_NOTHING,related_name='abort_reasons_input_table')
+
+    class Meta:
+        db_table = 'Run_AbortReasons_InputTable'
+
+    def __str__(self):
+        return f'{self.run_date_time} - {self.reason} - {self.table}'
+
 # =======================================================
 # BOM Tables
 # ======================================================== 
@@ -3038,6 +3058,9 @@ class ActivateReportModule(models.Model):
         return f'{self.report_module} - {self.active}'
 
 
+# ========================================================
+# MasterParentItemProductionBatchSize
+# ========================================================
 class MasterParentItemProductionBatchSize(models.Model):
     parent_code = models.CharField(max_length=200, unique=True, null=False)  
     item_code = models.CharField(max_length=200, unique=True, null=False)  
@@ -3052,3 +3075,24 @@ class MasterParentItemProductionBatchSize(models.Model):
 
     def __str__(self):
         return f'{self.parent_code} - {self.item_code}'
+
+
+# ========================================================
+# KitAllocation
+# ========================================================
+class KitAllocation(models.Model):
+    order_id = models.CharField(max_length=200)
+    line_item = models.CharField(max_length=200)
+    plant_code = models.CharField(max_length=50)
+    bom_level = models.IntegerField()
+    parent = models.CharField(max_length=200)
+    allocated_qty = models.DecimalField(max_digits=13, decimal_places=3)
+    stock_from_child = models.DecimalField(max_digits=13, decimal_places=3)
+    no_of_kits = models.IntegerField()
+
+    class Meta:
+        db_table = 'Kit_Allocation'
+
+    def clean(self):
+        if not BatchwiseComponentAllocation.objects.filter(col1=self.order_id, col2=self.line_item, col3=self.plant_code).exists():
+            raise ValidationError("This group (order_id, line_item, plant_code) is not registered in BatchwiseComponentAllocation.")
