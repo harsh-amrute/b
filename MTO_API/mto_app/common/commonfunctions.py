@@ -1254,7 +1254,7 @@ def get_kit_allocation_data(query):
 
 def get_order_fullkit_value(kit_allocation_data,order_id,line_id,plant_code):
     bom_level = 0
-    order_fullkit_value = None
+    order_fullkit_value = 0
     fg_fullkit_details = kit_allocation_data.get((order_id,line_id,plant_code,bom_level))
     if fg_fullkit_details:
         order_fullkit_value = fg_fullkit_details.get("no_of_kits")

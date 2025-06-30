@@ -662,7 +662,8 @@ class GetOpenSOSummaryDataView(APIView):
             ).values_list('order_id', flat=True).distinct()
 
             projection_orders = ProjectionOrder.objects.filter(order_id__in=projection_order_ids).prefetch_related('projection_order_code').values(
-                'order_id','projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty', 'plant_code')
+                'order_id','projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty', 'plant_code' , 'projection_order_code__quantity'
+                ,'projection_order_code__dispatch_quantity')
             projection_order_dict = {(po['order_id'], po['projection_order_code__line_item']): po for po in projection_orders}
             logger.info("Fetched projection orders")
 
@@ -724,10 +725,11 @@ class GetOpenSOSummaryDataView(APIView):
                     order_fullkit_value = None
                     if kit_allocation_data:
                         order_fullkit_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,projection_order.get("plant_code"))
+                        actual_order_quantity = projection_order.get("projection_order_code__quantity") - projection_order.get("projection_order_code__dispatch_quantity")                        
                         if order_fullkit_value is not None:
-                            if order_fullkit_value == projection_order.get("projection_order_code__balance_order_qty"):
+                            if order_fullkit_value == actual_order_quantity:
                                 kit_status = "FK"
-                            elif order_fullkit_value < projection_order.get("projection_order_code__balance_order_qty") and order_fullkit_value != 0:
+                            elif order_fullkit_value < actual_order_quantity and order_fullkit_value != 0:
                                 kit_status = "PK"
                             elif order_fullkit_value == 0:
                                 kit_status = "NK"
@@ -1016,7 +1018,7 @@ class GetOpenSODetailsView(APIView):
             
             projection_orders = ProjectionOrder.objects.filter(order_id__in=projection_order_ids).prefetch_related('projection_order_code').values(
                 'order_id', 'cust_code', 'cust_name', 'order_date', 'plant_code',
-                'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty'
+                'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty' , 'projection_order_code__quantity' , 'projection_order_code__dispatch_quantity'
             )
 
             projection_order_dict = {(po['order_id'], po['projection_order_code__line_item']): po for po in projection_orders}
@@ -1109,9 +1111,10 @@ class GetOpenSODetailsView(APIView):
                     order_fullkit_value = None
                     if kit_allocation_data:
                         order_fullkit_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,projection_order.get("plant_code"))
-                        if order_fullkit_value == projection_order.get("projection_order_code__balance_order_qty"):
+                        actual_order_quantity = projection_order.get("projection_order_code__quantity") - projection_order.get("projection_order_code__dispatch_quantity")
+                        if order_fullkit_value == actual_order_quantity:
                             order_kit_status = "FK"
-                        elif order_fullkit_value < projection_order.get("projection_order_code__balance_order_qty") and order_fullkit_value != 0:
+                        elif order_fullkit_value < actual_order_quantity and order_fullkit_value != 0:
                             order_kit_status = "PK"
                         elif order_fullkit_value == 0:
                             order_kit_status = "NK"
@@ -1131,7 +1134,7 @@ class GetOpenSODetailsView(APIView):
                     "ic" : order['item'],
                     "fgc": projection_order.get("projection_order_code__item_code"),
                     "fgd": item_descriptions.get(projection_order.get("projection_order_code__item_code"), ""),
-                    "oq": projection_order.get("projection_order_code__balance_order_qty"),
+                    "oq": actual_order_quantity,
                     "bs": 0,
                     "fka": 0,
                     "cn": projection_order.get("cust_name"),
@@ -1171,7 +1174,7 @@ class GetOpenSODetailsView(APIView):
                 # Calculate batch size
                 children_data = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
                 adjusted_rmall_values = [(child['rmall'], child['rm'], child['rmall'] + child['eas']) for child in children_data]
-                min_rmall, min_rm, bs_value = min(adjusted_rmall_values, key=lambda x: x[0])
+                min_rmall, min_rm, bs_value = min(adjusted_rmall_values, key=lambda x: x[0]) if is_batchwise_allocation() else (0, None, 0)
 
                 # Find parent_code based on min_rm_item_code
                 parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm and allocation['order_id'] == order_id), None)
