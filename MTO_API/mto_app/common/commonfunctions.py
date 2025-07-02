@@ -19,6 +19,8 @@ from django.http import FileResponse
 from mto_app.utils import OTIFTags,PermissionLevel, Attribute_types_column_mapping
 from xlsxwriter.utility import xl_rowcol_to_cell
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
+from django.http import JsonResponse
+from rest_framework.utils.urls import remove_query_param,replace_query_param
 
 logger = logging.getLogger(__name__)
 
@@ -1259,3 +1261,33 @@ def get_order_fullkit_value(kit_allocation_data,order_id,line_id,plant_code):
     if fg_fullkit_details:
         order_fullkit_value = fg_fullkit_details.get("no_of_kits")
     return order_fullkit_value
+
+
+class MTOPagination():
+    def create_next_link(self, request, page_number , nop):
+        query_params = request.GET.copy()
+        query_params['page'] = page_number
+        return request.build_absolute_uri(f"?{query_params.urlencode()}") if page_number <= nop else None
+    
+    def create_previous_link(self, request, page_number):
+        query_params = request.GET.copy()
+        query_params['page'] = page_number
+        return request.build_absolute_uri(f"?{query_params.urlencode()}") if page_number>=1 else  None
+    
+    def create_paginated_response(self , request , data , page , page_size , nop , count):
+        response_data = {
+            'nop': nop,
+            'count': count,
+            'links' : {
+                'next' : None,
+                'previous' : None
+            },
+            'results': data
+        }
+        
+        if page < nop:
+            response_data['links']['next'] = remove_query_param(self.create_next_link(request, page + 1 , nop),'alldata')
+        if page > 1:
+            response_data['links']['previous'] = remove_query_param(self.create_next_link(request, page + 1 , nop),'alldata')
+
+        return response_data

@@ -140,7 +140,7 @@ class ProcurementPlanningView(APIView):
                 # unique_order_ids = {order_id for order_id, line_id in all_order_ids}
                 
                 mto_orderdata_map = {(mo['order_id'], mo['line_id']): mo for mo in OrderData.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids],
-                                    line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color', 'due_date', 'actual_released_date', 'bpp')}
+                                    line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color', 'due_date', 'actual_released_date', 'bpp' , 'plant__plant_name')}
                 
                 # tuple_order_ids, tuple_line_item_ids = zip(*all_order_ids) 
 
@@ -322,7 +322,8 @@ class ProcurementPlanningView(APIView):
                     "bpp": mto_orderdata['bpp'] if mto_orderdata else '',
                     "aq": soh + siqc + sit,
                     "pend": allocation_data['order_remaining'],
-                    "sno": allocation_data['srl_no']
+                    "sno": allocation_data['srl_no'],
+                    "pn" : mto_orderdata['plant__plant_name'] if mto_orderdata else ''
                 })
 
         rm_object["nooi"] = len(unique_order_ids)

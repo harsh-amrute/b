@@ -18,7 +18,7 @@ filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_pa
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists, DecimalField
 from datetime import date,timedelta,datetime
 from django.db import transaction
-from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_and_whiskers
+from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_and_whiskers , MTOPagination
 from collections import defaultdict
 from dateutil.relativedelta import relativedelta
 import numpy as np
@@ -2842,9 +2842,14 @@ class DeptWiseBMReportView(APIView):
             analytics = request.GET.get('analytics')
             analytics_param = bool(int(analytics)) if analytics is not None else False
             wip_available_param = bool(int(wip_available)) if wip_available else None
+            
+
 
             if analytics_param:
                 return self.getAnalyticsData(request)
+            
+            page_number = int(request.GET.get('page'))
+            page_size = int(request.GET.get('page_size'))
 
             if method == 'PUT':
                 filter_data = request.data
@@ -2854,7 +2859,18 @@ class DeptWiseBMReportView(APIView):
             product_permissions,location_permissions,is_admin = GetUserDetails(data_for_permission)
             logger.info('Permission data is fetched from the payload')
             # Query the required fields from OrderData
-            order_data = OverallBMReport.objects.all().values(
+            wip_exists = None
+            if all_data_param:
+                wip_exists = Order_WIPDetails.objects.filter(order__in = OuterRef('order_key'))
+            else:
+                wip_exists = Order_WIPDetails.objects.none()
+
+            order_data = OverallBMReport.objects.all().annotate(in_batchwise_allocation=Exists(
+                        BatchwiseComponentAllocation.objects.filter(
+                            order_id=OuterRef('order_id'),
+                            line_item=OuterRef('line_id')
+                        )
+                    ),has_wip = Exists(wip_exists)).values(
                         'order_id','line_id','order_key',  'item_code', 'plant_id',  
                         'dept_id',  'due_date','release_date',  'actual_released_date',
                         'order_entry_date','buffer_days',  'bpp', 'color',
@@ -2863,57 +2879,91 @@ class DeptWiseBMReportView(APIView):
                         'cust_name','order_value','order_attributes',
                         'line_order_attributes','order_type', 'dept_code',  'plant_name',  
                         'route_name'  ,'item_desc','cust_code','major_r_id','minor_r_id','dept_ageing','close_type__close_type', 
-                        'pending_ccr_qty', 'computed_line_attributes', 'item_attributes'
-            ).annotate(
-                    in_batchwise_allocation=Exists(
-                        BatchwiseComponentAllocation.objects.filter(
-                            order_id=OuterRef('order_id'),
-                            line_item=OuterRef('line_id')
-                        )
-                    )
-                ).order_by( '-bpp','-in_batchwise_allocation', 'order_id')
-            order_data = DataPermissionFilter(order_data,product_permissions,location_permissions,is_admin)  #currently commented because data generation for the permissions details is still pending in the Engine
+                        'pending_ccr_qty', 'computed_line_attributes', 'item_attributes' ,'in_batchwise_allocation'
+            ).order_by( '-bpp','-in_batchwise_allocation', 'order_id')
+            
+
+            order_data = DataPermissionFilter(order_data,product_permissions,location_permissions,is_admin)  
             logger.info('Filtered the order data based on the permissions of the user')
 
             if filter_data:
                 order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
+            
+            record_count = order_data.count()
+            nop = int(math.ceil(record_count/ page_size)) if page_size else 0
+
+            if all_data_param:
+                order_data = order_data[(page_number - 1) * page_size : page_number * page_size] if page_number and page_size else order_data
+                logger.info('Filtered the order data to include only those with WIP')
+            
+            elif wip_available_param:
+                order_data = order_data.filter(has_wip=True)
+                logger.info('Filtered the order data to include only those with WIP')
+            
+            order_attr_map = {
+                data['order_key']: {
+                    **(data.get('order_attributes') or {}),
+                    **(data.get('line_order_attributes') or {}),
+                    **(data.get('item_attributes') or {}),
+                    **(data.get('computed_line_attributes') or {})
+                }
+                for data in order_data if data.get('order_key')
+            }
 
             if not order_data:
-                return api_response(msg="There is no order  available for release",status_code=status.HTTP_200_OK)
+                return api_response(msg="There is no order  available",status_code=status.HTTP_200_OK)
+            logger.info('Filtered the order data based on the filter parameters')
 
-            order_batch_details_map = {data['order_key'] : data for data in OrderBatchDetails.objects.filter(order_key__in=[data['order_key'] for data in order_data]).values('order_key')}
-            dept_ids = [data['dept_id'] for data in order_data]
-            plant_ids = [data['plant_id'] for data in order_data]
-            dept_names_map = { data['dept_id'] : data['dept_name'] for data in DeptMaster.objects.filter(dept_id__in=dept_ids).values('dept_id','dept_name')}
-            plant_names_map = { data['plant_id'] : data['plant_code'] for data in PlantMaster.objects.filter(plant_id__in=plant_ids).values('plant_id','plant_code')}
+            order_data_df = pd.DataFrame(list(order_data))
+            if order_data_df.empty:
+                return api_response(msg="There is no order  available",status_code=status.HTTP_200_OK)
+            
+            dept_ids = order_data_df['dept_id'].unique().tolist()
+            plant_ids = order_data_df['plant_id'].unique().tolist()
+            order_keys = order_data_df['order_key'].unique().tolist()
+            order_batch_details_map = OrderBatchDetails.objects.filter(order_key__in=order_keys).values('order_key')
+            order_batch_details_df = pd.DataFrame(list(order_batch_details_map) , columns=['order_key'])
             logger.info('Fetched order data')
-            order_keys = [order['order_key'] for order in order_data]
+            
             order_wip_details = Order_WIPDetails.objects.filter(order__in=order_keys).values('wip_on_hand','mfg_balance','elapsed_days','order','dept')
             logger.info('Fetched order WIP data')
 
-            wip_data = {}
             orders_with_wip = []
             order_elapsed_days_map = {}
+            
+            wip_data_df = pd.DataFrame(list(order_wip_details), columns = ['wip_on_hand', 'mfg_balance', 'elapsed_days', 'order', 'dept'])
+            wip_data_df.rename(columns={
+                'wip_on_hand': 'woh',
+                'mfg_balance': 'mfg',
+                'elapsed_days': 'ed'
+            }, inplace=True)
             if wip_available_param:
                 order_elapsed_days = order_wip_details.values('order', 'dept', 'elapsed_days')
                 order_elapsed_days_map = {(data['order'], data['dept']): data['elapsed_days'] for data in order_elapsed_days}
                 logger.info('Fetched order and department-wise elapsed days')            
-
-                for data in order_wip_details:
-                    if data['order'] not in wip_data:
-                        wip_data[data['order']] = {
-                            'woh': 0,
-                            'mfg': 0,
-                            'ed': 0
-                        }
-                    wip_data[data['order']]['woh'] += data['wip_on_hand'] if data['wip_on_hand'] else 0
-                    wip_data[data['order']]['mfg'] += data['mfg_balance'] if data['mfg_balance'] else 0
-                    wip_data[data['order']]['ed'] += data['elapsed_days'] if data['elapsed_days'] else 0
+                if not wip_data_df.empty:
+                    wip_data_df = wip_data_df.groupby('order').agg({
+                        'woh': 'sum',
+                        'mfg': 'sum',
+                        'ed': 'sum'
+                    }).reset_index()
+                    
+                    orders_with_wip = wip_data_df[wip_data_df['woh'] > 0]['order'].unique().tolist()
+                # for data in order_wip_details:
+                #     if data['order'] not in wip_data:
+                #         wip_data[data['order']] = {
+                #             'woh': 0,
+                #             'mfg': 0,
+                #             'ed': 0
+                #         }
+                #     wip_data[data['order']]['woh'] += data['wip_on_hand'] if data['wip_on_hand'] else 0
+                #     wip_data[data['order']]['mfg'] += data['mfg_balance'] if data['mfg_balance'] else 0
+                #     wip_data[data['order']]['ed'] += data['elapsed_days'] if data['elapsed_days'] else 0
                 logger.info('Fetched order WIP cumulative data')
 
-                for order_key,values in wip_data.items():
-                    if values.get('woh') > 0:
-                        orders_with_wip.append(order_key)
+                # for order_key,values in wip_data.items():
+                #     if values.get('woh') > 0:
+                #         orders_with_wip.append(order_key)
                 logger.info('Order that needed to be considered are calculated')
 
             if wip_available_param:
@@ -2923,7 +2973,7 @@ class DeptWiseBMReportView(APIView):
             
             item_desc_map = {data['item_code'] : data['item_description'] for data in ItemMaster.objects.values('item_code','item_description')}
             
-            order_data = order_data.filter(**filter_condition)
+            # order_data = order_data.filter(**filter_condition)
             logger.info('Filtered those orders whose WIP was available')
 
             #collect order remarks data
@@ -2954,79 +3004,148 @@ class DeptWiseBMReportView(APIView):
                     }
             logger.info('created order wise remarks dictionary')
 
-            data_for_grid = []
-            for order in order_data:
-                wip = wip_data.get(order['order_key'], {})
-                elapsed_days = order_elapsed_days_map.get((order['order_key'], order['dept_id']), None)
-                order_remarks = order_remarks_map.get(order['order_key'],{})
-                order_batch_details = order_batch_details_map.get(order['order_key'],{})
-                high_ageing_dept_flag = False
-                if order_batch_details:
-                    high_ageing_dept_flag = True
-                order_qty = 0
-                if order.get('allocated_qty') and order.get('pending_qty'):
-                    order_qty = (order.get('allocated_qty',0) + order.get('pending_qty',0))  
-                elif order.get('allocated_qty'):
-                    order_qty = order.get('allocated_qty')
-                else:
-                    order_qty= order.get('pending_qty')
-                combined_data = {
-                    'bpp': order['bpp'],
-                    'ot': order['order_type'],
-                    'cl' : order['color'],
-                    'ccr' : order['ccr_name'],
-                    'oid': order['order_id'],
-                    'lid': order['line_id'],
-                    'did' : order['dept_id'],
-                    'ok': order['order_key'],
-                    'ic': order['item_code'],
-                    'id': order['item_desc'],
-                    'oq': order_qty,
-                    'maj' : order['major_r_desc'],
-                    'min' : order['minor_r_desc'],
-                    'woh': wip.get('woh', 0),
-                    'mfg': wip.get('mfg', 0),
-                    'td': dept_names_map.get(order['dept_id'],None) if order['dept_id'] else None,
-                    'pn': order['plant_name'] if order['plant_name'] else None,
-                    'cn': order['cust_name'] if order['cust_name'] else None,
-                    'pn': order['plant_name'] if order['plant_name'] else None,
-                    'cc': order['cust_code'] if order['cust_code'] else None,
-                    'dd': order['due_date'],
-                    'crdd': order['expected_due_date'],
-                    'rd': order['release_date'],
-                    'rot': order['route_name'] if order['route_name'] else None,
-                    'ed': wip.get('ed',0),
-                    'ha' : high_ageing_dept_flag,
-                    'da': order['dept_ageing'],
-                    'r' : order_remarks.get('r',None),
-                    'lr' : order_remarks.get('lr',None),
-                    'ct' : order['close_type__close_type'],
-                    'pcq' : order['pending_ccr_qty'],
-                    'plc' : plant_names_map.get(order['plant_id'],None) if order['plant_id'] else None,
-                    'rm': []
-                }
-                line_attribute = order['line_order_attributes']
-                if line_attribute:
-                    combined_data.update(line_attribute)
-                order_attribute = order['order_attributes']
-                if order_attribute:
-                    combined_data.update(order_attribute)
-                computed_attribute = order['computed_line_attributes']
-                if computed_attribute:
-                    combined_data.update(computed_attribute)
-                item_attributes = order['item_attributes']
-                if item_attributes:
-                    combined_data.update(item_attributes)
-                data_for_grid.append(combined_data)
+            remark_data_df = pd.DataFrame(list(remarks), columns=['order', 'today_remark', 'latest_remark'])
+            # if not remark_data_df.empty:
+            order_data_df = order_data_df.merge(remark_data_df, left_on='order_key', right_on='order', how='left')
+            order_data_df.rename(columns={'today_remark': 'r', 'latest_remark': 'lr'}, inplace=True)
+            
+            logger.info('Merged order data with remarks data')
+            
+            # if not order_batch_details_df.empty:
+            order_data_df = order_data_df.merge(order_batch_details_df, left_on='order_key', right_on='order_key', how='left' , suffixes=('', '_batch_details'))
+            if 'order_key_batch_details' not in order_data_df.columns:
+                order_data_df['order_key_batch_details'] = None
+            order_data_df['ha'] = order_data_df[order_data_df['order_key_batch_details'].notnull()]['order_key_batch_details'].apply(lambda x: True if x else False)
+
+            # if not wip_data_df.empty:
+            order_data_df = order_data_df.merge(wip_data_df, left_on='order_key', right_on='order', how='left')
+
+            logger.info('Merged order data with batch details data')
+            
+            column_map = {
+                'bpp': 'bpp',
+                'order_type': 'ot',
+                'color': 'cl',
+                'ccr_name': 'ccr',
+                'order_id': 'oid',
+                'line_id': 'lid',
+                'dept_id': 'did',
+                'order_key': 'ok',
+                'item_code': 'ic',
+                'item_desc': 'id',
+                'allocated_qty': 'aq',
+                'pending_qty': 'pq',
+                'major_r_desc': 'maj',
+                'minor_r_desc': 'min',
+                'plant_name': 'pn',
+                'cust_name': 'cn',
+                'cust_code': 'cc',
+                'due_date': 'dd',
+                'expected_due_date': 'crdd',
+                'release_date': 'rd',
+                'route_name': 'rot',
+                'elapsed_days': 'ed',
+                'dept_ageing': 'da',
+                'r': 'r',
+                'lr': 'lr',
+                'close_type__close_type': 'ct',
+                'pending_ccr_qty': 'pcq',
+                'oq' : 'oq',
+                'rm' : 'rm',
+                'ha' : 'ha',
+                'woh': 'woh',
+                'mfg': 'mfg'
+            }
+            # order_data_df.fillna(None , inplace = True)
+            order_data_df['oq'] = order_data_df[['allocated_qty', 'pending_qty']].sum(axis=1)
+            order_data_df['rm'] =  [[] for _ in range(len(order_data_df))]
+            order_data_df = order_data_df.rename(columns=column_map)
+            order_data_df = order_data_df[column_map.values()]
+            # order_data_df.drop(columns=['allocated_qty', 'pending_qty' ,'order_attributes' ,'computed_line_attributes','item_attributes','line_order_attributes'], inplace=True, errors='ignore' )
+            order_data_df = order_data_df.astype(object).where(pd.notna(order_data_df), None)
+            data_for_grid = order_data_df.to_dict(orient='records')
+
+            for data in data_for_grid:
+                data.update(order_attr_map.get(data['ok'], {}))
+                elapsed_days = order_elapsed_days_map.get((data['ok'], data['did']), None)
+                data['ed'] = elapsed_days
+
+
+            # data_for_grid = []
+            # for order in order_data:
+            #     wip = wip_data.get(order['order_key'], {})
+            #     elapsed_days = order_elapsed_days_map.get((order['order_key'], order['dept_id']), None)
+            #     order_remarks = order_remarks_map.get(order['order_key'],{})
+            #     order_batch_details = order_batch_details_map.get(order['order_key'],{})
+            #     high_ageing_dept_flag = False
+            #     if order_batch_details:
+            #         high_ageing_dept_flag = True
+            #     order_qty = 0
+            #     if order.get('allocated_qty') and order.get('pending_qty'):
+            #         order_qty = (order.get('allocated_qty',0) + order.get('pending_qty',0))  
+            #     elif order.get('allocated_qty'):
+            #         order_qty = order.get('allocated_qty')
+            #     else:
+            #         order_qty= order.get('pending_qty')
+            #     combined_data = {
+            #         'bpp': order['bpp'],
+            #         'ot': order['order_type'],
+            #         'cl' : order['color'],
+            #         'ccr' : order['ccr_name'],
+            #         'oid': order['order_id'],
+            #         'lid': order['line_id'],
+            #         'did' : order['dept_id'],
+            #         'ok': order['order_key'],
+            #         'ic': order['item_code'],
+            #         'id': order['item_desc'],
+            #         'oq': order_qty,
+            #         'maj' : order['major_r_desc'],
+            #         'min' : order['minor_r_desc'],
+            #         'woh': wip.get('woh', 0),
+            #         'mfg': wip.get('mfg', 0),
+            #         'td': dept_names_map.get(order['dept_id'],None) if order['dept_id'] else None,
+            #         'pn': order['plant_name'] if order['plant_name'] else None,
+            #         'cn': order['cust_name'] if order['cust_name'] else None,
+            #         'pn': order['plant_name'] if order['plant_name'] else None,
+            #         'cc': order['cust_code'] if order['cust_code'] else None,
+            #         'dd': order['due_date'],
+            #         'crdd': order['expected_due_date'],
+            #         'rd': order['release_date'],
+            #         'rot': order['route_name'] if order['route_name'] else None,
+            #         'ed': wip.get('ed',0),
+            #         'ha' : high_ageing_dept_flag,
+            #         'da': order['dept_ageing'],
+            #         'r' : order_remarks.get('r',None),
+            #         'lr' : order_remarks.get('lr',None),
+            #         'ct' : order['close_type__close_type'],
+            #         'pcq' : order['pending_ccr_qty'],
+            #         'plc' : plant_names_map.get(order['plant_id'],None) if order['plant_id'] else None,
+            #         'rm': []
+            #     }
+            #     line_attribute = order['line_order_attributes']
+            #     if line_attribute:
+            #         combined_data.update(line_attribute)
+            #     order_attribute = order['order_attributes']
+            #     if order_attribute:
+            #         combined_data.update(order_attribute)
+            #     computed_attribute = order['computed_line_attributes']
+            #     if computed_attribute:
+            #         combined_data.update(computed_attribute)
+            #     item_attributes = order['item_attributes']
+            #     if item_attributes:
+            #         combined_data.update(item_attributes)
+            #     data_for_grid.append(combined_data)
             # if filter_data is not None :
             #     data_for_grid = filter_attribute_data_by_params(data_for_grid, filter_data)
+            
+            
             if export_param and not all_data_param:
                 if report_name and headers:
                     return ExcelExportData(data_for_grid,report_name,headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
             if all_data_param:
-                return api_response(data = data_for_grid,msg='Data for overall BM report fetched',status_code=status.HTTP_200_OK)
+                return api_response(data = {'nop' : nop , 'count' : record_count , 'result' : data_for_grid},msg='Data for overall BM report fetched',status_code=status.HTTP_200_OK)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data_for_grid, request)
             logger.info("Dept-wise BM report data has been fetched successfully")
@@ -5004,6 +5123,14 @@ class OverAllBMReportView(APIView):
     def put(self, request):
         try:
             avawip = request.GET.get('avawip')
+            export = request.GET.get('export')
+            export_param = bool(int(export)) if export else False
+            data  = request.data
+            page = int(request.GET.get('page'))
+            page_size = int(request.GET.get('page_size'))
+                       
+            if data: 
+                headers = data.get('headers',{})
             if avawip is None:
                 return api_response(msg='avawip parameter is required', status_code=status.HTTP_400_BAD_REQUEST)
             all_data = 1
@@ -5015,12 +5142,14 @@ class OverAllBMReportView(APIView):
             bm_report_request.GET['alldata'] = all_data
             bm_report_request.GET['avawip'] = request.GET.get('avawip')
             bm_report_request.GET['analytics'] = request.GET.get('analytics')
+            bm_report_request.GET['page'] = page
+            bm_report_request.GET['page_size'] = page_size
             bm_report_response = bm_report_view.put(request=bm_report_request)
             if bm_report_response.status_code != status.HTTP_200_OK:
                 raise Exception("BM report data fetching failed")
 
             bm_report_data = bm_report_response.data.get('data', [])
-            order_keys = [order['ok'] for order in bm_report_data]
+            order_keys = [order['ok'] for order in bm_report_data.get('result',[])]
             if not order_keys:
                 return api_response(msg='No record found for the data',status_code=status.HTTP_200_OK)
             # Prepare WIP data based on orders
@@ -5037,7 +5166,7 @@ class OverAllBMReportView(APIView):
             combined_data = []
 
             # Combine BM report data with WIP data
-            for order in bm_report_data:
+            for order in bm_report_data.get('result'):
                 order_key = order['ok']
                 wip_info = dept_wip_data.get(order_key, {})
                 combined_order_data = {
@@ -5047,10 +5176,15 @@ class OverAllBMReportView(APIView):
                 combined_data.append(combined_order_data)
 
             logger.info("Combined BM report and WIP data fetched successfully")
+            pagination = MTOPagination()
+            paginated_data = pagination.create_paginated_response(request  , combined_data , page  , page_size ,  bm_report_data.get('nop',0)  , bm_report_data.get('count',0))
+            return api_response(data = paginated_data, msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
+            # return api_response(data = {'nop' : bm_report_data.get('nop',0) , 'count' : bm_report_data.get('count',0) , 'results':combined_data},msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
             # Paginate the combined data
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(combined_data, request)
-            return paginator.get_paginated_response(paginated_response_data, msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
+            # paginator = CustomPagination()
+            # paginated_response_data =   paginator.paginate_queryset(combined_data, request)
+            # # return response
+            # return paginator.get_paginated_response(paginated_response_data, msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.info(f'An Exception has occurred in the overall BM report API due to {str(ex)}')
