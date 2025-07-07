@@ -22,7 +22,7 @@ from math import modf
 from decimal import Decimal
 from django.db import transaction
 import pandas as pd
-from mto_app.utils import DBR_Settings
+from mto_app.utils import DBR_Settings , APIEnum
 
 logger = logging.getLogger(__name__)
 
@@ -1877,9 +1877,7 @@ class GetRMPMBufferTrendMTOMTAView(APIView):
         return self.get_rm_pm_buffer_trend(request,method = 'PUT')
 
     def get_rm_pm_buffer_trend(self,request , method = 'GET'):
-        default_horizon = 90
-        # if request.GET:
-        #     return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
+        default_horizon = APIEnum.default_horizon.value
         try:
             filter_data = request.data
             ninety_days_back_date = date.today() - timedelta(days=default_horizon)
