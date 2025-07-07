@@ -1274,7 +1274,9 @@ class MTOPagination():
         query_params['page'] = page_number
         return request.build_absolute_uri(f"?{query_params.urlencode()}") if page_number>=1 else  None
     
-    def create_paginated_response(self , request , data , page , page_size , nop , count):
+    def create_paginated_response(self , request , data  , nop , count):
+        page = int(request.GET.get('page', 1))
+        page_size = int(request.GET.get('page_size', 15))
         response_data = {
             'nop': nop,
             'count': count,
@@ -1288,6 +1290,23 @@ class MTOPagination():
         if page < nop:
             response_data['links']['next'] = remove_query_param(self.create_next_link(request, page + 1 , nop),'alldata')
         if page > 1:
-            response_data['links']['previous'] = remove_query_param(self.create_next_link(request, page + 1 , nop),'alldata')
+            response_data['links']['previous'] = remove_query_param(self.create_previous_link(request, page - 1 ),'alldata')
 
         return response_data
+
+def getOrderInformation(order , page , page_size):
+    record_count = order.count()
+    nop = int(math.ceil(record_count / page_size)) if page_size > 0 else 1
+    return record_count , nop
+
+def getPageWiseData(order , page , page_size):
+    try:
+        if page < 1:
+            page = 1
+        start_index = (page - 1) * page_size
+        end_index = start_index + page_size
+        paginated_data = order[start_index:end_index]
+        return paginated_data
+    except Exception as e:
+        logger.error(f"Error in getting page wise data: {e}")
+        return []
