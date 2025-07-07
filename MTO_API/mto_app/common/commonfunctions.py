@@ -19,6 +19,8 @@ from django.http import FileResponse
 from mto_app.utils import OTIFTags,PermissionLevel, Attribute_types_column_mapping
 from xlsxwriter.utility import xl_rowcol_to_cell
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
+from django.http import JsonResponse
+from rest_framework.utils.urls import remove_query_param,replace_query_param
 
 logger = logging.getLogger(__name__)
 
@@ -1240,4 +1242,71 @@ def get_range_index(value, ranges):
         if range_value['low'] <= value <= range_value['high']:
             return key
     return None
+
+def is_batchwise_allocation():
+    dbr_setting = DBRSettings.objects.filter(flag = DBR_Settings.bom_component_allocation_type).values_list('value', flat=True).first()
+    is_batchwise_allocation = False if dbr_setting == '0' else True
+    return is_batchwise_allocation
     
+def get_kit_allocation_data(query):
+    kit_allocation_data = KitAllocation.objects.filter(query).values('order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits')
+    if kit_allocation_data:
+        kit_allocation_data_dict = {(kit_data['order_id'], kit_data['line_item'], kit_data['plant_code'], kit_data['bom_level']): kit_data for kit_data in kit_allocation_data}
+    return kit_allocation_data_dict
+
+def get_order_fullkit_value(kit_allocation_data,order_id,line_id,plant_code):
+    bom_level = 0
+    order_fullkit_value = 0
+    fg_fullkit_details = kit_allocation_data.get((order_id,line_id,plant_code,bom_level))
+    if fg_fullkit_details:
+        order_fullkit_value = fg_fullkit_details.get("no_of_kits")
+    return order_fullkit_value
+
+
+class MTOPagination():
+    def create_next_link(self, request, page_number , nop):
+        query_params = request.GET.copy()
+        query_params['page'] = page_number
+        return request.build_absolute_uri(f"?{query_params.urlencode()}") if page_number <= nop else None
+    
+    def create_previous_link(self, request, page_number):
+        query_params = request.GET.copy()
+        query_params['page'] = page_number
+        return request.build_absolute_uri(f"?{query_params.urlencode()}") if page_number>=1 else  None
+    
+    def create_paginated_response(self , request , data  , nop , count):
+        page = int(request.GET.get('page', 1))
+        page_size = int(request.GET.get('page_size', 15))
+        response_data = {
+            'nop': nop,
+            'count': count,
+            'links' : {
+                'next' : None,
+                'previous' : None
+            },
+            'results': data
+        }
+        
+        if page < nop:
+            response_data['links']['next'] = remove_query_param(self.create_next_link(request, page + 1 , nop),'alldata')
+        if page > 1:
+            response_data['links']['previous'] = remove_query_param(self.create_previous_link(request, page - 1 ),'alldata')
+
+        return response_data
+
+def get_order_information(order , page , page_size):
+    record_count = order.count()
+    nop = int(math.ceil(record_count / page_size)) if page_size > 0 else 1
+    return record_count , nop
+
+def get_pagewise_data(order , page , page_size):
+    try:
+        if page < 1:
+            page = 1
+        start_index = (page - 1) * page_size
+        end_index = start_index + page_size
+        paginated_data = order[start_index:end_index]
+        return paginated_data
+    except Exception as e:
+        logger.error(f"Error in getting page wise data: {e}")
+        return []
