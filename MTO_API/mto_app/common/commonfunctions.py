@@ -1294,12 +1294,12 @@ class MTOPagination():
 
         return response_data
 
-def getOrderInformation(order , page , page_size):
+def get_order_information(order , page , page_size):
     record_count = order.count()
     nop = int(math.ceil(record_count / page_size)) if page_size > 0 else 1
     return record_count , nop
 
-def getPageWiseData(order , page , page_size):
+def get_pagewise_data(order , page , page_size):
     try:
         if page < 1:
             page = 1

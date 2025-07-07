@@ -15,7 +15,7 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,
 filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, 
-getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , getOrderInformation , getPageWiseData)
+getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data)
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists, DecimalField
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -2896,9 +2896,9 @@ class DeptWiseBMReportView(APIView):
             if filter_data:
                 order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
             
-            record_count , nop = getOrderInformation(order_data, page_number, page_size)
+            record_count , nop = get_order_information(order_data, page_number, page_size)
 
-            order_data = getPageWiseData(order_data, page_number, page_size) 
+            order_data = get_pagewise_data(order_data, page_number, page_size) 
             logger.info('Filtered the order data to include only those with WIP')
             
             if wip_available_param:
@@ -3056,7 +3056,7 @@ class DeptWiseBMReportView(APIView):
             logger.info(f'An exception occurred while fetching details for dept-wise BM report due to {str(ex)}')
             return api_response(msg=f'An exception occurred while fetching details for dept-wise BM report due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
 
-    # def getDeptWiseBMreport(self, request,method = 'GET'):
+    # def getDeptWiseBMreport_old(self, request,method = 'GET'):
     #     try:
     #         headers = None
     #         if method == 'PUT':
