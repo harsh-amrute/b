@@ -73,5 +73,5 @@ class Attribute_types_column_mapping(Enum):
     item = 'item_attributes'
     computed = 'computed_line_attributes'
 
-class APIEnum(Enum):
+class HorizonEnum(Enum):
     default_horizon = 90
