@@ -1310,3 +1310,29 @@ def get_pagewise_data(order , page , page_size):
     except Exception as e:
         logger.error(f"Error in getting page wise data: {e}")
         return []
+
+def filter_order_history_data_by_params(queryset, filters):
+    if filters:
+        order_ids = filters.get('id',[])
+        dept_ids = filters.get('deptid',[])
+        dept_code = list(DeptMaster.objects.filter(dept_id__in = dept_ids).values_list('dept_code', flat=True))
+        attr_data = attribute_data_generation(filters)
+        order_filters = {
+            'order_id': order_ids,  # List-based filter
+            'line_id': filters.get('lid', []),  # List-based filter
+            'ccr__ccr_id': filters.get('ccrid', []),  # List-based filter
+            'cust_code__cust_code': filters.get('cc', []),  # List-based filter
+            'cust_code__cust_name': filters.get('cn', []),  # List-based filter
+            'plant__plant_name': filters.get('pn', []),  # List-based filter
+            'item__item_description': filters.get('ide', {}),  # Text comparator filter  item__item_description
+            'dept' : dept_code,
+            'order_value' : filters.get('ov',{}),
+            'vf_order_type' : filters.get('ms',[]),
+            'item__item_code' : filters.get('ic',[]),
+            'ccr__ccr_group':filters.get('grpid',[])
+        }
+        if attr_data:
+            order_filters.update(attr_data)
+        return filter_data_by_params(queryset, order_filters)
+    else:
+        return queryset  

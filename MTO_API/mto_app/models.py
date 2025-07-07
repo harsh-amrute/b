@@ -1118,6 +1118,8 @@ class OrderHistory(models.Model):
     customer_attributes = models.JSONField(null=True, blank=True)
     item_attributes = models.JSONField(null=True, blank=True)
     computed_line_attributes = models.JSONField(null=True, blank=True)
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='order_history_master_ccr', null=True, blank=True)
+
     class Meta:
         db_table = 'Order_History'
  
