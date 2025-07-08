@@ -8,7 +8,9 @@ from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.common.commonfunctions import filter_attribute_data_by_params
 from mto_app.models import AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock, ReportConfiguration , OrderHistory , ItemMaster ,OrderData,ItemSupplierMapping,ComputedOrderAttributes, SimulationConfiguration, SimulationHistory, KitAllocation
-from mto_app.common.commonfunctions import api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData , get_color_mapping, is_batchwise_allocation, get_kit_allocation_data, get_order_fullkit_value
+from mto_app.common.commonfunctions import (api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, 
+get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData ,
+get_color_mapping, is_batchwise_allocation, get_kit_allocation_data, get_order_fullkit_value , filter_order_history_data_by_params)
 from .serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -20,7 +22,7 @@ from math import modf
 from decimal import Decimal
 from django.db import transaction
 import pandas as pd
-from mto_app.utils import DBR_Settings
+from mto_app.utils import DBR_Settings , HorizonEnum
 
 logger = logging.getLogger(__name__)
 
@@ -1869,15 +1871,24 @@ class GetProdDataForRMPMCoverageView(APIView):
 #Get RM/PM MTO Buffer Trend API
 class GetRMPMBufferTrendMTOMTAView(APIView):
     def get(self,request):
-        default_horizon = 90
-        if request.GET:
-            return api_response(msg="The request is not authorised",status_code=status.HTTP_401_UNAUTHORIZED)
-        try:
-            ninety_days_back_date = date.today() - timedelta(days=default_horizon)
-            run_dates = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values('run_date','color','vf_order_type').annotate(color_count = Count('id')).order_by('run_date')
-            logger.info("Order History fetched forprevious 90 days in GetRmPmBufferTrendMTOView")
+        return self.get_rm_pm_buffer_trend(request)
+    
+    def put(self,request):
+        return self.get_rm_pm_buffer_trend(request,method = 'PUT')
 
+    def get_rm_pm_buffer_trend(self,request , method = 'GET'):
+        default_horizon = HorizonEnum.default_horizon.value
+        try:
+            filter_data = request.data
+            ninety_days_back_date = date.today() - timedelta(days=default_horizon)
+            run_dates = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values()
+            logger.info("Order History fetched forprevious 90 days in GetRmPmBufferTrendMTOView")
+            if filter_data:
+                run_dates = filter_order_history_data_by_params(run_dates,filter_data)
+                logger.info("Filtered the order history based on the filter data provided in GetRmPmBufferTrendMTOView")
+                
             grouped_data = {}
+            run_dates = run_dates.values('run_date','color','vf_order_type').annotate(color_count = Count('id')).order_by('run_date')
             #color mapping for storing the color initiales in the response data
             color_mapping = {'Black' : 'B','Blue': 'Bl','White':'W','Yellow':'Y','Red' : 'R','Green':'G'}
             for entry in run_dates:

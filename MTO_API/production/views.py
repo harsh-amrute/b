@@ -5412,7 +5412,7 @@ class OverAllBMReportView(APIView):
 
             logger.info("Combined BM report and WIP data fetched successfully")
             pagination = MTOPagination()
-            paginated_data = pagination.create_paginated_response(request  , combined_data , page  , page_size ,  bm_report_data.get('nop',0)  , bm_report_data.get('count',0))
+            paginated_data = pagination.create_paginated_response(request  , combined_data  ,  bm_report_data.get('nop',0)  , bm_report_data.get('count',0))
             return api_response(data = paginated_data, msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
             # return api_response(data = {'nop' : bm_report_data.get('nop',0) , 'count' : bm_report_data.get('count',0) , 'results':combined_data},msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
             # Paginate the combined data

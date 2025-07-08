@@ -72,3 +72,6 @@ class Attribute_types_column_mapping(Enum):
     line = 'line_order_attributes'
     item = 'item_attributes'
     computed = 'computed_line_attributes'
+
+class HorizonEnum(Enum):
+    default_horizon = 90
