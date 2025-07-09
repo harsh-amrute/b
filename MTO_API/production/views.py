@@ -3016,6 +3016,7 @@ class DeptWiseBMReportView(APIView):
                 'due_date': 'dd',
                 'expected_due_date': 'crdd',
                 'release_date': 'rd',
+                'actual_released_date': 'ard',
                 'route_name': 'rot',
                 'elapsed_days': 'ed',
                 'dept_ageing': 'da',
@@ -4470,7 +4471,7 @@ class UpdateFOLandSTPL(APIView):
             for data in ccr_order_loads:
                 if data['ccr'] not in mto_fol_in_days:
                     ccr_detail = ccr_details_mapping.get(data['ccr'],{})
-                    capacity = ccr_detail['capacity']
+                    capacity = ccr_detail.get('capacity',0)
                     mto_fol_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
                     # else data['total_order_load'] is not done in script but here its done to handle error on UI
             # orders for MTO STPL
@@ -4487,7 +4488,7 @@ class UpdateFOLandSTPL(APIView):
             for data in mto_stpl_ccr_order_loads:
                 if data['ccr'] not in mto_stpl_in_days:
                     ccr_detail = ccr_details_mapping.get(data['ccr'],{})
-                    capacity = ccr_detail['capacity']
+                    capacity = ccr_detail.get('capacity',0)
                     mto_stpl_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
                     # else data['total_order_load'] is not done in script but here its done to handle error on UI
             #start calculating FOL and STPL for MTA orders
@@ -4516,7 +4517,7 @@ class UpdateFOLandSTPL(APIView):
                 for data in mta_ccr_order_loads:
                     if data['ccr'] not in mta_fol_in_days and data['ccr'] is not None:
                         ccr_detail = ccr_details_mapping.get(data['ccr'],{})
-                        capacity = ccr_detail['capacity']
+                        capacity = ccr_detail.get('capacity',0)
                         if data['total_order_load'] is None:
                             data['total_order_load']= 0
                         mta_fol_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']               
@@ -4530,7 +4531,7 @@ class UpdateFOLandSTPL(APIView):
                 for data in mta_stpl_ccr_order_load:
                     if data['ccr'] not in mta_stpl_in_days:
                         ccr_detail = ccr_details_mapping.get(data['ccr'],{})
-                        capacity = ccr_detail['capacity']
+                        capacity = ccr_detail.get('capacity',0)
                         if data['total_order_load'] is None:
                             data['total_order_load']= 0
                         mta_stpl_in_days[data['ccr']] = (data['total_order_load'] / capacity) if capacity>0 else data['total_order_load']
