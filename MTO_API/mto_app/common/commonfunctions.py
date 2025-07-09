@@ -1295,7 +1295,10 @@ class MTOPagination():
         return response_data
 
 def get_order_information(order , page , page_size):
-    record_count = order.count()
+    if isinstance(order,pd.DataFrame):
+        record_count = len(order)
+    else:
+        record_count = order.count()
     nop = int(math.ceil(record_count / page_size)) if page_size > 0 else 1
     return record_count , nop
 
