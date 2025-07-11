@@ -249,3 +249,5 @@ LOGGING = {
         },
     },
 }
+
+ASGI_APPLICATION = 'MTO_API.asgi.application'
