@@ -714,6 +714,10 @@ class GetOpenSOSummaryDataView(APIView):
                 order_id = order["order_id"]
                 line_id = order["line_id"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
+                if projection_order:
+                    actual_order_quantity = max((projection_order.get("projection_order_code__quantity") or 0) - (projection_order.get("projection_order_code__dispatch_quantity") or 0),0)
+                else:
+                    actual_order_quantity = 0 
                 if is_batchwise_allocation():
                     line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
 
@@ -737,7 +741,6 @@ class GetOpenSOSummaryDataView(APIView):
                     order_fullkit_value = None
                     if kit_allocation_data:
                         order_fullkit_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,projection_order.get("plant_code"))
-                        actual_order_quantity = projection_order.get("projection_order_code__quantity") - projection_order.get("projection_order_code__dispatch_quantity")                        
                         if order_fullkit_value is not None:
                             if order_fullkit_value == actual_order_quantity:
                                 kit_status = "FK"
@@ -1099,6 +1102,10 @@ class GetOpenSODetailsView(APIView):
                 order_id = order["order_id"]
                 line_id = order["line_id"]
                 projection_order = projection_order_dict.get((order_id, line_id), {})
+                if projection_order:
+                    actual_order_quantity = max((projection_order.get("projection_order_code__quantity") or 0) - (projection_order.get("projection_order_code__dispatch_quantity") or 0),0)
+                else:
+                    actual_order_quantity = 0 
                 if is_batchwise_allocation():
                     line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
 
@@ -1123,7 +1130,6 @@ class GetOpenSODetailsView(APIView):
                     order_fullkit_value = None
                     if kit_allocation_data:
                         order_fullkit_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,projection_order.get("plant_code"))
-                        actual_order_quantity = projection_order.get("projection_order_code__quantity") - projection_order.get("projection_order_code__dispatch_quantity")
                         if order_fullkit_value == actual_order_quantity:
                             order_kit_status = "FK"
                         elif order_fullkit_value < actual_order_quantity and order_fullkit_value != 0:
