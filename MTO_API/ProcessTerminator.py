@@ -1,17 +1,36 @@
 import psutil
 import os
 
-def stop_process_using_directory(target_dir):
-    for proc in psutil.process_iter(attrs=['pid', 'cwd', 'name']):
+def kill_uvicorn_in_current_directory():
+    current_dir = os.path.abspath(os.getcwd())
+
+    for proc in psutil.process_iter(attrs=['pid', 'name', 'cmdline', 'cwd']):
         try:
-            process_cwd = proc.info['cwd']
-            if process_cwd and os.path.abspath(process_cwd) == os.path.abspath(target_dir):
-                print(f"Stopping process {proc.info['name']} (PID: {proc.info['pid']}) using {process_cwd}")
-                proc.terminate()  # Graceful termination
-                proc.wait(timeout=5)  # Wait for process to exit
+            name = proc.info['name']
+            cmdline = proc.info['cmdline']
+            cwd = proc.info.get('cwd')
+
+            if (
+                name.lower() == 'python.exe'
+                and cmdline
+                and '-m' in cmdline
+                and 'uvicorn' in cmdline
+                and cwd
+                and os.path.abspath(cwd) == current_dir
+            ):
+                print(f"Found Uvicorn master PID {proc.pid} in {cwd}: {' '.join(cmdline)}")
+
+                # Kill child processes first
+                for child in proc.children(recursive=True):
+                    print(f"  Killing child PID {child.pid}")
+                    child.kill()
+
+                # Kill the master process
+                proc.kill()
+                print(f"Uvicorn master PID {proc.pid} killed.")
+                return
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            pass  # Ignore processes that terminate while iterating
+            continue
 
 if __name__ == "__main__":
-    target_directory = os.getcwd()  # Change this to the specific directory if needed
-    stop_process_using_directory(target_directory)
+    kill_uvicorn_in_current_directory()
