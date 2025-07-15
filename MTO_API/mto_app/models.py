@@ -1347,6 +1347,12 @@ class UIReportConfigurations(models.Model):
    
     class Meta:
         db_table = 'UI_ReportConfigurations'
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["report_name", "col_code"], name="ui_report_config_pk"
+            )
+        ]
  
     def __str__(self):
         return "{}".format(self.report_name)

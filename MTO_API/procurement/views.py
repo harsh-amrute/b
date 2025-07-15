@@ -1991,9 +1991,8 @@ class GetProdDataForRMPMCoverageView(APIView):
                 component_qty = bom_details_dict.get((min_rm,parent_code))
                 #calculating the minimum batchsize in the rm
 
-                batch_size = round((rm_qty / combined_data['oq']) * bsize,2) if combined_data['oq'] is not None else 0
-                # fullkit_val = item_batch_size_map.get(combined_data['ic'],1)
-                # fka_val = round(fullkit_val,0)
+                batch_size = round((rm_qty / combined_data['oq']) * bsize,2) if combined_data['oq']!=0 and combined_data['oq'] is not None else 0
+            
                 combined_data['bs'] = item_batch_size_map.get(combined_data['ic'],1)
                 combined_data['soh'] = allocation_data['total_soh']
                 combined_data['sit'] = allocation_data['total_sit']
