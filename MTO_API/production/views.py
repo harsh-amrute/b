@@ -5440,6 +5440,8 @@ class OverAllBMReportView(APIView):
             isBomExplosion_param = request.GET.get('isBomExplosion')
             isBomExplosion = bool(int(isBomExplosion_param)) if isBomExplosion_param else False
 
+            report_name = request.GET.get('report_name')
+            
             data = request.data
             headers = data.get('headers', {}) if data else {}
             if avawip is None:
@@ -5506,7 +5508,7 @@ class OverAllBMReportView(APIView):
                         item['bomexplosion'] = []
                 return CustomExcelExport(
                     combined_data,
-                    'Overall_BM_Report',
+                    report_name,
                     headers,
                     isGrouped=True,
                     isChildren=isBomExplosion,

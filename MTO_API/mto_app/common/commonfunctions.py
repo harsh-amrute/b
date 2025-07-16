@@ -878,7 +878,7 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
 
 def CustomExcelExport(
     data,
-    report_name,
+    report_name='report',
     headers=None,
     isGrouped=False,
     isChildren=False,
