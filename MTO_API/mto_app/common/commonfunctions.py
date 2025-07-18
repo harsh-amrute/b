@@ -21,6 +21,7 @@ from xlsxwriter.utility import xl_rowcol_to_cell
 from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
 from django.http import JsonResponse
 from rest_framework.utils.urls import remove_query_param,replace_query_param
+import polars as pl
 
 logger = logging.getLogger(__name__)
 
@@ -1295,7 +1296,7 @@ class MTOPagination():
         return response_data
 
 def get_order_information(order , page , page_size):
-    if isinstance(order,pd.DataFrame):
+    if isinstance(order,pd.DataFrame) or isinstance(order,pl.DataFrame):
         record_count = len(order)
     else:
         record_count = order.count()
@@ -1339,3 +1340,21 @@ def filter_order_history_data_by_params(queryset, filters):
         return filter_data_by_params(queryset, order_filters)
     else:
         return queryset  
+
+def from_queryset_to_polars_df( queryset, fields: list[str]) -> pl.DataFrame:
+        """
+        Creates a Polars DataFrame from a Django queryset using .values(),
+        ensuring field names exist even if queryset is empty.
+        """
+        data = list(queryset)
+
+        if not data:
+            # Create empty DataFrame with specified columns and nulls
+            return pl.DataFrame({field: [] for field in fields})
+
+        # Normalize all dicts to have all fields
+        normalized = []
+        for row in data:
+            normalized.append({field: row.get(field, None) for field in fields})
+
+        return pl.DataFrame(normalized, infer_schema_length=len(normalized))
