@@ -791,6 +791,208 @@ def clean_color_priority(val):
                 return ""
         return val
 
+COLOR_MAP = {
+    'R': 'red',
+    'G': 'green',
+    'B': 'black',
+    'Y': 'yellow',
+    'W': 'gray',
+    'Bl': 'blue'
+}
+
+def write_colored_cell(worksheet, row_idx, col_idx, val, header_name, row_data, color_header_map, workbook, normal_format):
+    if header_name in color_header_map:
+        color_value = next((row_data.get(k) for k in ['cp', 'cl', 'clr'] if row_data.get(k) is not None), None)
+        if isinstance(color_value, list) and len(color_value) > 0 and isinstance(color_value[0], dict):
+            color_dict = color_value[0]
+            total_blocks = 10
+            blocks = []
+            for color_key, percent in color_dict.items():
+                if color_key in COLOR_MAP and percent > 0:
+                    num_blocks = round((percent / 100) * total_blocks)
+                    fmt = workbook.add_format({'font_color': COLOR_MAP[color_key], 'bold': True})
+                    blocks.extend([fmt, '█'] * num_blocks)
+            if blocks:
+                worksheet.write_rich_string(row_idx, col_idx, *blocks)
+            else:
+                worksheet.write(row_idx, col_idx, "")
+        elif isinstance(color_value, str):
+            try:
+                bg_color = color_value.lower()
+                if bg_color == 'w':
+                    bg_color = eColors.gray.value
+                font_color = eColors.white.value if bg_color in [eColors.black.value, eColors.blue.value, eColors.red.value] else eColors.black.value
+                cell_format = workbook.add_format({'bg_color': bg_color, 'font_color': font_color, 'align': 'center'})
+                worksheet.write(row_idx, col_idx, val, cell_format)
+            except Exception:
+                worksheet.write(row_idx, col_idx, val)
+        else:
+            worksheet.write(row_idx, col_idx, val)
+    else:
+        worksheet.write(row_idx, col_idx, val, normal_format)
+
+def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, path_prefix, level):
+    row_index = row_index_ref[0]
+    hierarchy_key = next(iter(bom_rows[0]), None)
+    if hierarchy_key and all(isinstance(b.get(hierarchy_key), list) for b in bom_rows):
+        children = [b for b in bom_rows if tuple(b[hierarchy_key][:-1]) == path_prefix]
+    else:
+        children = bom_rows
+
+    if children:
+        indent = len(children[0].get(hierarchy_key, [])) - 1 if isinstance(children[0].get(hierarchy_key), list) else 0
+        worksheet.write_row(row_index, 2 + indent, bom_headers, bold_center)
+        worksheet.set_row(row_index, None, bold_center, {'level': level, 'hidden': True})
+        row_index += 1
+
+    for child in children:
+        indent = len(child.get(hierarchy_key, [])) - 1 if isinstance(child.get(hierarchy_key), list) else 0
+        for col_offset, short_code in enumerate(bom_short_cc):
+            val = child.get(short_code, "")
+
+            # If this is the path column, show only the last item
+            if short_code == hierarchy_key and isinstance(val, list) and val:
+                val = val[-1]
+
+            if isinstance(val, list):
+                val = ", ".join(map(str, val))
+            elif isinstance(val, Decimal):
+                val = float(val)
+            elif isinstance(val, (float, int)) and (math.isnan(val) or math.isinf(val)):
+                val = ""
+            write_colored_cell(worksheet, row_index, 2 + indent + col_offset, val, bom_headers[col_offset], child, bom_color_headers, workbook, normal_format)
+
+        has_nested = any(
+            isinstance(r.get(hierarchy_key), list) and tuple(r[hierarchy_key][:-1]) == tuple(child[hierarchy_key])
+            for r in bom_rows
+        ) if hierarchy_key and isinstance(child.get(hierarchy_key), list) else False
+
+        worksheet.set_row(row_index, None, normal_format, {'level': level, 'hidden': True, 'collapsed': has_nested})
+        row_index += 1
+
+        if has_nested:
+            row_index_ref[0] = row_index
+            write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, tuple(child[hierarchy_key]), level + 1)
+            row_index = row_index_ref[0]
+
+    row_index_ref[0] = row_index
+
+def CustomExcelExport(
+    data,
+    report_name='report',
+    headers=None,
+    isGrouped=False,
+    isChildren=False,
+    child_element='children',
+    name_of_report_parent=None,
+    name_of_report_child=None
+):
+    output = BytesIO()
+    report_name = report_name[:31]
+    writer = pd.ExcelWriter(output, engine='xlsxwriter')
+    workbook = writer.book
+    worksheet = workbook.add_worksheet(report_name)
+    writer.sheets[report_name] = worksheet
+
+    bold_center = workbook.add_format({'bold': True, 'align': 'center'})
+    date_format = workbook.add_format({'num_format': 'yyyy-mm-dd', 'align': 'center'})
+    normal_format = workbook.add_format({'text_wrap': True})
+    worksheet.outline_settings(True, False, False, True)
+
+    row_index = 0
+    column_headers = []
+
+    flat_headers = []
+    if headers and isinstance(headers, list) and 'cc' in headers[0] and 'ch' in headers[0]:
+        for group in headers:
+            group_name = group.get('cc')
+            for col in group.get('ch', []):
+                column_headers.append((group_name, col['hd'], col['scc']))
+                flat_headers.append(col)
+    elif headers and isinstance(headers, list):
+        for col in headers:
+            column_headers.append(("", col['hd'], col['scc']))
+        flat_headers = headers
+
+    # FETCH color headers from DB using report_name (NOT headers input anymore)
+    db_headers = UIReportConfigurations.objects.filter(
+        report_name=name_of_report_parent
+    ).values('header', 'short_col_code', 'col_position', 'is_color')
+
+    color_headers = {
+        entry['header']: entry
+        for entry in db_headers
+        if entry.get('is_color')
+    }
+
+    if isGrouped:
+        group_col = 0
+        while group_col < len(column_headers):
+            group_name = column_headers[group_col][0]
+            span = 1
+            while group_col + span < len(column_headers) and column_headers[group_col + span][0] == group_name:
+                span += 1
+            if span > 1:
+                worksheet.merge_range(row_index, group_col, row_index, group_col + span - 1, group_name, bold_center)
+            else:
+                worksheet.write(row_index, group_col, group_name, bold_center)
+            group_col += span
+        row_index += 1
+        for i, (_, header_name, _) in enumerate(column_headers):
+            worksheet.write(row_index, i, header_name, bold_center)
+        row_index += 1
+    else:
+        worksheet.write_row(row_index, 0, list(data[0].keys()), bold_center)
+        column_headers = [(None, key, key) for key in data[0].keys()]
+        row_index += 1
+
+    for item in data:
+        for col_idx, (_, hd, scc) in enumerate(column_headers):
+            val = item.get(scc, "")
+            if isinstance(val, list):
+                val = ", ".join(map(str, val))
+            elif isinstance(val, Decimal):
+                val = float(val)
+            elif isinstance(val, (float, int)) and (math.isnan(val) or math.isinf(val)):
+                val = ""
+            elif isinstance(val, (date, datetime)):
+                worksheet.write_datetime(row_index, col_idx, val, date_format)
+                continue
+            write_colored_cell(worksheet, row_index, col_idx, val, hd, item, color_headers, workbook, normal_format)
+        row_index += 1
+
+        if isChildren and item.get(child_element):
+            bom_rows = item[child_element]
+            bom_config = UIReportConfigurations.objects.filter(
+                report_name=name_of_report_child
+            ).values('header', 'short_col_code', 'col_position', 'is_color').order_by('col_position')
+
+            bom_headers = [entry['header'] for entry in bom_config]
+            bom_short_cc = [entry['short_col_code'] for entry in bom_config]
+
+            bom_color_headers = {
+                entry['header']: entry
+                for entry in bom_config
+                if entry.get('is_color') is True
+            }
+
+            worksheet.set_row(row_index, None, bold_center, {'level': 1, 'hidden': True})
+            row_index += 1
+
+            row_index_ref = [row_index]
+            write_bom_level(
+                worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers,
+                bom_short_cc, bom_color_headers, row_index_ref, (), 2
+            )
+            row_index = row_index_ref[0]
+
+    for col in range(len(column_headers)):
+        worksheet.set_column(col, col, 20)
+
+    writer.close()
+    output.seek(0)
+    return FileResponse(output, as_attachment=True, filename=f"{report_name}.xlsx")
+
 def ExcelExportData(data, report_name, headers=None):
     engine_value = 'xlsxwriter'
     df = pd.DataFrame()

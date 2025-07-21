@@ -1344,7 +1344,7 @@ class UIReportConfigurations(models.Model):
     short_col_code = models.CharField(max_length=10,null=True)
     header_grouping = models.ForeignKey(HeaderGroupingMaster, on_delete=models.RESTRICT, related_name='ui_report_config_header_grouping_master', null=True)
     data_type= models.CharField(max_length=50, null=True)
-   
+    is_color = models.BooleanField(default=False)
     class Meta:
         db_table = 'UI_ReportConfigurations'
 
