@@ -15,7 +15,7 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,
 filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, 
-getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data)
+getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data,CustomExcelExport)
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists, DecimalField
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -23,10 +23,9 @@ from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_
 from collections import defaultdict
 from dateutil.relativedelta import relativedelta
 import numpy as np
-from mto_app.utils import  OTIFTags, DBR_Settings
+from mto_app.utils import  OTIFTags, DBR_Settings, eReportName, eChildName
 from django.db.models.functions import Coalesce
 import pandas as pd
-
 #Create your views here.
 
 logger = logging.getLogger(__name__)
@@ -664,6 +663,10 @@ class GetOrdersForDDQView(APIView):
                 return self.getAnalyticsData(request)
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
+
+            isBomExplosion_param = request.GET.get('isBomExplosion')
+            isBomExplosion = bool(int(isBomExplosion_param)) if isBomExplosion_param else False
+
             report_name = request.GET.get('report_name')
 
             filter_applied = False
@@ -784,7 +787,37 @@ class GetOrdersForDDQView(APIView):
             # if filter_data is not None :
             #     data = filter_attribute_data_by_params(data, filter_data)
             if export_param:
-                return ExcelExportData(data,report_name,headers)
+                for item in data:
+                    order_id = item.get('oid')
+                    line_id = item.get('lid')
+
+                    if not order_id or not line_id:
+                        item['bomexplosion'] = []
+                        continue
+
+                    bom_query_dict = request.GET.copy()
+                    bom_query_dict['oid'] = order_id
+                    bom_query_dict['lid'] = line_id
+                    bom_request = request
+                    bom_request.GET = bom_query_dict
+
+                    bom_view = BomLevelExplosionView()
+                    bom_response = bom_view.get(request=bom_request)
+
+                    if bom_response.status_code == status.HTTP_200_OK:
+                        item['bomexplosion'] = bom_response.data.get('data', [])
+                    else:
+                        item['bomexplosion'] = []
+                return CustomExcelExport(
+                    data,
+                    report_name,
+                    headers,
+                    isGrouped=True,
+                    isChildren=isBomExplosion,
+                    child_element=eChildName.bomexplosion.value,
+                    name_of_report_parent=eReportName.DDQ.value,
+                    name_of_report_child=eReportName.bom_explosion.value
+                )
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
 
@@ -831,7 +864,7 @@ class GetBOMLevelWiseAllocationDataView(APIView):
             logger.info('component allocations for the orders has been fetched')
 
             item_descriptions = {order['item_code'] : order['item_description'] for order in ItemMaster.objects.filter(item_code__in = [order['item_code'] for order in level_wise_component_allocation]).values()}
-            logger.info('Fetched item description for the allocated components')
+    
 
 
             rm_allocated = {}
@@ -2835,6 +2868,10 @@ class DeptWiseBMReportView(APIView):
                 data = None 
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
+            
+            isBomExplosion_param = request.GET.get('isBomExplosion')
+            isBomExplosion = bool(int(isBomExplosion_param)) if isBomExplosion_param else False
+
             report_name = request.GET.get('report_name')
 
             all_data = request.GET.get('alldata')
@@ -3044,7 +3081,38 @@ class DeptWiseBMReportView(APIView):
                 data['ed'] = elapsed_days            
             if export_param and not all_data_param:
                 if report_name and headers:
-                    return ExcelExportData(data_for_grid,report_name,headers)
+                    for item in data_for_grid:
+                        order_id = item.get('oid')
+                        line_id = item.get('lid')
+
+                        if not order_id or not line_id:
+                            item['bomexplosion'] = []
+                            continue
+
+                        bom_query_dict = request.GET.copy()
+                        bom_query_dict['oid'] = order_id
+                        bom_query_dict['lid'] = line_id
+                        bom_request = request
+                        bom_request.GET = bom_query_dict
+
+                        bom_view = BomLevelExplosionView()
+                        bom_response = bom_view.get(request=bom_request)
+
+                        if bom_response.status_code == status.HTTP_200_OK:
+                            item['bomexplosion'] = bom_response.data.get('data', [])
+                        else:
+                            item['bomexplosion'] = []
+
+                    return CustomExcelExport(
+                    data_for_grid,
+                    report_name,
+                    headers,
+                    isGrouped=True,
+                    isChildren=isBomExplosion,
+                    child_element=eChildName.bomexplosion.value,
+                    name_of_report_parent=eReportName.bm_report.value,
+                    name_of_report_child=eReportName.bom_explosion.value
+                )
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
             if all_data_param:
@@ -5264,14 +5332,12 @@ class BomLevelExplosionView(APIView):
                 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining',
                 'identifier', 'simulated_qty', 'open_po', 'item_srl_no'
             )
-            logger.info('Component allocations for the orders have been fetched')
 
             if not level_wise_component_allocation:
                 return api_response(msg='The explosion data for this order is not available',status_code=status.HTTP_200_OK)
 
             item_descriptions = {order['item_code']: order['item_description'] for order in ItemMaster.objects.filter(
                 item_code__in=[order['item_code'] for order in level_wise_component_allocation]).values()}
-            logger.info('Fetched item description for the allocated components')
 
             rm_allocated = {}
             for order in level_wise_component_allocation:
@@ -5334,13 +5400,11 @@ class BomLevelExplosionView(APIView):
             rm_data = rm_allocated.get(rm_key)
             for key, value in rm_data.items():
                 self.flatten_hierarchy(value, [], heriarchical_data)
-
             return api_response(data=heriarchical_data, msg='Data has been fetched successfully', status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f'There has been an exception in fetching the level wise data due to {str(ex)}')
             return api_response(msg=f'There has been an exception in fetching the level wise data due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
-
 
 class OverAllBMReportView(APIView):
     @swagger_auto_schema(
@@ -5348,7 +5412,8 @@ class OverAllBMReportView(APIView):
         manual_parameters=[
             openapi.Parameter('avawip', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Order with full WIP', required=True),
             openapi.Parameter('page', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page number'),
-            openapi.Parameter('page_size', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page size'),  
+            openapi.Parameter('page_size', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Page size'),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Set to 1 to export to Excel'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -5367,11 +5432,19 @@ class OverAllBMReportView(APIView):
                        
             if data: 
                 headers = data.get('headers',{})
+            
+            isBomExplosion_param = request.GET.get('isBomExplosion')
+            isBomExplosion = bool(int(isBomExplosion_param)) if isBomExplosion_param else False
+
+            report_name = request.GET.get('report_name')
+            
+            data = request.data
+            headers = data.get('headers', {}) if data else {}
             if avawip is None:
                 return api_response(msg='avawip parameter is required', status_code=status.HTTP_400_BAD_REQUEST)
+
             all_data = 1
 
-            # Call DeptWiseBMReportView to get all data
             bm_report_view = DeptWiseBMReportView()
             bm_report_request = request
             bm_report_request.GET = request.GET.copy()
@@ -5381,14 +5454,15 @@ class OverAllBMReportView(APIView):
             bm_report_request.GET['page'] = page
             bm_report_request.GET['page_size'] = page_size
             bm_report_response = bm_report_view.put(request=bm_report_request)
+
             if bm_report_response.status_code != status.HTTP_200_OK:
                 raise Exception("BM report data fetching failed")
 
             bm_report_data = bm_report_response.data.get('data', [])
             order_keys = [order['ok'] for order in bm_report_data.get('result',[])]
             if not order_keys:
-                return api_response(msg='No record found for the data',status_code=status.HTTP_200_OK)
-            # Prepare WIP data based on orders
+                return api_response(msg='No record found for the data', status_code=status.HTTP_200_OK)
+
             dept_wip_view = DepartmentWiseWIPForOrdersView()
             dept_wip_request = request._request
             dept_wip_request.POST = dept_wip_request.POST.copy()
@@ -5400,32 +5474,60 @@ class OverAllBMReportView(APIView):
 
             dept_wip_data = dept_wip_response.data.get('data', {})
             combined_data = []
-
-            # Combine BM report data with WIP data
+            
             for order in bm_report_data.get('result'):
-                order_key = order['ok']
+                order_key = order.get('ok')
                 wip_info = dept_wip_data.get(order_key, {})
-                combined_order_data = {
+                combined_data.append({
                     **order,
                     'ddtl': wip_info,
-                }
-                combined_data.append(combined_order_data)
+                })
 
-            logger.info("Combined BM report and WIP data fetched successfully")
-            pagination = MTOPagination()
-            paginated_data = pagination.create_paginated_response(request  , combined_data  ,  bm_report_data.get('nop',0)  , bm_report_data.get('count',0))
-            return api_response(data = paginated_data, msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
-            # return api_response(data = {'nop' : bm_report_data.get('nop',0) , 'count' : bm_report_data.get('count',0) , 'results':combined_data},msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
-            # Paginate the combined data
-            # paginator = CustomPagination()
-            # paginated_response_data =   paginator.paginate_queryset(combined_data, request)
-            # # return response
-            # return paginator.get_paginated_response(paginated_response_data, msg="OverAll BM report and WIP data fetched successfully", status_code=status.HTTP_200_OK)
+            if export_param and headers:
+                for item in combined_data:
+                    order_id = item.get('oid')
+                    line_id = item.get('lid')
+
+                    if not order_id or not line_id:
+                        item['bomexplosion'] = []
+                        continue
+
+                    bom_query_dict = request.GET.copy()
+                    bom_query_dict['oid'] = order_id
+                    bom_query_dict['lid'] = line_id
+                    bom_query_dict['export'] = 1
+                    bom_request = request
+                    bom_request.GET = bom_query_dict
+
+                    bom_view = BomLevelExplosionView()
+                    bom_response = bom_view.get(request=bom_request)
+
+                    if bom_response.status_code == status.HTTP_200_OK:
+                        item['bomexplosion'] = bom_response.data.get('data', [])
+                    else:
+                        item['bomexplosion'] = []
+                return CustomExcelExport(
+                    combined_data,
+                    report_name,
+                    headers,
+                    isGrouped=True,
+                    isChildren=isBomExplosion,
+                    child_element=eChildName.bomexplosion.value,
+                    name_of_report_parent=eReportName.bm_report.value,
+                    name_of_report_child=eReportName.bom_explosion.value
+                )
+
+            paginator = CustomPagination()
+            paginated_response_data = paginator.paginate_queryset(combined_data, request)
+            return paginator.get_paginated_response(
+                paginated_response_data,
+                msg="OverAll BM report and WIP data fetched successfully",
+                status_code=status.HTTP_200_OK
+            )
 
         except Exception as ex:
             logger.info(f'An Exception has occurred in the overall BM report API due to {str(ex)}')
-            return api_response(msg=f'An Exception has occurred in the overall BM report API due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
-
+            return api_response(msg=f'An Exception has occurred: {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
 
 class DeptHighAgeingView(APIView):
     @swagger_auto_schema(

@@ -6,7 +6,7 @@ import re
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import filter_attribute_data_by_params
+from mto_app.common.commonfunctions import filter_attribute_data_by_params , CustomExcelExport
 from mto_app.models import (AdditionalStock, AllocationSequence, BatchwiseProcurementComponentAllocation, BatchwiseProductionComponentAllocation, CCRMaster, 
 DBRSettings, DaywiseCoverageHistory, DaywiseCoverageRMDetails, ExcludedOrders, FreeRMStock, MTAStockGITData, MTOLineItemData, MTOOrderData, 
 MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation , ProjectionOrderDetails, 
@@ -27,7 +27,7 @@ from math import modf
 from decimal import Decimal
 from django.db import transaction
 import pandas as pd
-from mto_app.utils import DBR_Settings , HorizonEnum
+from mto_app.utils import DBR_Settings , HorizonEnum, eReportName, eChildName
 import numpy as np
 
 logger = logging.getLogger(__name__)
@@ -85,6 +85,10 @@ class ProcurementPlanningView(APIView):
             data = request.data
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
+
+            isChildren_param = request.GET.get('isChildren')
+            isChildren = bool(int(isChildren_param)) if isChildren_param else False
+
             report_name = request.GET.get('report_name')
 
             completely_available = request.GET.get('ca')
@@ -230,7 +234,16 @@ class ProcurementPlanningView(APIView):
 
             if export_param:
                 if report_name and headers:
-                    return ExcelExportData(response_data,report_name,headers)
+                    return CustomExcelExport(
+                        response_data,
+                        report_name,
+                        headers,
+                        isGrouped=True,
+                        isChildren=isChildren,
+                        child_element=eChildName.children.value,
+                        name_of_report_parent=eReportName.proc_planning.value,
+                        name_of_report_child=eReportName.proc_planning_child.value
+                    )
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -935,6 +948,10 @@ class GetOpenSODetailsView(APIView):
                 data = None 
             headers = data.get('headers',{}) if data else None
             export = request.GET.get('export')
+
+            isChildren_param = request.GET.get('isChildren')
+            isChildren = bool(int(isChildren_param)) if isChildren_param else False
+
             report_name = request.GET.get('report_name')
             all_orders_flag = (request.GET.get('AOD') == 'true')
             allColors = ['Black', 'Red', 'Yellow', 'Green', 'White', 'Blue','']  # All colors for MTO orders
@@ -1105,7 +1122,7 @@ class GetOpenSODetailsView(APIView):
                 if projection_order:
                     actual_order_quantity = max((projection_order.get("projection_order_code__quantity") or 0) - (projection_order.get("projection_order_code__dispatch_quantity") or 0),0)
                 else:
-                    actual_order_quantity = 0 
+                    actual_order_quantity = 0
                 if is_batchwise_allocation():
                     line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
 
@@ -1248,7 +1265,16 @@ class GetOpenSODetailsView(APIView):
             for item in filtered_data:
                 del item["kit_value"]
             if export is not None:
-                return ExcelExportData(filtered_data,report_name,headers)
+                return CustomExcelExport(
+                    filtered_data,
+                    report_name,
+                    headers,
+                    isGrouped=True,
+                    isChildren=isChildren,
+                    child_element=eChildName.children.value,
+                    name_of_report_parent=eReportName.material_so.value,
+                    name_of_report_child=eReportName.material_so_child.value
+                    )
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(filtered_data, request)
 
