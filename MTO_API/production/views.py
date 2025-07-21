@@ -26,7 +26,6 @@ import numpy as np
 from mto_app.utils import  OTIFTags, DBR_Settings
 from django.db.models.functions import Coalesce
 import pandas as pd
-from rest_framework.request import Request
 #Create your views here.
 
 logger = logging.getLogger(__name__)
@@ -799,8 +798,8 @@ class GetOrdersForDDQView(APIView):
                     bom_query_dict = request.GET.copy()
                     bom_query_dict['oid'] = order_id
                     bom_query_dict['lid'] = line_id
-                    bom_request = Request(request._request)
-                    bom_request._request.GET = bom_query_dict
+                    bom_request = request
+                    bom_request.GET = bom_query_dict
 
                     bom_view = BomLevelExplosionView()
                     bom_response = bom_view.get(request=bom_request)
@@ -3093,8 +3092,8 @@ class DeptWiseBMReportView(APIView):
                         bom_query_dict = request.GET.copy()
                         bom_query_dict['oid'] = order_id
                         bom_query_dict['lid'] = line_id
-                        bom_request = Request(request._request)
-                        bom_request._request.GET = bom_query_dict
+                        bom_request = request
+                        bom_request.GET = bom_query_dict
 
                         bom_view = BomLevelExplosionView()
                         bom_response = bom_view.get(request=bom_request)
@@ -5447,9 +5446,13 @@ class OverAllBMReportView(APIView):
             all_data = 1
 
             bm_report_view = DeptWiseBMReportView()
-            bm_report_request = request._request
+            bm_report_request = request
             bm_report_request.GET = request.GET.copy()
             bm_report_request.GET['alldata'] = all_data
+            bm_report_request.GET['avawip'] = request.GET.get('avawip')
+            bm_report_request.GET['analytics'] = request.GET.get('analytics')
+            bm_report_request.GET['page'] = page
+            bm_report_request.GET['page_size'] = page_size
             bm_report_response = bm_report_view.put(request=request)
 
             if bm_report_response.status_code != status.HTTP_200_OK:
@@ -5493,8 +5496,8 @@ class OverAllBMReportView(APIView):
                     bom_query_dict['oid'] = order_id
                     bom_query_dict['lid'] = line_id
                     bom_query_dict['export'] = 1
-                    bom_request = Request(request._request)
-                    bom_request._request.GET = bom_query_dict
+                    bom_request = request
+                    bom_request.GET = bom_query_dict
 
                     bom_view = BomLevelExplosionView()
                     bom_response = bom_view.get(request=bom_request)
