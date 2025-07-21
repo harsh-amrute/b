@@ -23,7 +23,7 @@ from mto_app.common.commonfunctions import fetch_leaf_nodes,calculate_quartiles_
 from collections import defaultdict
 from dateutil.relativedelta import relativedelta
 import numpy as np
-from mto_app.utils import  OTIFTags, DBR_Settings
+from mto_app.utils import  OTIFTags, DBR_Settings, eReportName, eChildName
 from django.db.models.functions import Coalesce
 import pandas as pd
 #Create your views here.
@@ -814,9 +814,9 @@ class GetOrdersForDDQView(APIView):
                     headers,
                     isGrouped=True,
                     isChildren=isBomExplosion,
-                    child_element='bomexplosion',
-                    name_of_report_parent='DueDateQuotation',
-                    name_of_report_child='BomExplosion'
+                    child_element=eChildName.bomexplosion.value,
+                    name_of_report_parent=eReportName.DDQ.value,
+                    name_of_report_child=eReportName.bom_explosion.value
                 )
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
@@ -3109,9 +3109,9 @@ class DeptWiseBMReportView(APIView):
                     headers,
                     isGrouped=True,
                     isChildren=isBomExplosion,
-                    child_element='bomexplosion',
-                    name_of_report_parent='BMReport',
-                    name_of_report_child='BomExplosion'
+                    child_element=eChildName.bomexplosion.value,
+                    name_of_report_parent=eReportName.bm_report.value,
+                    name_of_report_child=eReportName.bom_explosion.value
                 )
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
@@ -5453,7 +5453,7 @@ class OverAllBMReportView(APIView):
             bm_report_request.GET['analytics'] = request.GET.get('analytics')
             bm_report_request.GET['page'] = page
             bm_report_request.GET['page_size'] = page_size
-            bm_report_response = bm_report_view.put(request=request)
+            bm_report_response = bm_report_view.put(request=bm_report_request)
 
             if bm_report_response.status_code != status.HTTP_200_OK:
                 raise Exception("BM report data fetching failed")
@@ -5512,9 +5512,9 @@ class OverAllBMReportView(APIView):
                     headers,
                     isGrouped=True,
                     isChildren=isBomExplosion,
-                    child_element='bomexplosion',
-                    name_of_report_parent='BMReport',
-                    name_of_report_child='BomExplosion'
+                    child_element=eChildName.bomexplosion.value,
+                    name_of_report_parent=eReportName.bm_report.value,
+                    name_of_report_child=eReportName.bom_explosion.value
                 )
 
             paginator = CustomPagination()

@@ -819,8 +819,8 @@ def write_colored_cell(worksheet, row_idx, col_idx, val, header_name, row_data, 
             try:
                 bg_color = color_value.lower()
                 if bg_color == 'w':
-                    bg_color = 'gray'
-                font_color = 'white' if bg_color in ['black', 'blue', 'red'] else 'black'
+                    bg_color = eColors.gray.value
+                font_color = eColors.white.value if bg_color in [eColors.black.value, eColors.blue.value, eColors.red.value] else eColors.black.value
                 cell_format = workbook.add_format({'bg_color': bg_color, 'font_color': font_color, 'align': 'center'})
                 worksheet.write(row_idx, col_idx, val, cell_format)
             except Exception:
@@ -844,10 +844,10 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
         worksheet.set_row(row_index, None, bold_center, {'level': level, 'hidden': True})
         row_index += 1
 
-    for b in children:
-        indent = len(b.get(hierarchy_key, [])) - 1 if isinstance(b.get(hierarchy_key), list) else 0
+    for child in children:
+        indent = len(child.get(hierarchy_key, [])) - 1 if isinstance(child.get(hierarchy_key), list) else 0
         for col_offset, short_code in enumerate(bom_short_cc):
-            val = b.get(short_code, "")
+            val = child.get(short_code, "")
 
             # If this is the path column, show only the last item
             if short_code == hierarchy_key and isinstance(val, list) and val:
@@ -859,19 +859,19 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
                 val = float(val)
             elif isinstance(val, (float, int)) and (math.isnan(val) or math.isinf(val)):
                 val = ""
-            write_colored_cell(worksheet, row_index, 2 + indent + col_offset, val, bom_headers[col_offset], b, bom_color_headers, workbook, normal_format)
+            write_colored_cell(worksheet, row_index, 2 + indent + col_offset, val, bom_headers[col_offset], child, bom_color_headers, workbook, normal_format)
 
         has_nested = any(
-            isinstance(r.get(hierarchy_key), list) and tuple(r[hierarchy_key][:-1]) == tuple(b[hierarchy_key])
+            isinstance(r.get(hierarchy_key), list) and tuple(r[hierarchy_key][:-1]) == tuple(child[hierarchy_key])
             for r in bom_rows
-        ) if hierarchy_key and isinstance(b.get(hierarchy_key), list) else False
+        ) if hierarchy_key and isinstance(child.get(hierarchy_key), list) else False
 
         worksheet.set_row(row_index, None, normal_format, {'level': level, 'hidden': True, 'collapsed': has_nested})
         row_index += 1
 
         if has_nested:
             row_index_ref[0] = row_index
-            write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, tuple(b[hierarchy_key]), level + 1)
+            write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, tuple(child[hierarchy_key]), level + 1)
             row_index = row_index_ref[0]
 
     row_index_ref[0] = row_index
@@ -884,7 +884,7 @@ def CustomExcelExport(
     isChildren=False,
     child_element='children',
     name_of_report_parent=None,
-    name_of_report_child='MaterialCoverageforOpenSalesOrder_Child'
+    name_of_report_child=None
 ):
     output = BytesIO()
     report_name = report_name[:31]

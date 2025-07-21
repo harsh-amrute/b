@@ -34,6 +34,25 @@ class eColors(Enum):
     YELLOW = 'YELLOW'
     GREEN = 'GREEN'
 
+    # Lowercase
+    black = 'black'
+    blue = 'blue'
+    red = 'red'
+    white = 'white'
+    gray = 'gray'
+
+class eReportName(Enum):
+    proc_planning = 'ProcurementPlanningAvailable'
+    proc_planning_child = 'ProcPlanningReportChildren'
+    material_so = 'MaterialCoverageforOpenSalesOrder'
+    material_so_child = 'MaterialCoverageforOpenSalesOrder_Child'
+    bm_report = 'BMReport'
+    bom_explosion = 'BomExplosion'
+    DDQ = 'DueDateQuotation'
+    
+class eChildName(Enum):
+    children = 'children'
+    bomexplosion = 'bomexplosion'
 class ePageName(Enum):
     PROD_DDQ = "Prod_DDQ"
     PROC_MATERIAL_REQUIREMENT = "Proc_Material_Requirement"

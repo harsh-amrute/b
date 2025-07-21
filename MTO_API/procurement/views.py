@@ -27,7 +27,7 @@ from math import modf
 from decimal import Decimal
 from django.db import transaction
 import pandas as pd
-from mto_app.utils import DBR_Settings , HorizonEnum
+from mto_app.utils import DBR_Settings , HorizonEnum, eReportName, eChildName
 import numpy as np
 
 logger = logging.getLogger(__name__)
@@ -240,9 +240,9 @@ class ProcurementPlanningView(APIView):
                         headers,
                         isGrouped=True,
                         isChildren=isChildren,
-                        child_element='children',
-                        name_of_report_parent='ProcurementPlanningAvailable',
-                        name_of_report_child='ProcPlanningReportChildren'
+                        child_element=eChildName.children.value,
+                        name_of_report_parent=eReportName.proc_planning.value,
+                        name_of_report_child=eReportName.proc_planning_child.value
                     )
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
@@ -1271,9 +1271,9 @@ class GetOpenSODetailsView(APIView):
                     headers,
                     isGrouped=True,
                     isChildren=isChildren,
-                    child_element='children',
-                    name_of_report_parent='MaterialCoverageforOpenSalesOrder',
-                    name_of_report_child='MaterialCoverageforOpenSalesOrder_Child'
+                    child_element=eChildName.children.value,
+                    name_of_report_parent=eReportName.material_so.value,
+                    name_of_report_child=eReportName.material_so_child.value
                     )
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(filtered_data, request)
