@@ -5324,7 +5324,6 @@ class BomLevelExplosionView(APIView):
         try:
             order_id = request.GET.get('oid')
             line_id = request.GET.get('lid')
-            # excel_export_param = bool(int(request.GET.get('export')))
             if not order_id or not line_id:
                 return api_response(msg='The order id and line id cannot be null')
 
@@ -5400,8 +5399,6 @@ class BomLevelExplosionView(APIView):
             heriarchical_data = []
             rm_key = (order_id, line_id)
             rm_data = rm_allocated.get(rm_key)
-            # if excel_export_param:
-            #     return api_response(data = rm_data , msg = 'data for excel export fetched successfully' , status_code=status.HTTP_200_OK)
             for key, value in rm_data.items():
                 self.flatten_hierarchy(value, [], heriarchical_data)
             return api_response(data=heriarchical_data, msg='Data has been fetched successfully', status_code=status.HTTP_200_OK)
@@ -5526,7 +5523,7 @@ class OverAllBMReportView(APIView):
             )
 
         except Exception as ex:
-            logger.exception(f'An Exception has occurred in the overall BM report API: {str(ex)}')
+            logger.info(f'An Exception has occurred in the overall BM report API due to {str(ex)}')
             return api_response(msg=f'An Exception has occurred: {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
 
 class DeptHighAgeingView(APIView):
