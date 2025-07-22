@@ -2117,7 +2117,7 @@ class GetBufferTaskByIdView(APIView):
 
             response_data = []
             #create response data            
-            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(**filter_condition).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type_desc','comments','approver_id','approver_name','approved_on','buffer_id','is_active')
+            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(**filter_condition).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type_desc','comments','approver_id','approver_name','approved_on','buffer_id','is_active','buffer_type__buffer_type')
             for task in tasks:
                 row =   {
                             'tbmId': task['id'],  
@@ -2128,7 +2128,7 @@ class GetBufferTaskByIdView(APIView):
                             'mlt': task['mlt'],
                             'ib': task['is_blue'],
                             'bt_id': task['buffer_type_id'],
-                            'bt': task['buffer_type__buffer_type_desc'],
+                            'bt': task['buffer_type__buffer_type'],
                             'cm': task['comments'],
                             'ia': task['is_approved'],
                             'aid': task['approver_id'],
