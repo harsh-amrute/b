@@ -1168,12 +1168,10 @@ class AddBufferMasterView(APIView):
             #update task Instance
             task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
             for task in task_instances:
-                if len(buffers_to_create) == len(buffers_to_be_added):
+                if len(buffers_to_create) == len(buffers_to_be_added) or (buffers_to_create > 0):
                     task.task_status = task_action_status_instance_Approved
                 elif len(buffers_to_create) == 0:
-                    task.task_status = task_action_status_instance_Rejected
-                else:
-                    task.task_status = task_action_status_instance_Partially_Approved           
+                    task.task_status = task_action_status_instance_Rejected           
 
             logger.info('Fetched task instance to be updated and assigned task status')
 
@@ -2119,7 +2117,7 @@ class GetBufferTaskByIdView(APIView):
 
             response_data = []
             #create response data            
-            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(**filter_condition).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type_desc','comments','approver_id','approver_name','approved_on','buffer_id','is_active')
+            tasks = TaskBufferMaster.objects.prefetch_related('buffer_type').prefetch_related('task_instance').filter(**filter_condition).values('id','task_instance__id','task_instance__task_id','task_instance__master_mapper_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','is_approved','buffer_type_id','buffer_type__buffer_type_desc','comments','approver_id','approver_name','approved_on','buffer_id','is_active','buffer_type__buffer_type')
             for task in tasks:
                 row =   {
                             'tbmId': task['id'],  
@@ -2130,7 +2128,7 @@ class GetBufferTaskByIdView(APIView):
                             'mlt': task['mlt'],
                             'ib': task['is_blue'],
                             'bt_id': task['buffer_type_id'],
-                            'bt': task['buffer_type__buffer_type_desc'],
+                            'bt': task['buffer_type__buffer_type'],
                             'cm': task['comments'],
                             'ia': task['is_approved'],
                             'aid': task['approver_id'],
@@ -2402,12 +2400,11 @@ class AddCCRMasterView(APIView):
             #update task Instance
             task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
             for task in task_instances:
-                if len(ccrs_to_create) == len(ccrs_to_be_added):
+                if len(ccrs_to_create) == len(ccrs_to_be_added) or ccrs_to_create > 0  :
                     task.task_status = task_action_status_instance_Approved
                 elif len(ccrs_to_create) == 0:
                     task.task_status = task_action_status_instance_Rejected
-                else:
-                    task.task_status = task_action_status_instance_Partially_Approved           
+                       
 
             logger.info('Fetched task instance to be updated and assigned task status')
 
@@ -3259,12 +3256,11 @@ class AddPOOGIReasonMasterView(APIView):
                 task_instances.append(task_instance)
                 logger.info('Fetched task instance to be updated and assigned task status')
                 for task_instance in task_instances:
-                    if approved_major_reason_count == len(reasons_to_be_added):
+                    if approved_major_reason_count == len(reasons_to_be_added) or approved_major_reason_count > 0 :
                         task_instance.task_status = task_action_status_instance_Approved
                     elif approved_major_reason_count == 0:
                         task_instance.task_status = task_action_status_instance_Rejected
-                    else:
-                        task_instance.task_status = task_action_status_instance_Partially_Approved  
+                    
                 TaskInstances.objects.bulk_update(task_instances, ['task_status'])
                 logger.info('Task Instance updated')
 
@@ -3958,12 +3954,11 @@ class AddCalendarMasterView(APIView):
             #update task Instance
             task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
             for task in task_instances:
-                if len(calendar_master_tasks) == approved_record_count:
+                if len(calendar_master_tasks) == approved_record_count or approved_record_count > 0 :
                     task.task_status = task_action_status_instance_Approved
                 elif 0 == approved_record_count:
                     task.task_status = task_action_status_instance_Rejected
-                else:
-                    task.task_status = task_action_status_instance_Partially_Approved
+                
             logger.info('Fetched task instance to be updated and assigned task status')
 
             with transaction.atomic():
