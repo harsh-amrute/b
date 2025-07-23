@@ -2933,14 +2933,15 @@ class DeptWiseBMReportView(APIView):
             if filter_data:
                 order_data = filter_overall_bm_report_data_by_params(order_data,filter_data)
             
-            record_count , nop = get_order_information(order_data, page_number, page_size)
-
-            order_data = get_pagewise_data(order_data, page_number, page_size) 
-            logger.info('Filtered the order data to include only those with WIP')
             
             if wip_available_param:
                 order_data = order_data.filter(has_wip=True)
                 logger.info('Filtered the order data to include only those with WIP')
+                
+            record_count , nop = get_order_information(order_data, page_number, page_size)
+
+            order_data = get_pagewise_data(order_data, page_number, page_size) 
+            logger.info('Filtered the order data to include only those with WIP')
             
             order_attr_map = {
                 data['order_key']: {
