@@ -1168,7 +1168,7 @@ class AddBufferMasterView(APIView):
             #update task Instance
             task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
             for task in task_instances:
-                if len(buffers_to_create) == len(buffers_to_be_added) or (buffers_to_create > 0):
+                if len(buffers_to_create) == len(buffers_to_be_added) or (len(buffers_to_create) > 0):
                     task.task_status = task_action_status_instance_Approved
                 elif len(buffers_to_create) == 0:
                     task.task_status = task_action_status_instance_Rejected           
@@ -1273,7 +1273,7 @@ class GetBufferMasterForMasterMgmtView(APIView):
             #read MDM confog data
             mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
             logger.info('Fetched MDM Config data')
-            buffer_data = BufferMaster.objects.prefetch_related('buffer_type').filter(is_valid = True).values('buffer_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','buffer_type_id','buffer_type__buffer_type')
+            buffer_data = BufferMaster.objects.prefetch_related('buffer_type').values('buffer_id','buffer_code','buffer_desc','buffer_size','slt','mlt','is_blue','buffer_type_id','buffer_type__buffer_type','is_valid')
             logger.info('Fetched buffer master data')
 
             #get filtered buffer data
@@ -1309,6 +1309,7 @@ def filter_buffer_data_by_params_master_mgmt(queryset, filters):
         'is_blue': filters.get('ib', {}),
         'buffer_type_id' : filters.get('bt', {}),
         'buffer_type__buffer_type' : filters.get('btype', {}),
+        'is_valid' : filters.get('iv', {})
     }
     if buffer_filters:
         return filter_data_by_params(queryset, buffer_filters)
