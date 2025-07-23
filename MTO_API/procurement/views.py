@@ -710,8 +710,7 @@ class GetOpenSOSummaryDataView(APIView):
             logger.info("Fetched Batchwise Component Allocations data")
 
             batchwise_component_allocations_df = pd.DataFrame(list(batchwise_component_allocations), columns = [
-                'order_id', 'cust_code', 'cust_name', 'order_date', 'plant_code',
-                'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty' , 'projection_order_code__quantity' , 'projection_order_code__dispatch_quantity'
+                'order_id', 'line_item', 'item_code','order_remaining','order_qty'
             ])
 
             batchwise_component_allocations_df = batchwise_component_allocations_df[batchwise_component_allocations_df['item_code'].isin(leaf_item_codes)]
@@ -1410,7 +1409,8 @@ class GetOpenSODetailsView(APIView):
                     (pl.col('order_remaining_sum') > 0)
                 ).then(pl.lit('PK'))
                 .otherwise(pl.lit('')).alias('kit_value')
-            )
+                )
+                orders_df = orders_df.drop(['rm','rmqty','pg'])
             else:
                 # for partial allocation 
                 kit_allocation_data = KitAllocation.objects.filter(query).values('order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits')
@@ -1426,10 +1426,10 @@ class GetOpenSODetailsView(APIView):
                 orders_df = orders_df.with_columns(pl.col('no_of_kits').fill_null(0))
                 orders_df = orders_df.with_columns(pl.col('no_of_kits').alias('fka'))
                 orders_df = orders_df.with_columns(
-                pl.when(pl.col('no_of_kits') == 0).then(pl.lit('NK'))
-                .when(pl.col('actual_order_quantity') == pl.col('no_of_kits')).then(pl.lit('FK'))
-                .when((pl.col('actual_order_quantity') > pl.col('no_of_kits')) & (pl.col('no_of_kits') > 0)).then(pl.lit('PK'))
-                .otherwise('').alias('kit_value')
+                    pl.when(pl.col('no_of_kits') == 0).then(pl.lit('NK'))
+                    .when(pl.col('actual_order_quantity') == pl.col('no_of_kits')).then(pl.lit('FK'))
+                    .when((pl.col('actual_order_quantity') > pl.col('no_of_kits')) & (pl.col('no_of_kits') > 0)).then(pl.lit('PK'))
+                    .otherwise(pl.lit('')).alias('kit_value')
                 )
             logger.info("Fetched kit allocation details")
             
@@ -1461,7 +1461,6 @@ class GetOpenSODetailsView(APIView):
             allocation_dict_df = allocation_dict_df.join(orders_df , left_on = ['order_id','line_item'], right_on=['order_id','line_id'] , how='left')
             allocation_dict_df = allocation_dict_df.join(eco_stock_dict, left_on = ['item_code','plant__plant_id'],right_on=['item_code','plant_code'],how = 'left')
             allocation_dict_df = allocation_dict_df.with_columns(pl.col('eco_total_qty').fill_null(0).alias('rma'))
-            allocation_dict_df = allocation_dict_df.drop(['rm','rmqty','pg'])
             allocation_dict_df = allocation_dict_df.rename({
                 "rm_color" : "clr",
                 "item_description" : "rmd",
@@ -1520,8 +1519,8 @@ class GetOpenSODetailsView(APIView):
                     name_of_report_parent=eReportName.material_so.value,
                     name_of_report_child=eReportName.material_so_child.value
                     )
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(filtered_data, request)
+            paginator = MTOPagination()
+            paginated_response_data = paginator.create_paginated_response(request, filtered_data, nop , record_count)
 
             logger.info("Returning the paginated response")
             return api_response(data = paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
