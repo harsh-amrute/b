@@ -1790,10 +1790,10 @@ class GetCCRMasterForMasterMgmtView(APIView):
             #read MDM confog data
             mdm_config_data = MDMConfiguration.objects.filter(is_valid = True, master_mapper_id = master_mapper_id).values('col_code','table_field')
             logger.info('Fetched MDM Config data')
-            ccr_data = CCRMaster.objects.filter(is_valid=True).prefetch_related('ccr_group').prefetch_related('plant').prefetch_related('dept').values('ccr_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hours_per_day', 'schedule_horizon',
+            ccr_data = CCRMaster.objects.prefetch_related('ccr_group').prefetch_related('plant').prefetch_related('dept').values('ccr_id', 'ccr_code', 'ccr_name', 'capacity_per_day', 'working_hours_per_day', 'schedule_horizon',
                                  'fol_horizon', 'residual_buffer', 'ccr_attr1', 'ccr_attr2', 'ccr_attr3', 'ccr_attr4', 'ccr_attr5', 
                                   'ccr_attr6', 'ccr_attr7', 'ccr_attr8', 'ccr_attr9', 'ccr_attr10', 'ccr_group', 'plant', 'dept', 
-                                   'cumulative_wip_limit','plant__plant_name','dept__dept_name','ccr_group__ccr_group_name')
+                                   'cumulative_wip_limit','plant__plant_name','dept__dept_name','ccr_group__ccr_group_name', 'is_valid')
             logger.info('Fetched ccr master data')
     
            #get filtered buffer data
@@ -1843,7 +1843,8 @@ def filter_ccr_data_by_params_master_mgmt(queryset, filters):
         'plant__plant_name' : filters.get('plnm', {}),
         'dept__dept_name' : filters.get('dpnm', {}),
         'ccr_group__ccr_group_name' : filters.get('cgnm', {}),
-        'cumulative_wip_limit' : filters.get('cwl',{})
+        'cumulative_wip_limit' : filters.get('cwl',{}),
+        'is_valid' : filters.get('iv',{})
     }
     if ccr_filters:
         return filter_data_by_params(queryset, ccr_filters)
