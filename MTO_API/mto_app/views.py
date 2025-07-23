@@ -2402,7 +2402,7 @@ class AddCCRMasterView(APIView):
             #update task Instance
             task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
             for task in task_instances:
-                if len(ccrs_to_create) == len(ccrs_to_be_added) or ccrs_to_create > 0  :
+                if len(ccrs_to_create) == len(ccrs_to_be_added) or len(ccrs_to_create) > 0  :
                     task.task_status = task_action_status_instance_Approved
                 elif len(ccrs_to_create) == 0:
                     task.task_status = task_action_status_instance_Rejected
