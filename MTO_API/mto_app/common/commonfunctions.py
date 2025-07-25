@@ -797,9 +797,13 @@ COLOR_MAP = {
     'Bl': 'blue'
 }
 
+# Function to write a cell with conditional coloring logic (Used in CustomExcelExport)
 def write_colored_cell(worksheet, row_idx, col_idx, val, header_name, row_data, color_header_map, workbook, normal_format):
     if header_name in color_header_map:
+        # Try to extract color value from row_data fields
         color_value = next((row_data.get(k) for k in ['cp', 'cl', 'clr'] if row_data.get(k) is not None), None)
+
+        # Case 1: color is specified as a breakdown of percentages (dict inside a list)
         if isinstance(color_value, list) and len(color_value) > 0 and isinstance(color_value[0], dict):
             color_dict = color_value[0]
             total_blocks = 10
@@ -813,6 +817,8 @@ def write_colored_cell(worksheet, row_idx, col_idx, val, header_name, row_data, 
                 worksheet.write_rich_string(row_idx, col_idx, *blocks)
             else:
                 worksheet.write(row_idx, col_idx, "")
+        
+        # Case 2: color is a simple string (e.g. 'r', 'b', 'g')
         elif isinstance(color_value, str):
             try:
                 bg_color = color_value.lower()
@@ -823,19 +829,27 @@ def write_colored_cell(worksheet, row_idx, col_idx, val, header_name, row_data, 
                 worksheet.write(row_idx, col_idx, val, cell_format)
             except Exception:
                 worksheet.write(row_idx, col_idx, val)
+
+        # Default: write without format if nothing matched
         else:
             worksheet.write(row_idx, col_idx, val)
+
+    # If the header is not marked for color
     else:
         worksheet.write(row_idx, col_idx, val, normal_format)
 
+# Recursive function to write BOM child rows with indentation and collapsibility(Used in CustomExcelExport)
 def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, path_prefix, level):
     row_index = row_index_ref[0]
     hierarchy_key = next(iter(bom_rows[0]), None)
+
+    # Filter children based on the path prefix (hierarchical nesting)
     if hierarchy_key and all(isinstance(b.get(hierarchy_key), list) for b in bom_rows):
         children = [b for b in bom_rows if tuple(b[hierarchy_key][:-1]) == path_prefix]
     else:
         children = bom_rows
 
+    # If children exist, write BOM headers
     if children:
         indent = len(children[0].get(hierarchy_key, [])) - 1 if isinstance(children[0].get(hierarchy_key), list) else 0
         worksheet.write_row(row_index, 2 + indent, bom_headers, bold_center)
@@ -847,10 +861,11 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
         for col_offset, short_code in enumerate(bom_short_cc):
             val = child.get(short_code, "")
 
-            # If this is the path column, show only the last item
+            # Show only the last item
             if short_code == hierarchy_key and isinstance(val, list) and val:
                 val = val[-1]
 
+            # Convert lists and decimals for display
             if isinstance(val, list):
                 val = ", ".join(map(str, val))
             elif isinstance(val, Decimal):
@@ -859,6 +874,7 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
                 val = ""
             write_colored_cell(worksheet, row_index, 2 + indent + col_offset, val, bom_headers[col_offset], child, bom_color_headers, workbook, normal_format)
 
+        # Check for nested children
         has_nested = any(
             isinstance(r.get(hierarchy_key), list) and tuple(r[hierarchy_key][:-1]) == tuple(child[hierarchy_key])
             for r in bom_rows
@@ -867,6 +883,7 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
         worksheet.set_row(row_index, None, normal_format, {'level': level, 'hidden': True, 'collapsed': has_nested})
         row_index += 1
 
+        # Recursively write nested BOM levels
         if has_nested:
             row_index_ref[0] = row_index
             write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, tuple(child[hierarchy_key]), level + 1)
@@ -874,6 +891,7 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
 
     row_index_ref[0] = row_index
 
+# Main Excel Export Function
 def CustomExcelExport(
     data,
     report_name='report',
@@ -881,16 +899,17 @@ def CustomExcelExport(
     isGrouped=False,
     isChildren=False,
     child_element='children',
-    name_of_report_parent=None,
-    name_of_report_child=None
+    name_of_report_parent=None,     # Used to get the parent data
+    name_of_report_child=None       # Used to get the child data (if present)
 ):
     output = BytesIO()
-    report_name = report_name[:31]
+    report_name = report_name[:31]  # Excel sheet name max length
     writer = pd.ExcelWriter(output, engine='xlsxwriter')
     workbook = writer.book
     worksheet = workbook.add_worksheet(report_name)
     writer.sheets[report_name] = worksheet
-
+    
+    # Define commonly used formats
     bold_center = workbook.add_format({'bold': True, 'align': 'center'})
     date_format = workbook.add_format({'num_format': 'yyyy-mm-dd', 'align': 'center'})
     normal_format = workbook.add_format({'text_wrap': True})
@@ -898,8 +917,9 @@ def CustomExcelExport(
 
     row_index = 0
     column_headers = []
-
     flat_headers = []
+
+    # Flatten headers structure depending on whether grouped or not  
     if headers and isinstance(headers, list) and 'cc' in headers[0] and 'ch' in headers[0]:
         for group in headers:
             group_name = group.get('cc')
@@ -911,7 +931,7 @@ def CustomExcelExport(
             column_headers.append(("", col['hd'], col['scc']))
         flat_headers = headers
 
-    # FETCH color headers from DB using report_name (NOT headers input anymore)
+    # Fetch color configuration for headers from DB
     db_headers = UIReportConfigurations.objects.filter(
         report_name=name_of_report_parent
     ).values('header', 'short_col_code', 'col_position', 'is_color')
@@ -922,6 +942,7 @@ def CustomExcelExport(
         if entry.get('is_color')
     }
 
+    # Write grouped header rows if applicable
     if isGrouped:
         group_col = 0
         while group_col < len(column_headers):
@@ -943,6 +964,7 @@ def CustomExcelExport(
         column_headers = [(None, key, key) for key in data[0].keys()]
         row_index += 1
 
+    # Write parent rows
     for item in data:
         for col_idx, (_, hd, scc) in enumerate(column_headers):
             val = item.get(scc, "")
@@ -958,8 +980,11 @@ def CustomExcelExport(
             write_colored_cell(worksheet, row_index, col_idx, val, hd, item, color_headers, workbook, normal_format)
         row_index += 1
 
+        # If BOM children exist, write them
         if isChildren and item.get(child_element):
             bom_rows = item[child_element]
+
+            # Fetch child BOM column config
             bom_config = UIReportConfigurations.objects.filter(
                 report_name=name_of_report_child
             ).values('header', 'short_col_code', 'col_position', 'is_color').order_by('col_position')
@@ -983,6 +1008,7 @@ def CustomExcelExport(
             )
             row_index = row_index_ref[0]
 
+    # Auto-size all columns
     for col in range(len(column_headers)):
         worksheet.set_column(col, col, 20)
 

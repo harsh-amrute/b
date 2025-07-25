@@ -2875,7 +2875,7 @@ class DeptWiseBMReportView(APIView):
             report_name = request.GET.get('report_name')
 
             all_data = request.GET.get('alldata')
-            all_data_param = bool(int(all_data)) if all_data is not None else None
+            all_data_param = bool(int(all_data)) if all_data is not None else False
             wip_available = request.GET.get('avawip')
             analytics = request.GET.get('analytics')
             analytics_param = bool(int(analytics)) if analytics is not None else False
@@ -2937,10 +2937,11 @@ class DeptWiseBMReportView(APIView):
             if wip_available_param:
                 order_data = order_data.filter(has_wip=True)
                 logger.info('Filtered the order data to include only those with WIP')
-                
-            record_count , nop = get_order_information(order_data, page_number, page_size)
-
-            order_data = get_pagewise_data(order_data, page_number, page_size) 
+            
+            if not export_param:
+                record_count , nop = get_order_information(order_data, page_number, page_size)
+                order_data = get_pagewise_data(order_data, page_number, page_size) 
+            
             logger.info('Filtered the order data to include only those with WIP')
             
             order_attr_map = {
@@ -3111,12 +3112,15 @@ class DeptWiseBMReportView(APIView):
                     isGrouped=True,
                     isChildren=isBomExplosion,
                     child_element=eChildName.bomexplosion.value,
-                    name_of_report_parent=eReportName.bm_report.value,
+                    name_of_report_parent=eReportName.DeptWiseReport.value,
                     name_of_report_child=eReportName.bom_explosion.value
                 )
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
-            if all_data_param:
+            
+            if all_data_param and export_param:
+                return api_response(data = {'result' : data_for_grid} , msg='Dept Wise data for excel export fetched successfully',status_code=status.HTTP_200_OK)
+            elif all_data_param:
                 return api_response(data = {'nop' : nop , 'count' : record_count , 'result' : data_for_grid},msg='Data for overall BM report fetched',status_code=status.HTTP_200_OK)
             paginator = MTOPagination()
             paginated_response_data = paginator.create_paginated_response(request , data_for_grid , nop= nop, count=record_count)
@@ -5454,6 +5458,7 @@ class OverAllBMReportView(APIView):
             bm_report_request.GET['analytics'] = request.GET.get('analytics')
             bm_report_request.GET['page'] = page
             bm_report_request.GET['page_size'] = page_size
+            bm_report_request.GET['export'] = export
             bm_report_response = bm_report_view.put(request=bm_report_request)
 
             if bm_report_response.status_code != status.HTTP_200_OK:
@@ -5518,10 +5523,10 @@ class OverAllBMReportView(APIView):
                     name_of_report_child=eReportName.bom_explosion.value
                 )
 
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(combined_data, request)
-            return paginator.get_paginated_response(
-                paginated_response_data,
+            paginator = MTOPagination()
+            paginated_response_data = paginator.create_paginated_response( request , combined_data, bm_report_data.get('nop'), bm_report_data.get('count') )
+            return api_response(
+                data = paginated_response_data,
                 msg="OverAll BM report and WIP data fetched successfully",
                 status_code=status.HTTP_200_OK
             )
