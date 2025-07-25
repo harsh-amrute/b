@@ -1144,7 +1144,7 @@ class GetOpenSODetailsView(APIView):
                 data = None 
             headers = data.get('headers',{}) if data else None
             export = request.GET.get('export')
-
+            export_param = bool(int(export)) if export is not None else False
             isChildren_param = request.GET.get('isChildren')
             isChildren = bool(int(isChildren_param)) if isChildren_param else False
 
@@ -1447,9 +1447,9 @@ class GetOpenSODetailsView(APIView):
             # orders_df = orders_df.fill_nan(None).fill_null(None)
             if not all_orders_flag:
                 orders_df = orders_df.filter(pl.col('kit_value') == kit_status)
-            
-            record_count , nop = get_order_information(orders_df, page , page_size)
-            orders_df = get_pagewise_data(orders_df , page , page_size)
+            if not export_param:
+                record_count , nop = get_order_information(orders_df, page , page_size)
+                orders_df = get_pagewise_data(orders_df , page , page_size)
             
             eco_stock_data = EcoStock.objects.filter(
                 item_code__in=leaf_item_codes,

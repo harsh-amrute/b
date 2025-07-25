@@ -49,6 +49,7 @@ class eReportName(Enum):
     bm_report = 'BMReport'
     bom_explosion = 'BomExplosion'
     DDQ = 'DueDateQuotation'
+    DeptWiseReport = 'DeptWiseReport'
     
 class eChildName(Enum):
     children = 'children'
