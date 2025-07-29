@@ -987,14 +987,16 @@ def CustomExcelExport(
             # Fetch child BOM column config
             bom_config = UIReportConfigurations.objects.filter(
                 report_name=name_of_report_child
-            ).values('header', 'short_col_code', 'col_position', 'is_color').order_by('col_position')
+            ).values('header', 'short_col_code', 'col_position', 'is_color', 'visible').order_by('col_position')
 
-            bom_headers = [entry['header'] for entry in bom_config]
-            bom_short_cc = [entry['short_col_code'] for entry in bom_config]
+            visible_bom_config = [entry for entry in bom_config if entry.get('visible', True)]
+            
+            bom_headers = [entry['header'] for entry in visible_bom_config]
+            bom_short_cc = [entry['short_col_code'] for entry in visible_bom_config]
 
             bom_color_headers = {
                 entry['header']: entry
-                for entry in bom_config
+                for entry in visible_bom_config
                 if entry.get('is_color') is True
             }
 
