@@ -1246,6 +1246,9 @@ class GetOpenSODetailsView(APIView):
                     'computed_dd', 'order_attributes', 'line_order_attributes', 'vf_order_type','bpp'])
             item_codes = orders_df.select('item').to_series().to_list()
             logger.info("Fetched no of orders")
+            if orders_df.is_empty():
+                logger.info("No orders found for the given criteria")
+                return api_response(msg='No orders found for the given criteria', data=[], status_code=status.HTTP_200_OK)
 
             item_batch_size_map = get_item_batchsize(item_codes)
 
@@ -3169,7 +3172,7 @@ class GetDayWiseCoverageView(APIView):
             order_ids = []
             line_ids = []
             plant_ids = []
- 
+            leaf_nodes_of_orders = []
             if all_orders:
                 order_ids = [order['order_id'] for order in all_orders]
                 line_ids = [order['line_id'] for order in all_orders]
