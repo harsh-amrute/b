@@ -4356,7 +4356,7 @@ class GetMaxFolDateForCcrView(APIView):
                     calculated_lno = today_lno + fol_days
 
                     if fol_horizon < (calculated_lno - today_lno):
-                        continue  
+                        calculated_lno = today_lno +  fol_horizon
 
                     # Find corresponding date for calculated_lno
                     target_date = lno_date_map.get((plant_id, ccr_id, calculated_lno))
