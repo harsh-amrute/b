@@ -3546,14 +3546,12 @@ class GetCalendarDataForMasterMgmtView(APIView):
 def filter_calendar_data_by_params_master_mgmt(queryset, filters):
           
     calendar_filters = {
-        'is_week_day': filters.get('iwd', {}),
         'day_of_week': filters.get('dow', {}),
         'holiday_start_date': filters.get('sd', {}),
         'holiday_end_date': filters.get('ed', {}),
         'is_working_day': filters.get('iwd', {}),
         'description': filters.get('dsc', {}),
         'ccr_id' : filters.get('cid', {}),
-        # 'ccr__ccr_name': filters.get('cnm', {}),
         'plant' : filters.get('plid', {}),
         'plant__plant_name' : filters.get('plnm', {}),
         'repeatation_bucket' : filters.get('rb', {}),
