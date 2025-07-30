@@ -33,8 +33,7 @@ try:
          [
                 str(venv_python), "-m", "uvicorn", asgi_path,
                 "--host", "0.0.0.0",
-                "--port", str(port_number),
-                "--workers", "2"
+                "--port", str(port_number)
             ],
         cwd=current_dir,
         creationflags=subprocess.CREATE_NO_WINDOW,
