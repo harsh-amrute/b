@@ -2964,6 +2964,10 @@ class DeptWiseBMReportView(APIView):
             dept_ids = order_data_df['dept_id'].unique().tolist()
             plant_ids = order_data_df['plant_id'].unique().tolist()
             order_keys = order_data_df['order_key'].unique().tolist()
+            orders_plant_details = pd.DataFrame(list(PlantMaster.objects.filter(plant_id__in=plant_ids).values('plant_id', 'plant_name','plant_code')),columns = [
+                'plant_id', 'plant_name', 'plant_code'
+            ])
+            order_data_df = order_data_df.merge(orders_plant_details, left_on='plant_id', right_on='plant_id', how='left',suffixes=('', '_plant_details'))
             order_batch_details_map = OrderBatchDetails.objects.filter(order_key__in=order_keys).values('order_key')
             order_batch_details_df = pd.DataFrame(list(order_batch_details_map) , columns=['order_key'])
             logger.info('Fetched order data')
@@ -3066,7 +3070,8 @@ class DeptWiseBMReportView(APIView):
                 'rm' : 'rm',
                 'ha' : 'ha',
                 'woh': 'woh',
-                'mfg': 'mfg'
+                'mfg': 'mfg',
+                'plant_code': 'plc'
             }
             # order_data_df.fillna(None , inplace = True)
             order_data_df['oq'] = order_data_df[['allocated_qty', 'pending_qty']].sum(axis=1)

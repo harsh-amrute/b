@@ -1247,8 +1247,8 @@ class GetOpenSODetailsView(APIView):
             item_codes = orders_df.select('item').to_series().to_list()
             logger.info("Fetched no of orders")
             if orders_df.is_empty():
-                logger.info("No orders found for the given criteria")
-                return api_response(msg='No orders found for the given criteria', data=[], status_code=status.HTTP_200_OK)
+                logger.info("No data available")
+                return api_response(msg='No data available', data=[], status_code=status.HTTP_200_OK)
 
             item_batch_size_map = get_item_batchsize(item_codes)
 
@@ -1512,6 +1512,10 @@ class GetOpenSODetailsView(APIView):
                 data['bs'] = item_batch_size_map.get(data.get('ic',""))
             
             if export is not None:
+                if filtered_data is None or len(filtered_data) == 0:
+                    logger.info("No data available")
+                    return api_response(msg='No data available', data=[], status_code=status.HTTP_200_OK)
+
                 return CustomExcelExport(
                     filtered_data,
                     report_name,
