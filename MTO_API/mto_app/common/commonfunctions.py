@@ -1036,7 +1036,6 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
         if entry.get('is_color')
     }
 
-    # color_headers = {header['hd']: header for header in headers if header.get('isColor', False)}
     if headers:
         for header in headers:
             scc = header['scc']
