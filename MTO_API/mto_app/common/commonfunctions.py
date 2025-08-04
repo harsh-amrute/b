@@ -1018,10 +1018,25 @@ def CustomExcelExport(
     output.seek(0)
     return FileResponse(output, as_attachment=True, filename=f"{report_name}.xlsx")
 
-def ExcelExportData(data, report_name, headers=None):
+def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None):
     engine_value = 'xlsxwriter'
     df = pd.DataFrame()
-    color_headers = {header['hd']: header for header in headers if header.get('isColor', False)}
+    
+    db_headers = UIReportConfigurations.objects.filter(
+        report_name=name_of_report_parent
+    ).values('header', 'short_col_code', 'col_position', 'is_color')
+    
+    color_headers = {
+        entry['header']: {
+            'scc': entry['short_col_code'],
+            'is_color': entry['is_color'],
+            'col_position': entry['col_position']
+        }
+        for entry in db_headers
+        if entry.get('is_color')
+    }
+
+    # color_headers = {header['hd']: header for header in headers if header.get('isColor', False)}
     if headers:
         for header in headers:
             scc = header['scc']
