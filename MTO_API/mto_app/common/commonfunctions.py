@@ -908,7 +908,7 @@ def CustomExcelExport(
     workbook = writer.book
     worksheet = workbook.add_worksheet(report_name)
     writer.sheets[report_name] = worksheet
-    
+
     # Define commonly used formats
     bold_center = workbook.add_format({'bold': True, 'align': 'center'})
     date_format = workbook.add_format({'num_format': 'yyyy-mm-dd', 'align': 'center'})
@@ -1022,8 +1022,12 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
     engine_value = 'xlsxwriter'
     df = pd.DataFrame()
     
+    # Extract header names correctly
+    header_names = [header['hd'] for header in headers] if headers else []
+
     db_headers = UIReportConfigurations.objects.filter(
-        report_name=name_of_report_parent
+        report_name=name_of_report_parent,
+        header__in=header_names
     ).values('header', 'short_col_code', 'col_position', 'is_color')
     
     color_headers = {
