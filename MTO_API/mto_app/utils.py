@@ -50,6 +50,20 @@ class eReportName(Enum):
     bom_explosion = 'BomExplosion'
     DDQ = 'DueDateQuotation'
     DeptWiseReport = 'DeptWiseReport'
+
+    OTIFAnalysis = 'OTIFAnalysis'
+    reasonForDelayedOrder = 'ReasonForDelayedOrders'
+    materialRequirement = 'MaterialRequirement'
+    dayWiseCoverage = 'DayWiseCoverage'
+    RMPMOrderWiseCoverage = 'GetProdDataForRMPMCoverageView'
+    OrderRescheduling = 'OrderRescheduling'
+    OrdersAtRisk = 'OrdersAtRisk'
+    DynamicReleaseManagement = 'DynamicReleaseManagement'
+    OrderBalance = 'OrderBalance'
+    FullKitAssignment = 'FullKitAssignment'
+    STPLAndFullKits = 'STPLAndFullKits'
+    ElapseTime = 'Elapse Time'
+    LeadTime = 'LeadTime'
     
 class eChildName(Enum):
     children = 'children'

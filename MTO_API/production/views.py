@@ -378,7 +378,7 @@ class GetOrderReschedulingDataView(APIView):
 
             if export_param:
                 if report_name and headers:
-                    return ExcelExportData(response_data,report_name,headers)
+                    return ExcelExportData(response_data,report_name, eReportName.OrderRescheduling.value, headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -1577,7 +1577,7 @@ class OrdersAtRiskView(APIView):
 
                 logger.info('Top 10 reasons fetched successfully')
             if export_param:
-                return ExcelExportData(orders_at_risk, report_name , headers)
+                return ExcelExportData(orders_at_risk, report_name , eReportName.OrdersAtRisk.value, headers)
         
 
             # return paginated_orders
@@ -2340,7 +2340,7 @@ class DynamicReleaseView(APIView):
             
             if export_param and not graph_data_param:
                 if report_name and headers:
-                    return ExcelExportData(result,report_name,headers)
+                    return ExcelExportData(result,report_name, eReportName.DynamicReleaseManagement.value, headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -2693,7 +2693,7 @@ class GetOrderBalanceView(APIView):
             'customer__cust_code', 'customer__cust_name', 'ccr__ccr_id', 'ccr__ccr_name', 'order_key','order_value','item__item_code',
             'trailing_dept__dept_name', 'trailing_dept__dept_id', 'order_type__order_type').order_by('-bpp')
             logger.info("Orders fetched successfully")
-            orders = DataPermissionFilterForOrderData(order,product_permissions,location_permissions,is_admin)
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
             logger.info('Filtered the order data based on the permissions of the user')
 
             orders = filter_order_data_by_params(orders,filter_data)
@@ -2790,7 +2790,7 @@ class GetOrderBalanceView(APIView):
                 })
                 return api_response(data = response_data,msg='Line CCR Details has been fetched successfully',status_code=status.HTTP_200_OK)
             if export_param :
-                return ExcelExportData(balance_orders, report_name , headers)
+                return ExcelExportData(balance_orders, report_name , eReportName.OrderBalance.value, headers)
 
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(balance_orders, request)
@@ -4028,7 +4028,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
 
             if export_param:
                 if report_name and headers:
-                    return ExcelExportData(result['griddata'],report_name,headers)
+                    return ExcelExportData(result['griddata'],report_name,eReportName.FullKitAssignment.value, headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -4405,7 +4405,7 @@ class STPLandFullkitInDaysView(APIView):
                 for value in values:
                     grid_orders_list.append(value)
             if export_param  and (not graph_data_param):
-                return ExcelExportData(grid_orders_list, report_name , headers)
+                return ExcelExportData(grid_orders_list, report_name , eReportName.STPLAndFullKits.value, headers)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(grid_orders_list, request)
 
@@ -4798,7 +4798,7 @@ class GetElapsedTimeDataView(APIView):
             logger.info('Data for grid has been generated')
             
             if export_params:
-                return ExcelExportData(data_for_grid, report_name, headers)
+                return ExcelExportData(data_for_grid, report_name, eReportName.ElapseTime.value, headers)
             if graph_params:
                 dept_set = set()
                 data_for_box_plot = {}
@@ -5192,7 +5192,7 @@ class LeadTimeForOrdersView(APIView):
             logger.info('Data for grid has been fetched')
             if export_param and (not graph_param):
                 if report_name and headers:
-                    return ExcelExportData(data_for_grid,report_name,headers)
+                    return ExcelExportData(data_for_grid,report_name, eReportName.LeadTime.value, headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
             if (not graph_param) and (not export_param):

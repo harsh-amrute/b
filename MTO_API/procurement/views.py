@@ -2074,7 +2074,7 @@ class GetMaterialRequirementDataView(APIView):
 
             if export_param:
                 if report_name and headers:
-                    return ExcelExportData(data,report_name,headers)
+                    return ExcelExportData(data, report_name, eReportName.materialRequirement.value, headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -2421,7 +2421,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
 
             if export_param:
                 if report_name and headers:
-                    return ExcelExportData(data,report_name,headers)
+                    return ExcelExportData(data, report_name, eReportName.materialRequirement.value, headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -2667,7 +2667,7 @@ class GetProdDataForRMPMCoverageView(APIView):
                 return api_response(data=weekly_data, msg="Graph data fetched successfully", status_code=status.HTTP_200_OK)
 
             if export_param and (not graph_data_param):
-                return ExcelExportData(data, report_name , headers)
+                return ExcelExportData(data, report_name , eReportName.RMPMOrderWiseCoverage.value, headers)
             paginator = CustomPagination()
             paginated_response_data = paginator.paginate_queryset(data, request)
             logger.info("Returning the paginated response")
@@ -3357,7 +3357,7 @@ class GetDayWiseCoverageView(APIView):
             sorted_response_data = ''
             if export_param and grid_orders:
                 if report_name and headers:
-                    return ExcelExportData(grid_orders.get(planned_release_date.strftime('%Y-%m-%d')),report_name,headers)
+                    return ExcelExportData(grid_orders.get(planned_release_date.strftime('%Y-%m-%d')), report_name, eReportName.dayWiseCoverage.value, headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 

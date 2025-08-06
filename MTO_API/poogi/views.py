@@ -14,7 +14,7 @@ import logging
 from datetime import date, datetime, timedelta
 from django.db.models import IntegerField, Case, When
 from django.db import transaction
-from mto_app.utils import OTIFTags, DBR_Settings, Report_Configurations
+from mto_app.utils import OTIFTags, DBR_Settings, Report_Configurations, eReportName
 from dateutil.relativedelta import relativedelta
 
 # Create your views here.
@@ -101,7 +101,7 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
 
             if export_param:
                 if report_name and headers:
-                    return ExcelExportData(sorted_data, report_name, headers)
+                    return ExcelExportData(sorted_data, report_name, eReportName.reasonForDelayedOrder.value, headers)
                 else:
                     return api_response(msg='Report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -680,7 +680,7 @@ class GetOTIFAnalysisView(APIView):
                     grid_orders_list.append(value)
             
             if export_param and (not graph_data_param):
-                return ExcelExportData(grid_orders_list, report_name , headers)
+                return ExcelExportData(grid_orders_list, report_name , eReportName.OTIFAnalysis.value, headers)
             logger.info('OTIF graph and grid data created successfully')
 
             # create paginated grid data
@@ -1124,7 +1124,7 @@ class OldGetOTandIFAnalysisView(APIView):
                     grid_orders_list.append(value)
             
             if export_param and (not graph_data_param):
-                return ExcelExportData(grid_orders_list, report_name , headers)
+                return ExcelExportData(grid_orders_list, report_name ,eReportName.OTIFAnalysis.value, headers)
             logger.info('OTandIF graph and grid data created successfully')
 
             # create paginated grid data
@@ -1415,7 +1415,7 @@ class GetOTandIFAnalysisView(APIView):
             grid_orders_list = [value for orders in grid_orders.values() for value in orders]
 
             if export_param and not graph_data_param:
-                return ExcelExportData(grid_orders_list, report_name, headers)
+                return ExcelExportData(grid_orders_list, report_name, eReportName.OTIFAnalysis.value, headers)
 
             # Paginate and return grid data
             paginator = CustomPagination()
