@@ -1802,7 +1802,7 @@ def get_fol_data(order_data, ccr_details, order_buffer_data, valid_ccrs):
     # logger.info('Fetched CCR master data and capacity for specific CCRs based on working hours per day')
 
     #create dict of ccrId - CCr_details
-    # ccr_details_mapping = {ccr['ccr_id'] : ccr for ccr in ccr_details}
+    ccr_details_mapping = {ccr['ccr_id'] : ccr for ccr in ccr_details}
     
     ccr_fol_data = get_ccr_fol_data(ccr_details, ccr_next_working_date_map, ccr_working_details)
 
@@ -1900,7 +1900,7 @@ def get_fol_data(order_data, ccr_details, order_buffer_data, valid_ccrs):
         todays_lno_date = 0
         if todays_lno:
             todays_lno_date = todays_lno.get('lno',0)
-        fol_end_date_qs = working_details.filter(lno =  todays_lno_date + fol_in_days_for_fol_end_date).values('working_date')
+        fol_end_date_qs = ccr_working_details.filter(lno =  todays_lno_date + fol_in_days_for_fol_end_date).values('working_date')
         fol_end_date =  fol_end_date_qs[0]['working_date'] if fol_end_date_qs else None
         if fol_end_date is not None:
             if ccr in fol_data_instance_mapping:
