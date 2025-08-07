@@ -7,7 +7,7 @@ from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionCompone
 CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, CloseTypeMaster, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
 DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes,
-ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails,BMReportAnalytics,PlantMaster)
+ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails,BMReportAnalytics,PlantMaster, ProjectionOrder)
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -15,7 +15,9 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,
 filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, 
-getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data,CustomExcelExport)
+getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data,CustomExcelExport,
+getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data, validate_ccr_mappings,
+ccr_processing_errors, get_fol_data_by_ccrids, get_latest_working_day_lno, get_order_buffer_data, get_fol_data, get_ccr_fol_gap)
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists, DecimalField
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -5783,3 +5785,169 @@ class UpdateOrderWIPDataView(APIView):
         except Exception as e:
             logger.info(f'An Exception has occurred in update order wip data due to {str(e)}')
             return api_response(msg=f'An Exception has occurred in update order wip data API due to {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class CalculateFOLBasedDueDateView(APIView):
+
+    # Define the schema for a single CCR detail
+    ccr_detail_schema = openapi.Schema(
+        type=openapi.TYPE_OBJECT,
+        properties={
+            'ccrid': openapi.Schema(type=openapi.TYPE_INTEGER, example=38),
+            'ccrgrp': openapi.Schema(type=openapi.TYPE_INTEGER, example=1),
+            'pcQty': openapi.Schema(type=openapi.TYPE_INTEGER, example=0),
+            'pos':   openapi.Schema(type=openapi.TYPE_STRING,  example="1"),
+            'ol':    openapi.Schema(type=openapi.TYPE_INTEGER, example=0),
+        },
+        required=['ccrid', 'ccrgrp', 'pcQty', 'pos', 'ol']
+    )
+
+    # Define the schema for a single order entry
+    order_schema = openapi.Schema(
+        type=openapi.TYPE_OBJECT,
+        properties={
+            'route':      openapi.Schema(type=openapi.TYPE_STRING,
+                                        example="Rapid - (01)/Carousell - (01)"),
+            'ok':         openapi.Schema(type=openapi.TYPE_STRING,
+                                        example="P000946_P000946"),
+            'ccrdetails': openapi.Schema(
+                type=openapi.TYPE_ARRAY,
+                items=ccr_detail_schema
+            ),
+        },
+        required=['route', 'ok', 'ccrdetails']
+    )
+
+    # Define the top‐level schema for routeData
+    route_data_schema = openapi.Schema(
+        type=openapi.TYPE_OBJECT,
+        properties={
+            'routeData': openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'orders': openapi.Schema(
+                        type=openapi.TYPE_ARRAY,
+                        items=order_schema
+                    )
+                },
+                required=['orders']
+            )
+        },
+        required=['routeData']
+    )
+    
+    @swagger_auto_schema(
+        operation_description="FOL based due date calculation based on new route assignment",
+        request_body=route_data_schema,
+    )
+    
+    def post(self, request):
+        try:
+            route_orders = request.data.get('routeData')
+            order_details = route_orders['orders']
+            new_route_ccr_ids = [item['ccrid'] for item in order_details[0]['ccrdetails']]
+            ccr_details = {item['ccrid']: {'ccrgrp': item['ccrgrp'], 'pos': item['pos'], 'pcqty': item['pcQty'], 'ol': item['ol']} for item in order_details[0]['ccrdetails']}
+           
+            # assumption : order_key is unique
+            order_data = OrderData.objects.select_related('item__item_type').get(order_key = order_details[0]['ok'])
+
+            ccr_errors, valid_ccrs, ccr_details = validate_ccr_mappings(new_route_ccr_ids, order_data.item.item_type.item_type_id, ccr_details)
+
+            # pending_ccr_qty_errors, pending_ccr_qty_details = get_pending_ccr_qty(order_data.order_key, new_route_ccr_ids)
+            fol_data_errors, fol_data = get_fol_data_by_ccrids(new_route_ccr_ids)
+            error_list = ccr_processing_errors(ccr_errors, fol_data_errors)
+            if error_list:
+                return api_response(msg=f'An Exception has occurred while processing ccr details', error = error_list,  status_code=status.HTTP_400_BAD_REQUEST)
+            order_ccr_data = {}
+            for ccrid in new_route_ccr_ids:
+                order_ccr_data[ccrid] = {
+                    'ccr' : ccrid,
+                    'ccrn' : ccr_details[ccrid]['ccrn'],
+                    'ccrgrp' : ccr_details[ccrid]['ccrgrp'],
+                    'ol' : math.ceil(ccr_details[ccrid]['tt'] * ccr_details[ccrid]['pcqty']),
+                    'pos' : ccr_details[ccrid]['pos'],
+                    'pcqty' : ccr_details[ccrid]['pcqty'],
+                    'folSpan' : (math.ceil((fol_data[ccrid]['fol_in_days'] * ccr_details[ccrid]['working_hrs_per_day'] * 60) + fol_data[ccrid]['occupied_qty_in_mins'])) / (ccr_details[ccrid]['working_hrs_per_day'] * 60)
+                }
+            max_fol_span_obj = max(order_ccr_data.values(), key=lambda x: x['folSpan'])
+            working_calendar_error, latest_working_day_lno = get_latest_working_day_lno(max_fol_span_obj['ccr'], order_data.plant.plant_id)
+            if working_calendar_error:
+                return api_response(msg=f'An Exception has occurred while processing working calendar details', error = error_list,  status_code=status.HTTP_400_BAD_REQUEST)
+            
+            buffer_data_errors, order_buffer_data = get_order_buffer_data(order_data.order_key)
+            if buffer_data_errors:
+                return api_response(msg=f'An Exception has occurred while processing order buffer details', error = error_list,  status_code=status.HTTP_400_BAD_REQUEST)
+
+            #  Math.ceil(latestWorkingDayLno + maxFolSpan.folSpan + (residualBuffer * prodBufferSize)) - 1
+            fol_due_date_index = math.ceil(latest_working_day_lno + max_fol_span_obj['folSpan'] + (ccr_details[max_fol_span_obj['ccr']]['res_buff'] * order_buffer_data['prod'])) - 1
+
+            fol_due_date_lno = DailyWorkingCalendar.objects.filter(
+                lno=fol_due_date_index,
+                ccr__ccr_id=max_fol_span_obj['ccr'],
+                plant__plant_id=order_data.plant.plant_id
+            ).first()
+            fol_due_date = fol_due_date_lno.working_date
+            customer_expected_date = ProjectionOrder.objects.filter(order_id=order_data.order_id).values_list('customer_expected_date', flat=True).first()
+            fol_data_to_be_created = get_fol_data(order_data, ccr_details, order_buffer_data, valid_ccrs)
+            
+            expected_columns = [
+                'fol_end_date',
+                'fol_in_days',
+                'stpl_in_days',
+                'ccr_id',
+                'occupied_qty_in_units',
+                'occupied_qty_in_mins'
+            ]
+            
+            fol_df = pd.DataFrame([{
+                'fol_end_date': fol.fol_end_date,
+                'fol_in_days': fol.fol_in_days,
+                'stpl_in_days': fol.stpl_in_days,
+                'ccr_id': fol.ccr.ccr_id,
+                'occupied_qty_in_units': fol.occupied_qty_in_units,
+                'occupied_qty_in_mins': fol.occupied_qty_in_mins
+            } for fol in fol_data_to_be_created], columns=expected_columns)
+
+            route_details = RouteDetails.objects.filter(route__in = route_code).values('route','ccr','ccr__ccr_code','ccr__ccr_name','ccr__cumulative_wip_limit')
+            fol_data = FOL_Data.objects.filter(ccr__in = [data['ccr'] for data in route_details]).values('ccr','ccr__ccr_code','ccr__ccr_name','fol_end_date','stpl_in_days')
+
+            # Convert queryset of ccr_details to DataFrame
+            ccr_data_for_route = CCRMaster.objects.filter(ccr_id__in = new_route_ccr_ids).values('ccr_id', 'ccr_code','ccr_name','cumulative_wip_limit')
+            route_df = pd.DataFrame(list(ccr_data_for_route))
+
+            # Merge FOL data with CCR details using CCR ID as key
+            merged = fol_df.merge(route_df, how='left', on='ccr_id', suffixes=('', '_route'))
+
+            # Replace missing WIP values with 0
+            merged['stpl_in_days'] = merged['stpl_in_days'].fillna(0)
+
+            # Clean and reshape data for graph consumption
+            clean_graph_data = (
+                merged.drop_duplicates(subset='ccr_code', keep='first')
+                .set_index('ccr_code')
+                .rename(columns={
+                    'cumulative_wip_limit': 'limit',
+                    'ccr_name': 'ccr_n',
+                    'stpl_in_days': 'wip'
+                })[['ccr_code', 'limit', 'ccr_n', 'wip']]
+            )
+            ccr_release_capacity = clean_graph_data.to_dict(orient='index')
+
+            ccr_fol_gap = get_ccr_fol_gap(order_details[0]['rid'], order_details[0]['ccrdetails'], order_details[0]['ok'])
+            data = {}
+            data['due_date'] = {
+                'foldd' : fol_due_date,
+                'crdd' : customer_expected_date,
+                'fol_gap' : ccr_fol_gap
+            }
+            data['graph_data'] = {
+                'data' : 'ccr_release_capacity'
+            }
+            data['ccr_gap'] = {
+                'fol_gap' : ccr_fol_gap
+            }
+            return api_response(msg='Fol based due date calculated based on new route successfully', status_code=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f'Exception has occurred due to {str(e)}')
+            return api_response({'msg': f'Exception has occurred in the Fol based due date calculation view due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
