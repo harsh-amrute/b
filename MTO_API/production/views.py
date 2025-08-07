@@ -5908,7 +5908,7 @@ class CalculateFOLBasedDueDateView(APIView):
                 'occupied_qty_in_mins': fol.occupied_qty_in_mins
             } for fol in fol_data_to_be_created], columns=expected_columns)
 
-            route_details = RouteDetails.objects.filter(route__in = route_code).values('route','ccr','ccr__ccr_code','ccr__ccr_name','ccr__cumulative_wip_limit')
+            route_details = RouteDetails.objects.filter(route__in = order_details[0]['rid']).values('route','ccr','ccr__ccr_code','ccr__ccr_name','ccr__cumulative_wip_limit')
             fol_data = FOL_Data.objects.filter(ccr__in = [data['ccr'] for data in route_details]).values('ccr','ccr__ccr_code','ccr__ccr_name','fol_end_date','stpl_in_days')
 
             # Convert queryset of ccr_details to DataFrame
