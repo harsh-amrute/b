@@ -2941,7 +2941,8 @@ class RuntimeReports(models.Model):
     delimiter = models.CharField(max_length=10, null=True)  
     deleteOldFile = models.BooleanField()
     active = models.BooleanField()
-    lastGeneratedFileName = models.CharField(max_length=50, null=True)  
+    lastGeneratedFileName = models.CharField(max_length=50, null=True)
+    module_name =  models.CharField(max_length=50, null= False, blank = False,default='MTO')
 
     class Meta:
             db_table = 'RuntimeReports'
