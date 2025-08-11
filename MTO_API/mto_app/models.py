@@ -986,6 +986,7 @@ class FOL_Data(models.Model):
     occupied_qty_in_mins = models.IntegerField(null=True)
     fol_in_days = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
     stpl_in_days = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
+    fol_gap = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
 
     class Meta:
         db_table = 'FOL_Data'  
