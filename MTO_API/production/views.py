@@ -5908,8 +5908,8 @@ class CalculateFOLBasedDueDateView(APIView):
                 'occupied_qty_in_mins': fol.occupied_qty_in_mins
             } for fol in fol_data_to_be_created], columns=expected_columns)
 
-            route_details = RouteDetails.objects.filter(route__in = order_details[0]['rid']).values('route','ccr','ccr__ccr_code','ccr__ccr_name','ccr__cumulative_wip_limit')
-            fol_data = FOL_Data.objects.filter(ccr__in = [data['ccr'] for data in route_details]).values('ccr','ccr__ccr_code','ccr__ccr_name','fol_end_date','stpl_in_days')
+            # route_details = RouteDetails.objects.filter(route__route_id__in = order_details[0]['rid']).values('route__route_id','ccr','ccr__ccr_code','ccr__ccr_name','ccr__cumulative_wip_limit')
+            # fol_data = FOL_Data.objects.filter(ccr__in = [data['ccr'] for data in route_details]).values('ccr','ccr__ccr_code','ccr__ccr_name','fol_end_date','stpl_in_days')
 
             # Convert queryset of ccr_details to DataFrame
             ccr_data_for_route = CCRMaster.objects.filter(ccr_id__in = new_route_ccr_ids).values('ccr_id', 'ccr_code','ccr_name','cumulative_wip_limit')
@@ -5921,33 +5921,40 @@ class CalculateFOLBasedDueDateView(APIView):
             # Replace missing WIP values with 0
             merged['stpl_in_days'] = merged['stpl_in_days'].fillna(0)
 
+            # Define expected columns for final DataFrame
+            expected_columns = ['ccr_code', 'limit', 'ccr_n', 'wip']
+
             # Clean and reshape data for graph consumption
-            clean_graph_data = (
-                merged.drop_duplicates(subset='ccr_code', keep='first')
-                .set_index('ccr_code')
-                .rename(columns={
-                    'cumulative_wip_limit': 'limit',
-                    'ccr_name': 'ccr_n',
-                    'stpl_in_days': 'wip'
-                })[['ccr_code', 'limit', 'ccr_n', 'wip']]
-            )
+            if not merged.empty and 'ccr_code' in merged.columns:
+                clean_graph_data = (
+                    merged.drop_duplicates(subset='ccr_code', keep='first')
+                    .set_index('ccr_code')
+                    .rename(columns={
+                        'cumulative_wip_limit': 'limit',
+                        'ccr_name': 'ccr_n',
+                        'stpl_in_days': 'wip'
+                    })[expected_columns]
+                )
+            else:
+                # Create empty DataFrame with expected columns
+                clean_graph_data = pd.DataFrame(columns=expected_columns).set_index('ccr_code')
+
             ccr_release_capacity = clean_graph_data.to_dict(orient='index')
 
             ccr_fol_gap = get_ccr_fol_gap(order_details[0]['rid'], order_details[0]['ccrdetails'], order_details[0]['ok'])
-            data = {}
-            data['due_date'] = {
+            response = {}
+            response['due_date'] = {
                 'foldd' : fol_due_date,
-                'crdd' : customer_expected_date,
+                'crdd' : customer_expected_date
+            }
+            response['graph_data'] = {
+                'graph' : ccr_release_capacity
+            }
+            response['ccr_gap'] = {
                 'fol_gap' : ccr_fol_gap
             }
-            data['graph_data'] = {
-                'data' : 'ccr_release_capacity'
-            }
-            data['ccr_gap'] = {
-                'fol_gap' : ccr_fol_gap
-            }
-            return api_response(msg='Fol based due date calculated based on new route successfully', status_code=status.HTTP_200_OK)
+            return api_response(msg='Fol based due date calculated based on new route successfully', data=response, status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f'Exception has occurred due to {str(e)}')
-            return api_response({'msg': f'Exception has occurred in the Fol based due date calculation view due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return api_response({'msg': f'Exception has occurred in the Fol based due date calculation view, due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 

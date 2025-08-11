@@ -1802,7 +1802,7 @@ def get_fol_data(order_data, ccr_details, order_buffer_data, valid_ccrs):
     # logger.info('Fetched CCR master data and capacity for specific CCRs based on working hours per day')
 
     #create dict of ccrId - CCr_details
-    ccr_details_mapping = {ccr['ccr_id'] : ccr for ccr in ccr_details}
+    # ccr_details_mapping = {ccr['ccr_id'] : ccr for ccr in ccr_details}
     
     ccr_fol_data = get_ccr_fol_data(ccr_details, ccr_next_working_date_map, ccr_working_details)
 
@@ -1840,7 +1840,7 @@ def get_fol_data(order_data, ccr_details, order_buffer_data, valid_ccrs):
         ccr_order_loads = get_ccr_order_loads(ccr_details)
         for ccr_id, total_order_load in ccr_order_loads.items():
             if (ccr_id not in mto_fol_in_days) or (ccr_id not in mto_stpl_in_days):
-                ccr_detail = ccr_details_mapping.get(ccr_id, {})
+                ccr_detail = ccr_details.get(ccr_id, {})
                 capacity = Decimal(ccr_detail.get('capacity', 0))
                 mto_fol_in_days[ccr_id] = (total_order_load / capacity) if capacity > 0 else total_order_load
                 mto_stpl_in_days[ccr_id] = (total_order_load / capacity) if capacity > 0 else total_order_load
@@ -1871,7 +1871,7 @@ def get_fol_data(order_data, ccr_details, order_buffer_data, valid_ccrs):
             for data in mta_ccr_order_loads:
                 ccr_id = data.get('ccr')
                 if (ccr_id not in mta_fol_in_days) and (ccr_id is not None) or (data['ccr'] not in mta_stpl_in_days):
-                    ccr_detail = ccr_details_mapping.get(ccr_id, {})
+                    ccr_detail = ccr_details.get(ccr_id, {})
                     capacity = Decimal(ccr_detail.get('capacity', 0))
                     # Ensure total_order_load has a safe fallback
                     total_order_load = Decimal(data.get('total_order_load') or 0)
@@ -1919,7 +1919,7 @@ def get_fol_data(order_data, ccr_details, order_buffer_data, valid_ccrs):
                     occupied_qty_in_units = 0,
                     occupied_qty_in_mins = 0,
                 ))
-    return 'fol_data_to_be_created'
+    return fol_data_to_be_created
 
 def compare_ccr_routes(prev_details, new_details):
 
