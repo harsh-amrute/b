@@ -1,10 +1,11 @@
-# core/management/commands/seed_report_configs.py
-
-from re import S
+from asyncio.windows_events import NULL
+import logging
 from django.core.management.base import BaseCommand
-from django.db.models import Q
 from mto_app.models import UIReportConfigurations, HeaderGroupingMaster
 from django.db import transaction
+
+# Correctly get the logger for this module
+logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
     help = 'Seeds report configurations and color settings for UI reports'
@@ -158,7 +159,9 @@ class Command(BaseCommand):
                     {'report_name': 'BMReport', 'col_code': 'CRDD', 'col_position': 13, 'header': 'CRDD', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'crdd', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
                     {'report_name': 'BMReport', 'col_code': 'CCRName', 'col_position': 14, 'header': 'CCR Name ', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ccr', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'BMReport', 'col_code': 'CustomerName', 'col_position': 15, 'header': 'Customer Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cn', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
+                    # {'report_name': 'BMReport', 'col_code': 'Customer', 'col_position': 8, 'header': 'Customer', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'cn', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'BMReport', 'col_code': 'ReleaseDate', 'col_position': 16, 'header': 'Release Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rd', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
+                    # {'report_name': 'BMReport', 'col_code': 'CustCode', 'col_position': 28, 'header': 'Cust Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Cust_Cd', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False}, 
                     {'report_name': 'BMReport', 'col_code': 'ActualReleaseDate', 'col_position': 18, 'header': 'Actual Release Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rd', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
                     {'report_name': 'BMReport', 'col_code': 'RemarkHistory', 'col_position': 19, 'header': 'Remarks History', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Rmrk_Hstry', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'BMReport', 'col_code': 'LatestRemark', 'col_position': 20, 'header': 'Latest Remark', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'lr', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
@@ -431,13 +434,12 @@ class Command(BaseCommand):
                                     
                 # Step 1: Seed main report configuration data
                 self.seed_report_configs(report_configs_data)
-
+                
                 self.stdout.write(
                     self.style.SUCCESS('Report configuration seeding completed.')
                 )
         except Exception as e:
             self.stdout.write(self.style.ERROR(f"Seeding failed. Rolled back all changes. Error: {str(e)}"))
-
 
     def check_seeding_status(self):
         """Check if seeding has already been performed"""
@@ -471,7 +473,7 @@ class Command(BaseCommand):
 
     def seed_report_configs(self, report_configs_data):
         """Seed the main report configuration data - only update when values actually change"""
-        self.stdout.write('Seeding report configuration data...')
+        logger.info('Seeding report configuration data...')
         
         created_count = 0
         updated_count = 0
@@ -556,17 +558,13 @@ class Command(BaseCommand):
                 if needs_update:
                     existing_config.save()
                     updated_count += 1
-                    self.stdout.write(
-                        f'  Updated: {existing_config.report_name} - {existing_config.col_code}'
-                    )
+                    logger.info(f'  Updated: {existing_config.report_name} - {existing_config.col_code}')
                     for change in changes:
-                        self.stdout.write(f'    - {change}')
+                        logger.info(f'    - {change}')
                 else:
                     # Record exists and no changes needed
                     skipped_count += 1
-                    self.stdout.write(
-                        f'  Skipped: {existing_config.report_name} - {existing_config.col_code} (no changes needed)'
-                    )
+                    logger.info(f'  Skipped: {existing_config.report_name} - {existing_config.col_code} (no changes needed)')
                     
             except UIReportConfigurations.DoesNotExist:
                 # Create new record only if it doesn't exist
@@ -585,9 +583,7 @@ class Command(BaseCommand):
                 )
                 
                 created_count += 1
-                self.stdout.write(
-                    f'  Created: {config_data["report_name"]} - {config_data["col_code"]}'
-                )
+                logger.info(f'  Created: {config_data["report_name"]} - {config_data["col_code"]}')
 
         # Show summary statistics
         self.stdout.write(
