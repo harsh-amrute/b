@@ -5922,7 +5922,7 @@ class CalculateFOLBasedDueDateView(APIView):
             merged['stpl_in_days'] = merged['stpl_in_days'].fillna(0)
 
             # Define expected columns for final DataFrame
-            expected_columns = ['ccr_code', 'limit', 'ccr_n', 'wip']
+            expected_graph_data_columns = ['ccr_code', 'limit', 'ccr_n', 'wip']
 
             # Clean and reshape data for graph consumption
             if not merged.empty and 'ccr_code' in merged.columns:
@@ -5933,11 +5933,11 @@ class CalculateFOLBasedDueDateView(APIView):
                         'cumulative_wip_limit': 'limit',
                         'ccr_name': 'ccr_n',
                         'stpl_in_days': 'wip'
-                    })[expected_columns]
+                    })[expected_graph_data_columns]
                 )
             else:
                 # Create empty DataFrame with expected columns
-                clean_graph_data = pd.DataFrame(columns=expected_columns).set_index('ccr_code')
+                clean_graph_data = pd.DataFrame(columns=expected_graph_data_columns).set_index('ccr_code')
 
             ccr_release_capacity = clean_graph_data.to_dict(orient='index')
 
@@ -5947,12 +5947,8 @@ class CalculateFOLBasedDueDateView(APIView):
                 'foldd' : fol_due_date,
                 'crdd' : customer_expected_date
             }
-            response['graph_data'] = {
-                'graph' : ccr_release_capacity
-            }
-            response['ccr_gap'] = {
-                'fol_gap' : ccr_fol_gap
-            }
+            response['graph_data'] = ccr_release_capacity
+            response['ccr_fol_gap'] = ccr_fol_gap
             return api_response(msg='Fol based due date calculated based on new route successfully', data=response, status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f'Exception has occurred due to {str(e)}')
