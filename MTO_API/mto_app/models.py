@@ -3105,3 +3105,209 @@ class KitAllocation(models.Model):
     def clean(self):
         if not BatchwiseComponentAllocation.objects.filter(col1=self.order_id, col2=self.line_item, col3=self.plant_code).exists():
             raise ValidationError("This group (order_id, line_item, plant_code) is not registered in BatchwiseComponentAllocation.")
+
+
+# ###############################################################################################################################################
+# Schedular Models
+# ###############################################################################################################################################
+
+
+# ========================================================
+# 1. Client
+# Stores client-specific metadata
+# ========================================================
+class ClientDetails(models.Model):
+    name = models.CharField(max_length=255, unique=True)  # Display name of the client
+    code = models.CharField(max_length=50, unique=True)   # Internal reference code
+    created_at = models.DateTimeField(auto_now_add=True)  # Timestamp of creation
+
+    class Meta:
+        db_table = 'Schedular_ClientDetails'
+
+    def __str__(self):
+        return self.name
+
+
+# ========================================================
+# 2. FileRequirement
+# Defines expected input files for each client
+# ========================================================
+class FileSource(models.TextChoices):
+    UI = "UI", "Uploaded via UI"
+    FTP = "FTP", "Fetched from FTP"
+    DB = "DB", "Generated from Database"
+
+class FileRequirement(models.Model):
+    client = models.ForeignKey(ClientDetails, on_delete=models.CASCADE, related_name='file_requirements')
+    name = models.CharField(max_length=255)  # Logical name of the file
+    expected_extension = models.CharField(max_length=10)  # e.g., .csv, .json
+    source = models.CharField(max_length=10, choices=FileSource.choices)  # Where the file comes from
+    is_mandatory = models.BooleanField(default=True)  # Whether the file is required to run the module
+    expected_count = models.PositiveIntegerField(default=1)  # Number of files expected
+
+    class Meta:
+        unique_together = ('client', 'name', 'source')
+        db_table = 'Schedular_FileRequirement'
+
+    def __str__(self):
+        return f"{self.name} ({self.source}) for {self.client.name}"
+
+
+# ========================================================
+# 3. FileStorageLocation
+# Describes where a file is stored (local or shared)
+# ========================================================
+class StorageType(models.TextChoices):
+    LOCAL = "LOCAL", "Local Server"
+    SHARED = "SHARED", "Shared Location"
+
+class FileStorageLocation(models.Model):
+    path = models.TextField()  # Full path to the file or folder
+    storage_type = models.CharField(max_length=10, choices=StorageType.choices)  # Type of storage
+    description = models.CharField(max_length=255, blank=True, null=True)  # Optional notes
+
+    class Meta:
+        db_table = 'Schedular_StorageType'
+
+    def __str__(self):
+        return f"{self.storage_type}: {self.path}"
+
+
+# ========================================================
+# 4. FileInstance
+# Tracks actual input files received or generated
+# ========================================================
+class FileInstance(models.Model):
+    requirement = models.ForeignKey(FileRequirement, on_delete=models.CASCADE, related_name='instances')
+    file_name = models.CharField(max_length=255)  # Actual file name
+    storage_location = models.ForeignKey(FileStorageLocation, on_delete=models.SET_NULL, null=True)  # Where it's stored
+    uploaded_at = models.DateTimeField(auto_now_add=True)  # Timestamp of arrival
+    uploaded_by_user_id = models.IntegerField(null=True, blank=True)  # External user ID
+    uploaded_by_username = models.CharField(max_length=150, null=True, blank=True)  # External username
+    is_valid = models.BooleanField(default=True)  # Whether the file passed validation
+    validation_message = models.TextField(blank=True, null=True)  # Error or info message
+
+    class Meta:
+        db_table = 'Schedular_FileInstance'
+
+    def __str__(self):
+        return self.file_name
+
+
+# ========================================================
+# 5. RunStatusDetails
+# Tracks each execution of the run per client
+# ========================================================
+class RunStatus(models.TextChoices):
+    PENDING = "PENDING", "Pending"
+    RUNNING = "RUNNING", "Running"
+    SUCCESS = "SUCCESS", "Success"
+    FAILED = "FAILED", "Failed"
+    ABORT = "ABORT", "Abort"
+
+class RunStatusDetails(models.Model):
+    client = models.ForeignKey(ClientDetails, on_delete=models.CASCADE, related_name='code_module_runs')
+    run_id = models.CharField(max_length=100, unique=True)  # Unique identifier for the run
+    triggered_by_user_id = models.IntegerField(null=True, blank=True)  # External user ID
+    triggered_by_username = models.CharField(max_length=150, null=True, blank=True)  # External username
+    started_at = models.DateTimeField(auto_now_add=True)  # When the run started
+    ended_at = models.DateTimeField(null=True, blank=True)  # When the run ended
+    is_in_progress = models.BooleanField(default=True)  # Used to prevent concurrent runs
+    status = models.CharField(max_length=20, choices=RunStatus.choices, default=RunStatus.PENDING)  # Run status
+    notes = models.TextField(blank=True, null=True)  # Optional comments or logs
+
+    class Meta:
+        ordering = ['-started_at']
+        indexes = [
+            models.Index(fields=['client', 'is_in_progress']),
+            models.Index(fields=['run_id']),
+        ]
+        db_table = 'Schedular_RunStatusDetails'
+
+    def __str__(self):
+        return f"Run {self.run_id} for {self.client.name} [{self.status}]"
+
+
+# ========================================================
+# 6. ClientScriptDetails
+# Defines individual scripts that make up a code module
+# ========================================================
+class ClientScriptDetails(models.Model):
+    client = models.ForeignKey(ClientDetails, on_delete=models.CASCADE, related_name='scripts')
+    name = models.CharField(max_length=255)  # Script name
+    order = models.PositiveIntegerField()  # Execution order
+
+    class Meta:
+        unique_together = ('client', 'name')
+        ordering = ['order'],
+        db_table = 'Schedular_ClientScriptDetails'
+
+    def __str__(self):
+        return f"{self.name} for {self.client.name}"
+
+
+# ==========================================================
+# 7. ScriptExecutionStatus
+# Tracks execution status of each script within a module run
+# ==========================================================
+class ScriptStatus(models.TextChoices):
+    PENDING = "PENDING", "Pending"
+    RUNNING = "RUNNING", "Running"
+    SUCCESS = "SUCCESS", "Success"
+    FAILED = "FAILED", "Failed"
+    SKIPPED = "SKIPPED", "Skipped"
+    NOTSTARTED = "NOTSTARTED", "NotStarted"
+
+class ScriptExecutionStatus(models.Model):
+    script = models.ForeignKey(ClientScriptDetails, on_delete=models.CASCADE, related_name='runs')
+    code_module_run = models.ForeignKey(RunStatusDetails, on_delete=models.CASCADE, related_name='script_runs')
+    status = models.CharField(max_length=20, choices=ScriptStatus.choices, default=ScriptStatus.PENDING)
+    started_at = models.DateTimeField(null=True, blank=True)  # When script started
+    completed_at = models.DateTimeField(null=True, blank=True)  # When script ended
+    error_message = models.TextField(blank=True, null=True)  # If failed, store error
+    progress_percent = models.FloatField(default=0.0)  # Contribution to overall progress
+
+    class Meta:
+        db_table = 'Schedular_ScriptExecutionStatus'
+
+    def __str__(self):
+        return f"{self.script.name} [{self.status}]"
+
+
+# ========================================================
+# 8. ClientProgress
+# Aggregates progress for a full run
+# ========================================================
+class ClientProgress(models.Model):
+    code_module_run = models.OneToOneField(RunStatusDetails, on_delete=models.CASCADE, related_name='progress')
+    total_scripts = models.PositiveIntegerField()  # Total scripts expected
+    completed_scripts = models.PositiveIntegerField(default=0)  # Scripts completed
+    failed_scripts = models.PositiveIntegerField(default=0)  # Scripts failed
+    progress_percent = models.FloatField(default=0.0)  # Overall progress
+    last_updated = models.DateTimeField(auto_now=True)  # Timestamp of last update
+
+    class Meta:
+        db_table = 'Schedular_ClientProgress'
+
+    def __str__(self):
+        return f"Progress for {self.code_module_run.client.name} ({self.progress_percent:.2f}%)"
+        
+
+# ========================================================
+# 9. SchedularSettings
+# Stores Schedular Settings
+# ========================================================
+
+class SchedularSettings(models.Model):
+    parameter = models.CharField(max_length=100)
+    value = models.TextField(blank=True, null=True)  # Can store any simple value as string
+    json_value = models.JSONField(blank=True, null=True)  # Structured data
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'Schedular_Settings'
+
+    def __str__(self):
+        return f"{self.parameter} - {self.value} - {self.json_value}"
