@@ -90,7 +90,7 @@ class Command(BaseCommand):
             {"flag": "BOM_Order_Allocation_For_Transit_Buffer", "value": "0", "description": "BOM : 0 for FullOrderwise and 1 for Batchwise(Order qty should be in multiple of batchsize) and 2 for FullStockwise and 3 for Batchwise(Order qty need not to be in multiple of batchsize)"},
             {"flag": "BOM_Fg_Sfg_Conversion_Required", "value": "0", "description": "Reverse rationing"},
             {"flag": "SystemType", "value": "0", "description": "0-OnlyMTO, 1-OnlyMTA, 2-MTO_MTA"},
-            {"flag": "CloseOrdersFromUI", "value": "True", "description": "to enable order closing for ui-1"},
+            {"flag": "CloseOrdersFromUI", "value": "False", "description": "to enable order closing for ui-1"},
             {"flag": "SiteName", "value": "AmaraRaja", "description": "Site Name is used in DDQ Controller"},
             {"flag": "MaterialSOAllData", "value": "0", "description": "1- button enable, 0- button disable"},
             {"flag": "simulationEnable", "value": "disabled", "description": "enabled-simulationOn disabled-simulationOff"},
@@ -101,38 +101,34 @@ class Command(BaseCommand):
         ]
 
         created_count = 0
-        updated_count = 0
         skipped_count = 0
 
+        # FETCH KEYS OF EXISTING RECORDS FOR EFFICIENT LOOKUPS 
+        existing_flags = set(DBRSettings.objects.values_list('flag', flat=True))
+        self.stdout.write(f"  Found {len(existing_flags)} existing DBRSettings keys.")
+
+        # PREPARE NEW RECORDS IN-MEMORY ---
+        settings_to_create = []
         for item in data:
-            try:
-                existing = DBRSettings.objects.get(flag=item["flag"])
+            # If the flag already exists in the database, we skip it.
+            if item['flag'] in existing_flags:
+                skipped_count += 1
+                continue
+            # Entry does not exist, so we prepare it for creation 
+            settings_to_create.append(DBRSettings(**item))
 
-                changes = {}
-                if (existing.value or "") != item["value"]:
-                    changes["value"] = item["value"]
-                if (existing.description or "") != item["description"]:
-                    changes["description"] = item["description"]
+        # PERFORM A SINGLE BULK CREATE OPERATION 
+        if settings_to_create:
+            # Create all the new records in one database query.
+            created_objects = DBRSettings.objects.bulk_create(settings_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new DBRSettings.")
+        else:
+            self.stdout.write("  No new DBRSettings to create.")
 
-                if changes:
-                    for field, new_val in changes.items():
-                        old_val = getattr(existing, field)
-                        self.stdout.write(f'  - {field}: "{old_val}" → "{new_val}"')
-                        setattr(existing, field, new_val)
-                    existing.save()
-                    updated_count += 1
-                    logger.info(f'  Updated DBRSettings: {item["flag"]}')
-                else:
-                    skipped_count += 1
-                    logger.info(f'  Skipped DBRSettings: {item["flag"]} - no changes needed')
-
-            except DBRSettings.DoesNotExist:
-                DBRSettings.objects.create(**item)
-                created_count += 1
-                logger.info(f'  Created DBRSettings: {item["flag"]}')
-
+        # SHOW SUMMARY 
         self.stdout.write(
             self.style.SUCCESS(
-                f'DBRSettings: {created_count} created, {updated_count} updated, {skipped_count} skipped (no changes)'
+                f'DBRSettings: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )

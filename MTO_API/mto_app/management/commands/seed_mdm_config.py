@@ -63,7 +63,6 @@ class Command(BaseCommand):
         logger.info("Seeding MasterMapper...")
         
         created_count = 0
-        updated_count = 0
         skipped_count = 0
         
         data = [
@@ -73,78 +72,32 @@ class Command(BaseCommand):
             {'master_id': 504, 'master_name': 'Calendar', 'display_name': 'Calendar', 'is_valid': True}
         ]
 
+        # FETCH KEYS OF EXISTING RECORDS FOR EFFICIENT LOOKUPS 
+        existing_master_ids = set(MasterMapper.objects.values_list('master_id', flat=True))
+        self.stdout.write(f"  Found {len(existing_master_ids)} existing MasterMapper keys.")
+
+        mappers_to_create = []
         for item in data:
-            # Check if record exists first
-            try:
-                existing_mapper = MasterMapper.objects.get(master_id=item['master_id'])
-                # existing_mapper = MasterMapper.objects.get(id=item['id'])
-
-                # Compare existing values with new values to check if update is needed
-                needs_update = False
-                changes = []
-                
-                # Define the fields to compare
-                fields_to_check = {
-                    'master_name': item.get('master_name', ''),
-                    'display_name': item.get('display_name', ''),
-                    'is_valid': item.get('is_valid', True),
-                }
-                
-                # Check each field for changes
-                for field, new_value in fields_to_check.items():
-                    current_value = getattr(existing_mapper, field)
+            # If the master_id already exists in the database, we skip this item.
+            if item['master_id'] in existing_master_ids:
+                skipped_count += 1
+                continue
+            # Entry does not exist, so we prepare it for creation
+            mappers_to_create.append(MasterMapper(**item))
                     
-                    # Normalize string fields
-                    if isinstance(current_value, str):
-                        current_value = current_value.strip()
-                    if isinstance(new_value, str):
-                        new_value = new_value.strip()
-
-                    # Normalize boolean/int values ---
-                    if isinstance(current_value, bool) or isinstance(new_value, bool):
-                        current_value = bool(current_value)
-                        new_value = bool(new_value)
-                    if isinstance(current_value, int) and isinstance(new_value, bool):
-                        new_value = int(new_value)
-                    if isinstance(new_value, int) and isinstance(current_value, bool):
-                        current_value = int(current_value)
-                    
-                    # Compare after normalization
-                    if current_value != new_value:
-                        needs_update = True
-                        changes.append(f"{field}: '{current_value}' → '{new_value}'")
-                        setattr(existing_mapper, field, new_value)
-                
-                if needs_update:
-                    existing_mapper.save()
-                    updated_count += 1
-                    logger.info(f'  Updated MasterMapper: {existing_mapper.master_name} (ID: {existing_mapper.id})')
-                    for change in changes:
-                        self.stdout.write(f'    - {change}')
-                else:
-                    # Record exists and no changes needed
-                    skipped_count += 1
-                    logger.info(f'  Skipped MasterMapper: {existing_mapper.master_name} (ID: {existing_mapper.id}) - no changes needed')
-                    
-            except MasterMapper.DoesNotExist:
-                # Create new record only if it doesn't exist
-                MasterMapper.objects.create(
-                    # id=item['id'],
-                    master_id=item['master_id'],
-                    master_name=item['master_name'],
-                    display_name=item['display_name'],
-                    is_valid=item['is_valid']
-                )
-                                
-                created_count += 1
-                self.stdout.write(
-                    f'  Created MasterMapper: {item["master_name"]} (ID: {item["id"]})'
-                )
-        
-        # Show summary statistics
+        # PERFORM A SINGLE BULK CREATE OPERATION 
+        if mappers_to_create:
+            # Create all the new records in one database query.
+            created_objects = MasterMapper.objects.bulk_create(mappers_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new MasterMappers.")
+        else:
+            self.stdout.write("  No new MasterMappers to create.")
+            
+        # SHOW SUMMARY 
         self.stdout.write(
             self.style.SUCCESS(
-                f'MasterMapper: {created_count} created, {updated_count} updated, {skipped_count} skipped (no changes)'
+                f'MasterMapper: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )
 
@@ -153,7 +106,6 @@ class Command(BaseCommand):
             logger.info("Seeding MDMConfiguration...")
             
             created_count = 0
-            updated_count = 0
             skipped_count = 0
             
             data = [
@@ -211,95 +163,66 @@ class Command(BaseCommand):
                 {'display_name': 'Is Active', 'col_code': 'iv', 'table_field': 'is_valid', 'col_position': 23, 'visible': True, 'cell_alignment': 'center', 'is_valid': True, 'data_type': 'boolean', 'header': 'Is Active', 'master_mapper_id': 2},
             ]
 
+            # FETCH DATA FOR EFFICIENT LOOKUPS            
+            # Fetch all MasterMapper objects to resolve the foreign key relationship.
+            master_mappers_map = {mapper.id: mapper for mapper in MasterMapper.objects.all()}
+            self.stdout.write(f"  Fetched {len(master_mappers_map)} MasterMappers.")
+            
+            # Fetch the composite keys of all existing configs
+            existing_config_keys = set(
+                MDMConfiguration.objects.values_list('master_mapper_id', 'table_field')
+            )
+            self.stdout.write(f"  Found {len(existing_config_keys)} existing MDMConfiguration keys.")
+            
+            configs_to_create = []
             for item in data:
-                # First, verify the master_mapper exists
-                try:
-                    master_mapper = MasterMapper.objects.get(id=item['master_mapper_id'])
-                except MasterMapper.DoesNotExist:
+                lookup_key = (item['master_mapper_id'], item['table_field'])
+                
+                # If the key already exists in the database, we skip this item.
+                if lookup_key in existing_config_keys:
+                    skipped_count += 1
+                    continue
+            
+                # Entry does not exist, prepare it for creation       
+                master_mapper_obj = master_mappers_map.get(item['master_mapper_id'])
+                
+                # If the related MasterMapper doesn't exist, we can't create this config.
+                if not master_mapper_obj:
                     self.stdout.write(self.style.WARNING(
-                        f"Skipping config with col_code={item['col_code']} due to missing MasterMapper with master_id={item['master_mapper_id']}"
+                        f"  Skipping config with table_field='{item['table_field']}' because "
+                        f"MasterMapper with id={item['master_mapper_id']} was not found."
                     ))
                     continue
-
-                # Use the combination of master_mapper and col_code to find the record
-                try:
-                    existing_config = MDMConfiguration.objects.get(
-                        master_mapper=item['master_mapper_id'],
-                        table_field=item['table_field']
-                    )
-                    
-                    # Compare existing values with new values to check if an update is needed
-                    needs_update = False
-                    changes = []
-                    
-                    # Define the fields to compare
-                    fields_to_check = {
-                        'display_name': item.get('display_name', ''),
-                        'col_position': item.get('col_position', 0),
-                        'visible': item.get('visible', True),
-                        'cell_alignment': item.get('cell_alignment', ''),
-                        'is_valid': item.get('is_valid', True),
-                        'data_type': item.get('data_type', ''),
-                        'header': item.get('header', ''),
-                    }
-
-                    # Check if master_mapper needs to be updated
-                    if existing_config.master_mapper.id != master_mapper.id:
-                        needs_update = True
-                        changes.append(f"master_mapper: '{existing_config.master_mapper.id}' → '{master_mapper.id}'")
-                        existing_config.master_mapper = master_mapper
-                        
-                    # Check each field for changes
-                    for field, new_value in fields_to_check.items():
-                        current_value = getattr(existing_config, field)
-                        
-                        # Normalize strings by stripping whitespace before comparison
-                        if isinstance(current_value, str) and isinstance(new_value, str):
-                            if current_value.strip() != new_value.strip():
-                                needs_update = True
-                                changes.append(f"{field}: '{current_value}' → '{new_value}'")
-                                setattr(existing_config, field, new_value.strip())
-                        # For all other types, do a direct comparison
-                        elif current_value != new_value:
-                            needs_update = True
-                            changes.append(f"{field}: '{current_value}' → '{new_value}'")
-                            setattr(existing_config, field, new_value)
-                    
-                    if needs_update:
-                        existing_config.save()
-                        updated_count += 1
-                        logger.info(f"  Updated MDMConfiguration: {existing_config.display_name} (ID: {existing_config.id})")
-                        for change in changes:
-                            self.stdout.write(f'    - {change}')
-                    else:
-                        skipped_count += 1
-                        logger.info(f'  Skipped MDMConfiguration: {existing_config.display_name} (ID: {existing_config.id}) - no changes needed')
-                        
-                except MDMConfiguration.DoesNotExist:
-                    # Create a new record as it doesn't exist.
-                    new_config = MDMConfiguration.objects.create(
-                        master_mapper=master_mapper,
-                        col_code=item['col_code'],
+                # Create a new model instance (but DON'T save it to the DB yet).
+                configs_to_create.append(
+                    MDMConfiguration(
+                        master_mapper=master_mapper_obj,
                         display_name=item['display_name'],
+                        col_code=item['col_code'],
                         table_field=item['table_field'],
                         col_position=item['col_position'],
                         visible=item['visible'],
                         cell_alignment=item['cell_alignment'],
                         is_valid=item['is_valid'],
                         data_type=item['data_type'],
-                        header=item['header'],
+                        header=item['header']
                     )
-                    
-                    created_count += 1
-                    logger.info(f"  Created MDMConfiguration: {new_config.display_name} (ID: {new_config.id})")
-            
-            # Show summary statistics
-            if skipped_count > 0:
-                logger.info(f"{skipped_count} records skipped as they were already up-to-date.")
+                )
 
+            # PERFORM A SINGLE BULK CREATE OPERATION
+            created_count = 0
+            if configs_to_create:
+                # Create all the new records in one database query.
+                created_objects = MDMConfiguration.objects.bulk_create(configs_to_create)
+                created_count = len(created_objects)
+                self.stdout.write(f"  Bulk created {created_count} new MDMConfigurations.")
+            else:
+                self.stdout.write("  No new MDMConfigurations to create.")            
+
+            # SHOW SUMMARY
             self.stdout.write(
                 self.style.SUCCESS(
-                    f'MDMConfiguration: {created_count} created, {updated_count} updated, {skipped_count} skipped.'
+                    f'MDMConfiguration: {created_count} created, {skipped_count} skipped.'
                 )
             )     
             
@@ -308,7 +231,6 @@ class Command(BaseCommand):
         logger.info("Seeding TaskActionStatusMaster...")
 
         created_count = 0
-        updated_count = 0
         skipped_count = 0
 
         data = [
@@ -318,37 +240,33 @@ class Command(BaseCommand):
             {'task_status_id': 4, 'task_status_desc': 'Rejected'},
         ]
 
+        # FETCH KEYS OF EXISTING RECORDS 
+        existing_ids = set(TaskActionStatusMaster.objects.values_list('task_status_id', flat=True))
+        self.stdout.write(f"  Found {len(existing_ids)} existing TaskActionStatusMaster keys.")
+
+        #  PREPARE NEW RECORDS IN-MEMORY 
+        status_to_create = []
+
         for item in data:
-            try:
-                existing_status = TaskActionStatusMaster.objects.get(task_status_id=item['task_status_id'])
+            if item['task_status_id'] in existing_ids:
+                skipped_count += 1
+                continue
+            
+            status_to_create.append(TaskActionStatusMaster(**item))
 
-                # Check for updates
-                current_desc = (existing_status.task_status_desc or '').strip()
-                new_desc = (item['task_status_desc'] or '').strip()
+        # PERFORM A SINGLE BULK CREATE OPERATION 
+        created_count = 0
+        if status_to_create:
+            created_objects = TaskActionStatusMaster.objects.bulk_create(status_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new TaskActionStatusMaster records.")
+        else:
+            self.stdout.write("  No new TaskActionStatusMaster records to create.")
 
-                if current_desc != new_desc:
-                    existing_status.task_status_desc = new_desc
-                    existing_status.save()
-                    updated_count += 1
-                    logger.info(f'  Updated TaskActionStatusMaster: ID {item["task_status_id"]}')
-                    logger.info(f'    - task_status_desc: "{current_desc}" → "{new_desc}"')
-                else:
-                    skipped_count += 1
-                    logger.info(f'  Skipped TaskActionStatusMaster: ID {item["task_status_id"]} - no changes needed')
-
-            except TaskActionStatusMaster.DoesNotExist:
-                # Create only if not exists
-                TaskActionStatusMaster.objects.create(
-                    task_status_id=item['task_status_id'],
-                    task_status_desc=item['task_status_desc']
-                )
-                created_count += 1
-                logger.info(f'  Created TaskActionStatusMaster: ID {item["task_status_id"]}, Desc "{item["task_status_desc"]}"')
-
-        # Summary
+        # SHOW SUMMARY 
         self.stdout.write(
             self.style.SUCCESS(
-                f'TaskActionStatusMaster: {created_count} created, {updated_count} updated, {skipped_count} skipped (no changes)'
+                f'TaskActionStatusMaster: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )
 
@@ -357,7 +275,6 @@ class Command(BaseCommand):
         logger.info("Seeding TaskActionTypeMaster...")
 
         created_count = 0
-        updated_count = 0
         skipped_count = 0
 
         data = [
@@ -365,36 +282,33 @@ class Command(BaseCommand):
             {'action_type_id': 2, 'action_type_desc': 'Modify'},
             {'action_type_id': 3, 'action_type_desc': 'Delete'},
         ]
+        
+        # FETCH KEYS OF EXISTING RECORDS 
+        existing_ids = set(TaskActionTypeMaster.objects.values_list('action_type_id', flat=True))
+        self.stdout.write(f"  Found {len(existing_ids)} existing TaskActionTypeMaster keys.")
+
+        # PREPARE NEW RECORDS IN-MEMORY 
+        types_to_create = []
 
         for item in data:
-            try:
-                existing_type = TaskActionTypeMaster.objects.get(action_type_id=item['action_type_id'])
+            if item['action_type_id'] in existing_ids:
+                skipped_count += 1
+                continue
+            
+            types_to_create.append(TaskActionTypeMaster(**item))
 
-                # Normalize and compare descriptions
-                current_desc = (existing_type.action_type_desc or '').strip()
-                new_desc = (item['action_type_desc'] or '').strip()
+        # PERFORM A SINGLE BULK CREATE OPERATION
+        if types_to_create:
+            created_objects = TaskActionTypeMaster.objects.bulk_create(types_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new TaskActionTypeMaster records.")
+        else:
+            self.stdout.write("  No new TaskActionTypeMaster records to create.")
 
-                if current_desc != new_desc:
-                    existing_type.action_type_desc = new_desc
-                    existing_type.save()
-                    updated_count += 1
-                    logger.info(f'  Updated TaskActionTypeMaster: ID {item["action_type_id"]}')
-                    logger.info(f'    - action_type_desc: "{current_desc}" → "{new_desc}"')
-                else:
-                    skipped_count += 1
-                    logger.info(f'  Skipped TaskActionTypeMaster: ID {item["action_type_id"]} - no changes needed')
-
-            except TaskActionTypeMaster.DoesNotExist:
-                TaskActionTypeMaster.objects.create(
-                    action_type_id=item['action_type_id'],
-                    action_type_desc=item['action_type_desc']
-                )
-                created_count += 1
-                logger.info(f'  Created TaskActionTypeMaster: ID {item["action_type_id"]}, Desc "{item["action_type_desc"]}"')
-
+        # SHOW SUMMARY
         self.stdout.write(
             self.style.SUCCESS(
-                f'TaskActionTypeMaster: {created_count} created, {updated_count} updated, {skipped_count} skipped (no changes)'
+                f'TaskActionTypeMaster: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )
 
@@ -408,44 +322,34 @@ class Command(BaseCommand):
         ]
 
         created_count = 0
-        updated_count = 0
         skipped_count = 0
 
+        # FETCH KEYS OF EXISTING RECORDS
+        existing_types = set(CloseTypeMaster.objects.values_list('close_type', flat=True))
+        self.stdout.write(f"  Found {len(existing_types)} existing CloseTypeMaster keys.")
+
+        # PREPARE NEW RECORDS IN-MEMORY 
+        close_types_to_create = []
+
         for item in data:
-            try:
-                existing = CloseTypeMaster.objects.get(close_type=item["close_type"])
+            if item['close_type'] in existing_types:
+                skipped_count += 1
+                continue
+            
+            close_types_to_create.append(CloseTypeMaster(**item))
 
-                changes = {}
-                if (existing.close_type_code or '') != item["close_type_code"]:
-                    changes["close_type_code"] = item["close_type_code"]
-                if existing.is_valid != item["is_valid"]:
-                    changes["is_valid"] = item["is_valid"]
+        # PERFORM A SINGLE BULK CREATE OPERATION
+        created_count = 0
+        if close_types_to_create:
+            created_objects = CloseTypeMaster.objects.bulk_create(close_types_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new CloseTypeMaster records.")
+        else:
+            self.stdout.write("  No new CloseTypeMaster records to create.")
 
-                if changes:
-                    for field, new_val in changes.items():
-                        old_val = getattr(existing, field)
-                        self.stdout.write(
-                            f'  - {field}: "{old_val}" → "{new_val}"'
-                        )
-                        setattr(existing, field, new_val)
-                    existing.save()
-                    updated_count += 1
-                    logger.info(f'  Updated CloseTypeMaster: {item["close_type"]}')
-                else:
-                    skipped_count += 1
-                    logger.info(f'  Skipped CloseTypeMaster: {item["close_type"]} - no changes needed')
-
-            except CloseTypeMaster.DoesNotExist:
-                CloseTypeMaster.objects.create(
-                    close_type=item["close_type"],
-                    close_type_code=item["close_type_code"],
-                    is_valid=item["is_valid"]
-                )
-                created_count += 1
-                logger.info(f'  Created CloseTypeMaster: {item["close_type"]}')
-
+        # SHOW SUMMARY
         self.stdout.write(
             self.style.SUCCESS(
-                f'CloseTypeMaster: {created_count} created, {updated_count} updated, {skipped_count} skipped (no changes)'
+                f'CloseTypeMaster: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )

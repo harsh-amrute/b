@@ -105,7 +105,7 @@ class Command(BaseCommand):
                         }
                     }
                 ]
-                
+
                 self.seed_report_configuration(data)
 
                 self.stdout.write(self.style.SUCCESS("Seeding process for ReportConfiguration completed successfully."))
@@ -150,72 +150,28 @@ class Command(BaseCommand):
         logger.info("Seeding ReportConfiguration data...")
 
         created_count = 0
-        updated_count = 0
         skipped_count = 0
 
+        # Fetch the composite keys of all existing configs.
+        existing_config_keys = set(
+            ReportConfiguration.objects.values_list('report_name', 'flag')
+        )
+        self.stdout.write(f"  Found {len(existing_config_keys)} existing report configuration keys.")
+
+        # PREPARE NEW RECORDS IN-MEMORY
+        configs_to_create = []
+
         for item in data:
-            try:
-                # Use a composite key to find the existing record
-                existing = ReportConfiguration.objects.get(
-                    report_name=item["report_name"],
-                    flag=item["flag"]
-                )
+            lookup_key = (item["report_name"], item["flag"])
 
-                needs_update = False
-                changes = []
+            # If the key already exists in the database, we skip this item.
+            if lookup_key in existing_config_keys:
+                skipped_count += 1
+                continue
 
-                # Define the fields to compare (excluding the unique key fields)
-                fields_to_check = {
-                    'start': item.get('start', 0),
-                    'end': item.get('end', 0),
-                    'desc': item.get('desc', ''),
-                    'colors': item.get('colors', ''),
-                    'json_value': item.get('json_value')
-                }
-
-                # Check each field for changes
-                for field, new_value in fields_to_check.items():
-                    current_value = getattr(existing, field)
-
-                    # --- Normalize string fields ---
-                    if isinstance(current_value, str):
-                        current_value = current_value.strip()
-                    if isinstance(new_value, str):
-                        new_value = new_value.strip()
-
-                    # --- Normalize None vs empty string for desc field ---
-                    if field == 'desc':
-                        if current_value is None:
-                            current_value = ''
-                        if new_value is None:
-                            new_value = ''
-
-                    # --- Normalize None vs empty string for colors field ---
-                    if field == 'colors':
-                        if current_value is None:
-                            current_value = ''
-                        if new_value is None:
-                            new_value = ''
-
-                    # --- Compare after normalization ---
-                    if current_value != new_value:
-                        needs_update = True
-                        changes.append(f"{field}: {current_value} → {new_value}")
-                        setattr(existing, field, new_value)
-                
-                if needs_update:
-                    existing.save()
-                    updated_count += 1
-                    logger.info(f'  Updated: {existing.report_name} - {existing.flag}')
-                    for change in changes:
-                        logger.info(f'    - {change}')
-                else:
-                    # Record exists and no changes needed
-                    skipped_count += 1
-                    logger.info(f'  Skipped: {existing.report_name} - {existing.flag} (no changes needed)')
-
-            except ReportConfiguration.DoesNotExist:
-                ReportConfiguration.objects.create(
+            # Entry does not exist, so we prepare it for creation 
+            configs_to_create.append(
+                ReportConfiguration(
                     report_name=item['report_name'],
                     flag=item['flag'],
                     start=item.get('start', 0),
@@ -224,11 +180,21 @@ class Command(BaseCommand):
                     colors=item.get('colors', ''),
                     json_value=item.get('json_value')
                 )
-                created_count += 1
-                logger.info(f'  Created: {item["report_name"]} - {item["flag"]}')
+            )
 
+
+        # PERFORM A SINGLE BULK CREATE OPERATION 
+        if configs_to_create:
+            # Create all the new records in one database query.
+            created_objects = ReportConfiguration.objects.bulk_create(configs_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new report configurations.")
+        else:
+            self.stdout.write("  No new report configurations to create.")
+
+        # SHOW SUMMARY 
         self.stdout.write(
             self.style.SUCCESS(
-                f'ReportConfiguration: {created_count} created, {updated_count} updated, {skipped_count} skipped.'
+                f'ReportConfiguration: {created_count} created, {skipped_count} skipped.'
             )
         )

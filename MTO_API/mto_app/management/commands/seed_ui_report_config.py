@@ -1,4 +1,3 @@
-from asyncio.windows_events import NULL
 import logging
 from django.core.management.base import BaseCommand
 from mto_app.models import UIReportConfigurations, HeaderGroupingMaster
@@ -78,7 +77,7 @@ class Command(BaseCommand):
                     {'report_name': 'OrderRescheduling', 'col_code': 'ProductionBuffer', 'col_position': 4, 'header': 'Production Buffer', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'PdSz', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
                     {'report_name': 'OrderRescheduling', 'col_code': 'Route', 'col_position': 5, 'header': 'Route', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rnm', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'OrderRescheduling', 'col_code': 'DueDate', 'col_position': 6, 'header': 'Due Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'dd', 'header_grouping_id': None, 'data_type': 'date', 'is_color': False},
-                    {'report_name': 'OrderRescheduling', 'col_code': 'Reason', 'col_position': 7, 'header': 'Reason', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': None, 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
+                    # {'report_name': 'OrderRescheduling', 'col_code': 'Reason', 'col_position': 7, 'header': 'Reason', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': None, 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
 
                     # Procurement Planning Simulation
                     {'report_name': 'ProcurementPlanningSimulation', 'col_code': 'Colorpriority', 'col_position': 1, 'header': 'Color Priority', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cp', 'header_grouping_id': None, 'data_type': 'string', 'is_color': True},
@@ -332,7 +331,7 @@ class Command(BaseCommand):
 
                     # Simulate Fullkit
                     {'report_name': 'SimulateFullkit', 'col_code': 'ic', 'col_position': 0, 'header': 'NULL', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ic', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'SimulateFullkit', 'col_code': 'ColorPriority', 'col_position': 1, 'header': 'Color Priority', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cp', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'SimulateFullkit', 'col_code': 'ColorPriority', 'col_position': 1, 'header': 'Color Priority', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cp', 'header_grouping_id': None, 'data_type': 'string', 'is_color': True},
                     {'report_name': 'SimulateFullkit', 'col_code': 'OrderLineItem', 'col_position': 2, 'header': 'Order Line Item', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'oli', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'SimulateFullkit', 'col_code': 'OrderNumber', 'col_position': 3, 'header': 'Order Number', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'on', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'SimulateFullkit', 'col_code': 'ItemCode', 'col_position': 4, 'header': 'Item Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'item', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
@@ -425,6 +424,7 @@ class Command(BaseCommand):
                     {'report_name': 'DeptWiseReport', 'col_code': 'PONo.', 'col_position': 21, 'header': 'PO No.', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'PO_No', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'Price', 'col_position': 22, 'header': 'Price', 'visible': False, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Price', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'ItemGroup', 'col_position': 23, 'header': 'Item Group', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Itm_Grp', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'CustCode', 'col_position': 28, 'header': 'Cust Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Cust_Cd', 'header_grouping_id': None, 'data_type': 'string','is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'Plant', 'col_position': 30, 'header': 'Plant', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'pn', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'pending_ccr_qty', 'col_position': 45, 'header': 'Pending CCR Qty', 'visible': True, 'cell_alignment': 'right', 'value': None, 'short_col_code': 'pcq', 'header_grouping_id': 4, 'data_type': 'number', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'Remark History', 'col_position': 48, 'header': 'Remark History', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Rmk_Hstry', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
@@ -432,7 +432,7 @@ class Command(BaseCommand):
                     {'report_name': 'DeptWiseReport', 'col_code': 'Remark', 'col_position': 46, 'header': 'Remark', 'visible': True, 'cell_alignment': 'center', 'value': 'Rmk', 'short_col_code': 'r', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
                 ]
                                     
-                # Step 1: Seed main report configuration data
+                # Seed main report configuration data
                 self.seed_report_configs(report_configs_data)
                 
                 self.stdout.write(
@@ -476,119 +476,65 @@ class Command(BaseCommand):
         logger.info('Seeding report configuration data...')
         
         created_count = 0
-        updated_count = 0
         skipped_count = 0
+
+        # Fetch Header Groupings to resolve foreign keys from their names.
+        header_groupings_map = {hg.id: hg for hg in HeaderGroupingMaster.objects.all()}
+        logger.info(f"  Fetched {len(header_groupings_map)} header groupings.")
         
+        # Fetch the composite keys of all existing configs.
+        existing_config_keys = set(
+            UIReportConfigurations.objects.values_list('report_name', 'col_code')
+        )
+        logger.info(f"  Found {len(existing_config_keys)} existing report configuration keys.")
+
+        configs_to_create = []
         # Adding the header_grouping data
         for config_data in report_configs_data:
-            # Handle header_grouping if it's a string (lookup by name)
-            header_grouping = config_data.get('header_grouping_id')
-            if isinstance(header_grouping, str):
-                try:
-                    header_grouping = HeaderGroupingMaster.objects.get(name=header_grouping)
-                    config_data['header_grouping_id'] = header_grouping
-                except HeaderGroupingMaster.DoesNotExist:
-                    self.stdout.write(
-                        self.style.WARNING(
-                            f'HeaderGroupingMaster "{header_grouping}" not found. Setting to None.'
-                        )
+            lookup_key = (config_data['report_name'], config_data['col_code'])
+
+            # If the key already exists in the database, we skip it.
+            if lookup_key in existing_config_keys:
+                skipped_count += 1
+                continue
+            
+            # Resolve the Header Grouping foreign key object from its name.
+            hg_id = config_data.get('header_grouping_id')
+            header_grouping_obj = None
+            if isinstance(hg_id, int):
+                header_grouping_obj = header_groupings_map.get(hg_id)
+                if not header_grouping_obj:
+                    raise ValueError(
+                        f'Invalid header_grouping_id: "{hg_id}" not found. Halting process to trigger rollback.'
                     )
-                    config_data['header_grouping_id'] = None
+            # Create a new model instance (but DON'T save it to the DB yet).
+            new_config = UIReportConfigurations(
+                report_name=config_data['report_name'],
+                col_code=config_data['col_code'],
+                col_position=config_data.get('col_position', 0),
+                header=config_data.get('header', ''),
+                visible=config_data.get('visible', True),
+                cell_alignment=config_data.get('cell_alignment', ''),
+                value=config_data.get('value', ''),
+                short_col_code=config_data.get('short_col_code', ''),
+                header_grouping=header_grouping_obj,
+                data_type=config_data.get('data_type', ''),
+                is_color=config_data.get('is_color', False),
+            )
+            configs_to_create.append(new_config)
 
-            # Check if record exists first
-            try:
-                existing_config = UIReportConfigurations.objects.get(
-                    report_name=config_data['report_name'],
-                    col_code=config_data['col_code']
-                )
-                
-                # Compare existing values with new values to check if update is needed
-                needs_update = False
-                changes = []
-                
-                # Define the fields to compare
-                fields_to_check = {
-                    'col_position': config_data.get('col_position', 0),
-                    'header': config_data.get('header', ''),
-                    'visible': config_data.get('visible', True),
-                    'cell_alignment': config_data.get('cell_alignment', ''),
-                    'value': config_data.get('value', ''),
-                    'short_col_code': config_data.get('short_col_code', ''),
-                    'header_grouping_id': config_data.get('header_grouping_id'),
-                    'data_type': config_data.get('data_type', ''),
-                    'is_color': config_data.get('is_color', False),
-                }
-                
-                # Check each field for changes
-                for field, new_value in fields_to_check.items():
-                    current_value = getattr(existing_config, field)
-
-                    # --- Normalize string fields ---
-                    if isinstance(current_value, str):
-                        current_value = current_value.strip()
-                    if isinstance(new_value, str):
-                        new_value = new_value.strip()
-
-                    # --- Normalize None vs empty string for 'value' field ---
-                    if field == 'value':
-                        if current_value is None:
-                            current_value = ''
-                        if new_value is None:
-                            new_value = ''
-
-                    # --- Normalize boolean values ---
-                    if isinstance(current_value, bool) and isinstance(new_value, str):
-                        new_value = new_value.lower() in ['true', '1', 'yes']
-                    if isinstance(new_value, bool) and isinstance(current_value, str):
-                        current_value = current_value.lower() in ['true', '1', 'yes']
-
-                    # --- Normalize foreign key comparison ---
-                    if field == 'header_grouping_id':
-                        if current_value:
-                            current_value = current_value.id if hasattr(current_value, 'id') else current_value
-                        if new_value:
-                            new_value = new_value.id if hasattr(new_value, 'id') else new_value
-
-                    # --- Compare after normalization ---
-                    if current_value != new_value:
-                        needs_update = True
-                        changes.append(f"{field}: {current_value} → {new_value}")
-                        setattr(existing_config, field, new_value)
-                
-                if needs_update:
-                    existing_config.save()
-                    updated_count += 1
-                    logger.info(f'  Updated: {existing_config.report_name} - {existing_config.col_code}')
-                    for change in changes:
-                        logger.info(f'    - {change}')
-                else:
-                    # Record exists and no changes needed
-                    skipped_count += 1
-                    logger.info(f'  Skipped: {existing_config.report_name} - {existing_config.col_code} (no changes needed)')
-                    
-            except UIReportConfigurations.DoesNotExist:
-                # Create new record only if it doesn't exist
-                UIReportConfigurations.objects.create(
-                    report_name=config_data['report_name'],
-                    col_code=config_data['col_code'],
-                    col_position=config_data.get('col_position', 0),
-                    header=config_data.get('header', ''),
-                    visible=config_data.get('visible', True),
-                    cell_alignment=config_data.get('cell_alignment', ''),
-                    value=config_data.get('value', ''),
-                    short_col_code=config_data.get('short_col_code', ''),
-                    header_grouping=config_data.get('header_grouping'),
-                    data_type=config_data.get('data_type', ''),
-                    is_color=config_data.get('is_color', False),
-                )
-                
-                created_count += 1
-                logger.info(f'  Created: {config_data["report_name"]} - {config_data["col_code"]}')
+        if configs_to_create:
+            # Create all the new records in one database query.
+            created_objects = UIReportConfigurations.objects.bulk_create(configs_to_create)
+            created_count = len(created_objects)
+            logger.info(f"  Bulk created {created_count} new report configurations.")
+        else:
+            logger.info("  No new report configurations to create.")
 
         # Show summary statistics
         self.stdout.write(
             self.style.SUCCESS(
-                f'Report configs: {created_count} created, {updated_count} updated, {skipped_count} skipped (no changes)'
+                f'Report configs: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )
 
