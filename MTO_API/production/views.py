@@ -5842,9 +5842,14 @@ class CalculateFOLBasedDueDateView(APIView):
     )
     
     def post(self, request):
-        try:
+        # try:
             route_orders = request.data.get('routeData')
             order_details = route_orders['orders']
+
+            # This code will be used in phase-2
+
+            '''
+            
             new_route_ccr_ids = [item['ccrid'] for item in order_details[0]['ccrdetails']]
             ccr_details = {item['ccrid']: {'ccrgrp': item['ccrgrp'], 'pos': item['pos'], 'pcqty': item['pcQty'], 'ol': item['ol']} for item in order_details[0]['ccrdetails']}
            
@@ -5940,17 +5945,18 @@ class CalculateFOLBasedDueDateView(APIView):
                 clean_graph_data = pd.DataFrame(columns=expected_graph_data_columns).set_index('ccr_code')
 
             ccr_release_capacity = clean_graph_data.to_dict(orient='index')
+            '''
 
             ccr_fol_gap = get_ccr_fol_gap(order_details[0]['rid'], order_details[0]['ccrdetails'], order_details[0]['ok'])
             response = {}
-            response['due_date'] = {
-                'foldd' : fol_due_date,
-                'crdd' : customer_expected_date
-            }
-            response['graph_data'] = ccr_release_capacity
+            # response['due_date'] = {
+            #     'foldd' : fol_due_date,
+            #     'crdd' : customer_expected_date
+            # }
+            # response['graph_data'] = ccr_release_capacity
             response['ccr_fol_gap'] = ccr_fol_gap
             return api_response(msg='Fol based due date calculated based on new route successfully', data=response, status_code=status.HTTP_200_OK)
-        except Exception as e:
-            logger.error(f'Exception has occurred due to {str(e)}')
-            return api_response({'msg': f'Exception has occurred in the Fol based due date calculation view, due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        # except Exception as e:
+        #     logger.error(f'Exception has occurred due to {str(e)}')
+        #     return api_response({'msg': f'Exception has occurred in the Fol based due date calculation view, due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 

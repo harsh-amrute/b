@@ -1959,83 +1959,99 @@ def compare_ccr_routes(prev_details, new_details):
         else:
             unchanged.append(new)
 
-    # Detect reordering: same CCRs (ccrid + ccrgrp) but different positions
-    def ccr_signature(ccr):
-        return (ccr.get('ccrid'), ccr.get('ccrgrp'))
-
-    prev_order = [ccr_signature(ccr) for ccr in prev_details]
-    new_order = [ccr_signature(ccr) for ccr in new_details]
-
-    reordered = sorted(prev_order) == sorted(new_order) and prev_order != new_order
 
     return {
         'added': added,
         'removed': removed,
         'replaced': replaced,
         'unchanged': unchanged,
-        'reordered': reordered
     }
 
-def get_ccr_details_for_route(route_id):
+def get_ccr_details_for_route(route_id,order_key):
     # Step 1: Fetch RouteDetails efficiently
-    route_details_qs = RouteDetails.objects.filter(route_id=route_id).select_related(
-        'ccr', 'ccr_grp'
+    route_details_qs = RouteDetails.objects.filter(route_id=route_id).values(
+        "ccr_id", "ccr_grp_id", "position"
     )
 
     # Step 2: Fetch LineCCRDetails for this route
-    line_ccr_qs = LineCCRDetails.objects.filter(route_id=route_id).select_related('ccr')
+    line_ccr_qs = LineCCRDetails.objects.filter(
+        route_id=route_id, order_id=order_key
+    ).values("ccr_id", "pending_ccr_qty", "order_load")
 
     # Step 3: Build a lookup for LineCCRDetails by CCR ID
-    line_ccr_map = {
-        lcd.ccr_id: lcd for lcd in line_ccr_qs
-    }
+    line_ccr_map = {lcd["ccr_id"]: lcd for lcd in line_ccr_qs}
 
     # Step 4: Construct the output
     ccrdetails = []
     for rd in route_details_qs:
-        lcd = line_ccr_map.get(rd.ccr_id)
-
+        lcd = line_ccr_map.get(rd["ccr_id"], {})
         ccrdetails.append({
-            "ccrid": rd.ccr_id,
-            "ccrgrp": rd.ccr_grp_id,
-            "pcQty": float(lcd.pending_ccr_qty) if lcd and lcd.pending_ccr_qty is not None else 0,
-            "pos": str(rd.position),
-            "ol": float(lcd.order_load) if lcd and lcd.order_load is not None else 0
+            "ccrid": rd["ccr_id"],
+            "ccrgrp": rd["ccr_grp_id"],
+            "pcQty": float(lcd.get("pending_ccr_qty") or 0),
+            "pos": str(rd["position"]),
+            "ol": float(lcd.get("order_load") or 0)
         })
-
     return ccrdetails
 
 
-def adjust_order_loads_and_fol(order_id, removed_ccrs, added_ccrs):
-    removed_ccr_fol_gap = {}
-    added_ccr_order_load = {}
+def adjust_order_loads_and_fol(order_id, old_ccrs, new_ccrs):
+    old_ccr_fol_gaps = []
+    new_ccr_order_load = {}
 
-    # Handle removed CCRs
-    for ccr in removed_ccrs:
-        ccr_id = ccr.get('ccrid')
-        line_ccr = LineCCRDetails.objects.get(order_id=order_id, ccr_id=ccr_id)
-        master_ccr = CCRMaster.objects.get(ccr_id=ccr_id)
-        fol_data = FOL_Data.objects.get(ccr_id=ccr_id)
+    # Collect all ccr_ids we need
+    old_ids = [ccr['ccrid'] for ccr in old_ccrs]
+    new_ids = [ccr['ccrid'] for ccr in new_ccrs]
+    all_ids = set(old_ids + new_ids)
 
-        if line_ccr.order_load and master_ccr.working_hours_per_day:
-            fol_gap = line_ccr.order_load / master_ccr.working_hours_per_day
-            fol_data.fol_in_days = max(Decimal('0.00'), fol_data.fol_in_days - fol_gap)
-            removed_ccr_fol_gap[line_ccr.ccr.ccr_name] = round(fol_gap, 2)
+    # Fetch masters and fol_data in bulk
+    ccrs_data = CCRMaster.objects.filter(ccr_id__in=all_ids)
+    fol_data = FOL_Data.objects.filter(ccr_id__in=all_ids).select_related("ccr")
 
-    # Handle added CCRs
-    for ccr in added_ccrs:
-        ccr_id = ccr.get('ccrid')
-        line_ccr = LineCCRDetails.objects.get(order_id=order_id, ccr_id=ccr_id)
-        fol_data = FOL_Data.objects.get(ccr_id=ccr_id)
+    ccrs_map = {ccr.ccr_id: ccr for ccr in ccrs_data}
+    fol_map = {fol.ccr_id: fol for fol in fol_data}
 
-        increase = line_ccr.order_load
+    # Handle old CCRs
+    for ccr in old_ccrs:
+        ccr_id = ccr['ccrid']
+        master_ccr = ccrs_map.get(ccr_id)
+        fol_data = fol_map.get(ccr_id)
+
+        if not master_ccr or not fol_data:
+            continue
+
+        ol = ccr.get('ol')
+        whpd = master_ccr.working_hours_per_day
+        if ol is not None and whpd not in (None, 0):
+            fol_gap = Decimal(str(ol)) / whpd
+            # fol_data.fol_in_days = max(Decimal('0.00'), fol_data.fol_in_days - fol_gap)
+            old_ccr_fol_gaps.append({
+                'ccr_name': master_ccr.ccr_name,
+                'ccr_id': master_ccr.ccr_id,
+                'gap': round(fol_gap, 2)
+            })
+
+    # Handle new CCRs
+    for ccr in new_ccrs:
+        ccr_id = ccr['ccrid']
+        fol_data = fol_map.get(ccr_id)
+
+        if not fol_data:
+            continue
+
+        increase = Decimal(str(ccr.get('ol', 0)))
         fol_data.fol_in_days += increase
-        added_ccr_order_load[line_ccr.ccr.ccr_name] = round(increase, 2)
-    return removed_ccr_fol_gap, added_ccr_order_load
+        new_ccr_order_load[fol_data.ccr.ccr_name] = round(increase, 2)
+        
+    return old_ccr_fol_gaps, new_ccr_order_load
 
 
 def get_ccr_fol_gap(route_id, new_ccr_details, order_key):
-    prev_ccr_details = get_ccr_details_for_route(route_id)
+    prev_ccr_details = get_ccr_details_for_route(route_id,order_key)
     update_route_ccr_details = compare_ccr_routes(prev_ccr_details, new_ccr_details)
-    removed_ccr_fol_gap, added_ccr_order_load = adjust_order_loads_and_fol(order_key, removed_ccrs=update_route_ccr_details['removed'], added_ccrs=update_route_ccr_details['added'])
+    replaced_ccr = update_route_ccr_details['replaced']
+    old_ccrs = [old for _, old, _ in replaced_ccr]
+    new_ccrs = [new for _, _, new in replaced_ccr]
+
+    removed_ccr_fol_gap, added_ccr_order_load = adjust_order_loads_and_fol(order_key, old_ccrs, new_ccrs)
     return removed_ccr_fol_gap
