@@ -7,7 +7,7 @@ from mto_app.models import (BatchwiseOrderAllocation, BatchwiseProductionCompone
 CCRMaster, CCRUtilizationHistory, CalculateBOMRequirement, CalculateProductionBOMRequirement, CloseTypeMaster, EcoStock, ExcludedOrders, FOL_Data, CCRItemTypeMapping, BufferItemTypeMapping, FreeRMStock, MTAStockGITData, OrderData, OrderBufferMapping ,
 DDQChangesLog, OrderHistory,BatchwiseComponentAllocation,ComputedOrderAttributes,BufferMaster,RouteMaster, SimulationConfiguration, LineCCRDetails,CCRGroupMaster,RouteDetails,ItemMaster,
 DailyWorkingCalendar,ItemDeptMapping,MasterItemProductionBatchsize,Order_WIPDetails,DBRSettings,DeptMaster,BMReportRemarks,OverallBMReport,CustomerMaster,ComputedLineAttributes,
-ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails,BMReportAnalytics,PlantMaster, ProjectionOrder)
+ClosedOrders, AllocationSequence,Closed_Order_WIPDetails,OrderBatchDetails,BMReportAnalytics,PlantMaster, ProjectionOrder, OrderwiseFolGap)
 import logging
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
@@ -17,7 +17,7 @@ from mto_app.common.commonfunctions import (ExcelExportData, api_response, Custo
 filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, 
 getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data,CustomExcelExport,
 getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data, validate_ccr_mappings,
-ccr_processing_errors, get_fol_data_by_ccrids, get_latest_working_day_lno, get_order_buffer_data, get_fol_data, get_ccr_fol_gap)
+ccr_processing_errors, get_fol_data_by_ccrids, get_latest_working_day_lno, get_order_buffer_data, get_fol_data, get_ccr_fol_gap,get_ccr_fol_gap_mapping)
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists, DecimalField
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -1234,13 +1234,86 @@ class AssignRouteView(APIView):
                     update_order_wip_data_request.data['order_keys'] = order_keys
                     update_order_wip_data_response = update_order_wip_data_view.put(request=update_order_wip_data_request)
                     if update_order_wip_data_response.status_code != status.HTTP_200_OK:
-                        raise Exception("Order WIP Data updation failed")   
+                        raise Exception("Order WIP Data updation failed") 
+
+                    update_fol_data_view = SaveFolGapAndUpdateFolDataView()
+                    update_fol_data_request = request
+                    update_fol_data_response = update_fol_data_view.put(request=update_fol_data_request)
+                    if update_fol_data_response.status_code != status.HTTP_200_OK:
+                        raise Exception("fol data updation failed") 
 
             return api_response(msg='The Route has been assigned to the orders', status_code=status.HTTP_200_OK)
 
         except Exception as e:
             logger.error(f'Exception has occurred due to {str(e)}')
             return api_response({'msg': f'Exception has occurred in the assign route view due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class SaveFolGapAndUpdateFolDataView(APIView):
+    def put(self, request):
+        try:
+            route_orders = request.data.get('routeData')
+            order_details = route_orders['orders']
+            if not order_details:
+                return api_response({'msg': "No order details provided"}, status_code=status.HTTP_400_BAD_REQUEST)
+
+            order_key = order_details[0].get('ok')
+            ccr_fol_gap = order_details[0].get('ccr_fol_gap',[])
+            ccr_order_load= order_details[0].get('ccr_order_load',[])
+
+            # Collect all CCR ids
+            all_ccr_ids = {d.get("ccr_id") for d in (ccr_fol_gap + ccr_order_load)}
+
+            order_instance = OrderData.objects.filter(order_key=order_key).first()
+            if not order_instance:
+                return api_response({"msg": "Order not found"}, status_code=status.HTTP_404_NOT_FOUND)
+
+            ccr_instances = CCRMaster.objects.in_bulk(all_ccr_ids, field_name="ccr_id")
+            fol_data_dict = FOL_Data.objects.filter(ccr_id__in=all_ccr_ids).in_bulk(field_name="ccr_id")
+
+            new_orderwise_folgap_records = []
+            fol_data_to_be_updated = []
+
+            for data in ccr_fol_gap:
+                ccr_id = data.get("ccr_id")
+                gap = Decimal(str(data.get("gap", "0")))
+
+                OrderwiseFolGap.objects.filter(order_key=order_instance,ccr_id =ccr_id).delete()
+
+                new_orderwise_folgap_records.append(
+                    OrderwiseFolGap(
+                        order_key=order_instance,
+                        ccr=ccr_instances.get(ccr_id),
+                        fol_gap=gap,
+                    )
+                )
+
+                fol_instance = fol_data_dict.get(data['ccr_id'])
+                if fol_instance:
+                    fol_instance.fol_in_days -= gap
+                    fol_data_to_be_updated.append(fol_instance)
+                   
+            for data in ccr_order_load:
+                ccr_id = data.get("ccr_id")
+                order_load = Decimal(str(data.get("order_load", "0")))
+
+                fol_instance = fol_data_dict.get(data['ccr_id'])
+                if fol_instance:
+                    fol_instance.fol_in_days += order_load
+                    fol_data_to_be_updated.append(fol_instance)
+            
+            with transaction.atomic():
+                if new_orderwise_folgap_records:
+                    OrderwiseFolGap.objects.bulk_create(new_orderwise_folgap_records)
+                if fol_data_to_be_updated:
+                    FOL_Data.objects.bulk_update(fol_data_to_be_updated,['fol_in_days'])
+
+            logger.info(f"Updated fol gap for order {order_key}")
+            return api_response(msg='FOL gap and FOL data updated successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f'Exception has occurred in SaveFolGapAndUpdateFolDataView due to {str(e)}')
+            return api_response({'msg': f'Exception has occurred in saving fol gap due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class AssignDueDateView(APIView):
@@ -2153,6 +2226,7 @@ class DynamicReleaseView(APIView):
     def put(self,request):
         return self.getdynamicrelease(request,method = 'PUT')
 
+    '''
     def getWipDataForOrders(self,order_data, wip_order_keys , batchwise_production_allocation , route_details):
         try:
             order_data = order_data.filter(order_key__in = wip_order_keys)
@@ -2206,8 +2280,29 @@ class DynamicReleaseView(APIView):
         except Exception as e:
             logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+    '''
     
+    def getWipDataForOrders(self, wip_order_keys):
+        try:
+            # Join LineCCRDetails with CCRMaster and fetch only required fields
+            line_ccr_details = (
+                LineCCRDetails.objects.filter(order_id__in=wip_order_keys).values("order__order_key","ccr__ccr_code", "order_load")  # FK join
+            )
 
+            result = {}
+            for data in line_ccr_details:
+                if data['ccr__ccr_code'] not in result:
+                    result[data['ccr__ccr_code']] = data['order_load']
+                else:
+                    result[data['ccr__ccr_code']] += data['order_load'] 
+            logger.info('Fetched the wip data for orders')
+            
+            return api_response(data = result,msg='WIP data for orders',status_code=status.HTTP_200_OK)
+        
+        except Exception as e:
+            logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
+            return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST) 
+    
     def getdynamicrelease(self,request,method = 'GET'):
         try:
             headers = None
@@ -2270,8 +2365,19 @@ class DynamicReleaseView(APIView):
                 merged = fol_df.merge(route_df,how='left',on='ccr',suffixes=('', '_route'))
                 merged['stpl_in_days'] = merged['stpl_in_days'].fillna(0)
                 clean = (merged.drop_duplicates(subset='ccr__ccr_code', keep='first').set_index('ccr__ccr_code').rename(columns={'ccr__ccr_code_route': 'ccr_code','ccr__cumulative_wip_limit': 'limit',
-                    'ccr__ccr_name_route': 'ccr_n','stpl_in_days': 'wip'})[['ccr_code', 'limit', 'ccr_n', 'wip']])
+                    'ccr__ccr_name_route': 'ccr_name','stpl_in_days': 'wip'})[['ccr_code', 'limit', 'ccr_name', 'wip']])
                 ccr_release_capacity = clean.to_dict(orient='index')    
+ 
+                # Add fol_gap per CCR
+                ccr_fol_gap_mapping = get_ccr_fol_gap_mapping()
+                for ccr_code, row in ccr_release_capacity.items():
+                    # match CCR by code → need CCR ID mapping
+                    ccr_id = route_df.loc[route_df['ccr__ccr_code'] == ccr_code, 'ccr'].values
+                    if len(ccr_id) > 0:
+                        row['fol_gap'] = ccr_fol_gap_mapping.get(ccr_id[0], Decimal('0.00'))
+                    else:
+                        row['fol_gap'] = Decimal('0.00')
+                    
                 return api_response(data=ccr_release_capacity, msg='Data for graph', status_code=status.HTTP_200_OK)
             
             batch_size_for_item_code = MasterItemProductionBatchsize.objects.filter(item_code__in = [data['item__item_code'] for data in order_data]).values('item_code','batch_size')
@@ -3966,11 +4072,15 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     balanced = []
                     route_load_map = {'ov' : [],'un' : [],'ba' : []}
 
+                    ccr_fol_gap_mapping = get_ccr_fol_gap_mapping()
+
                     for ccr_id, data in ccr_data_dict.items():
                         allowed_full_kits = data.get('allowed_full_kits', 0)
                         cumulative_wip_limit = data.get('cumulative_wip_limit', 0)
                         stpl_in_days = data.get('stpl_in_days', 0)
                         route = data.get('route',None)
+                        data['fol_gap'] = ccr_fol_gap_mapping.get(ccr_id,Decimal('0.00'))
+
 
                         if allowed_full_kits == 0:
                             continue 
@@ -3994,7 +4104,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                             balanced.append(data)
                             route_load_map['ba'].append(ccr_id)
                            
-
+                    
                     graphdata['underloaded'] = underloaded
                     graphdata['overloaded'] = overloaded
                     graphdata['balanced'] = balanced
@@ -5842,14 +5952,13 @@ class CalculateFOLBasedDueDateView(APIView):
     )
     
     def post(self, request):
-        # try:
+        try:
             route_orders = request.data.get('routeData')
             order_details = route_orders['orders']
 
             # This code will be used in phase-2
 
             '''
-            
             new_route_ccr_ids = [item['ccrid'] for item in order_details[0]['ccrdetails']]
             ccr_details = {item['ccrid']: {'ccrgrp': item['ccrgrp'], 'pos': item['pos'], 'pcqty': item['pcQty'], 'ol': item['ol']} for item in order_details[0]['ccrdetails']}
            
@@ -5947,7 +6056,7 @@ class CalculateFOLBasedDueDateView(APIView):
             ccr_release_capacity = clean_graph_data.to_dict(orient='index')
             '''
 
-            ccr_fol_gap = get_ccr_fol_gap(order_details[0]['rid'], order_details[0]['ccrdetails'], order_details[0]['ok'])
+            ccr_fol_gap, ccr_order_load = get_ccr_fol_gap(order_details[0]['rid'], order_details[0]['ccrdetails'], order_details[0]['ok'])
             response = {}
             # response['due_date'] = {
             #     'foldd' : fol_due_date,
@@ -5955,8 +6064,9 @@ class CalculateFOLBasedDueDateView(APIView):
             # }
             # response['graph_data'] = ccr_release_capacity
             response['ccr_fol_gap'] = ccr_fol_gap
+            response['ccr_order_load'] = ccr_order_load
             return api_response(msg='Fol based due date calculated based on new route successfully', data=response, status_code=status.HTTP_200_OK)
-        # except Exception as e:
-        #     logger.error(f'Exception has occurred due to {str(e)}')
-        #     return api_response({'msg': f'Exception has occurred in the Fol based due date calculation view, due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        except Exception as e:
+            logger.error(f'Exception has occurred due to {str(e)}')
+            return api_response({'msg': f'Exception has occurred in the Fol based due date calculation view, due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 

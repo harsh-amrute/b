@@ -23,6 +23,7 @@ from django.http import JsonResponse
 from rest_framework.utils.urls import remove_query_param,replace_query_param
 import polars as pl
 from collections import defaultdict
+from django.db.models import Sum
 
 logger = logging.getLogger(__name__)
 
@@ -1997,7 +1998,7 @@ def get_ccr_details_for_route(route_id,order_key):
 
 def adjust_order_loads_and_fol(order_id, old_ccrs, new_ccrs):
     old_ccr_fol_gaps = []
-    new_ccr_order_load = {}
+    new_ccr_order_load = []
 
     # Collect all ccr_ids we need
     old_ids = [ccr['ccrid'] for ccr in old_ccrs]
@@ -2024,11 +2025,10 @@ def adjust_order_loads_and_fol(order_id, old_ccrs, new_ccrs):
         whpd = master_ccr.working_hours_per_day
         if ol is not None and whpd not in (None, 0):
             fol_gap = Decimal(str(ol)) / whpd
-            # fol_data.fol_in_days = max(Decimal('0.00'), fol_data.fol_in_days - fol_gap)
             old_ccr_fol_gaps.append({
-                'ccr_name': master_ccr.ccr_name,
-                'ccr_id': master_ccr.ccr_id,
-                'gap': round(fol_gap, 2)
+                'ccrname': master_ccr.ccr_name,
+                'ccrid': master_ccr.ccr_id,
+                'fol_gap': round(fol_gap, 2)
             })
 
     # Handle new CCRs
@@ -2040,9 +2040,12 @@ def adjust_order_loads_and_fol(order_id, old_ccrs, new_ccrs):
             continue
 
         increase = Decimal(str(ccr.get('ol', 0)))
-        fol_data.fol_in_days += increase
-        new_ccr_order_load[fol_data.ccr.ccr_name] = round(increase, 2)
-        
+        new_ccr_order_load.append({
+            'ccrname' : fol_data.ccr.ccr_name,
+            'ccrid' : fol_data.ccr.ccr_id,
+            'order_load' :  round(increase, 2)
+        }) 
+
     return old_ccr_fol_gaps, new_ccr_order_load
 
 
@@ -2054,4 +2057,27 @@ def get_ccr_fol_gap(route_id, new_ccr_details, order_key):
     new_ccrs = [new for _, _, new in replaced_ccr]
 
     removed_ccr_fol_gap, added_ccr_order_load = adjust_order_loads_and_fol(order_key, old_ccrs, new_ccrs)
-    return removed_ccr_fol_gap
+    return removed_ccr_fol_gap, added_ccr_order_load
+
+
+def get_ccr_fol_gap_mapping():
+    overall_bm_report_data_ids = (
+        OverallBMReport.objects
+        .filter(close_type_id__isnull=False)
+        .values_list('order_key_id', flat=True)
+    )
+
+    # Get fol_gap summed by CCR 
+    ccr_fol_gap_data = (
+        OrderwiseFolGap.objects
+        .exclude(order_key_id__in=overall_bm_report_data_ids)
+        .values('ccr_id')
+        .annotate(total_fol_gap=Sum('fol_gap'))
+    )
+    
+    ccr_fol_gap_mapping = {
+        row['ccr_id']: row['total_fol_gap'] for row in ccr_fol_gap_data
+    }
+
+    return ccr_fol_gap_mapping
+

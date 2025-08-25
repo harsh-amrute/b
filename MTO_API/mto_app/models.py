@@ -3104,3 +3104,17 @@ class KitAllocation(models.Model):
     def clean(self):
         if not BatchwiseComponentAllocation.objects.filter(col1=self.order_id, col2=self.line_item, col3=self.plant_code).exists():
             raise ValidationError("This group (order_id, line_item, plant_code) is not registered in BatchwiseComponentAllocation.")
+
+# ========================================================
+# OrderwiseFolGap
+# ========================================================
+class OrderwiseFolGap(models.Model):
+    order_key = models.ForeignKey(OrderData, on_delete=models.CASCADE, related_name='fol_gap_order_key')
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='fol_gap_master_ccr')
+    fol_gap = models.DecimalField(max_digits=13, decimal_places=2,default = Decimal('0.00'))
+
+    class Meta:
+        db_table = 'Orderwise_Fol_Gap'
+        constraints = [
+            models.UniqueConstraint(fields=['order_key', 'ccr'], name='master_order_ccr_pkey')
+        ]

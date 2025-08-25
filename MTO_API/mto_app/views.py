@@ -3,7 +3,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 
 from .serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
-from .common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data, ePageName
+from .common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data,get_ccr_fol_gap_mapping, ePageName
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F, Max
@@ -554,6 +554,12 @@ class FOLDataView(APIView):
         try:
             fol_data = FOL_Data.objects.annotate(ccrId=F('ccr__ccr_id'),fol_ed=F('fol_end_date'),ocu=F('occupied_qty_in_units'),ocm=F('occupied_qty_in_mins'),fol=F('fol_in_days'),stpl=F('stpl_in_days')).values('ccrId','fol_ed','ocu','ocm','fol','stpl')
             data = {data['ccrId'] : data for data in fol_data}
+
+            # Fetch fol_gap mapping
+            ccr_fol_gap_mapping = get_ccr_fol_gap_mapping()
+            for ccr_id, row in data.items():
+                row['fol_gap'] = ccr_fol_gap_mapping.get(ccr_id, Decimal('0.00'))
+            
             if data:
                 logger.info("FOL data fetched")
                 return api_response(data=data, msg="FOL data fetched successfully", status_code=status.HTTP_200_OK)
