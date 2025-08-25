@@ -3143,7 +3143,6 @@ class FileRequirement(models.Model):
     expected_extension = models.CharField(max_length=10)  # e.g., .csv, .json
     source = models.CharField(max_length=10, choices=FileSource.choices)  # Where the file comes from
     is_mandatory = models.BooleanField(default=True)  # Whether the file is required to run the module
-    expected_count = models.PositiveIntegerField(default=1)  # Number of files expected
 
     class Meta:
         unique_together = ('client', 'name', 'source')
