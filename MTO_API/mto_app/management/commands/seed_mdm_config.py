@@ -11,6 +11,10 @@ class Command(BaseCommand):
     def handle(self, *args, **kwargs):
         try:
             with transaction.atomic():
+                self.stdout.write(
+                    self.style.SUCCESS('Starting MDM Configuration seeding...')
+                )
+
                 if self.check_seeding_status():
                     return
 
@@ -22,7 +26,7 @@ class Command(BaseCommand):
                 self.seed_task_action_type_master()
                 self.seed_close_type_master()
 
-                self.stdout.write(self.style.SUCCESS("Seeding process completed."))
+                self.stdout.write(self.style.SUCCESS("Seeding process for MDM Configuration completed."))
 
         except Exception as e:
             self.stdout.write(self.style.ERROR(f"Seeding failed. Rolled back all changes. Error: {str(e)}"))
@@ -73,13 +77,14 @@ class Command(BaseCommand):
         ]
 
         # FETCH KEYS OF EXISTING RECORDS FOR EFFICIENT LOOKUPS 
-        existing_master_ids = set(MasterMapper.objects.values_list('master_id', flat=True))
+        existing_master_ids = set(MasterMapper.objects.values_list('master_id', 'master_name'))
         self.stdout.write(f"  Found {len(existing_master_ids)} existing MasterMapper keys.")
 
         mappers_to_create = []
         for item in data:
+            lookup_key = (item['master_id'] ,item['master_name'])
             # If the master_id already exists in the database, we skip this item.
-            if item['master_id'] in existing_master_ids:
+            if lookup_key in existing_master_ids:
                 skipped_count += 1
                 continue
             # Entry does not exist, so we prepare it for creation
@@ -170,13 +175,13 @@ class Command(BaseCommand):
             
             # Fetch the composite keys of all existing configs
             existing_config_keys = set(
-                MDMConfiguration.objects.values_list('master_mapper_id', 'table_field')
+                MDMConfiguration.objects.values_list('master_mapper_id', 'col_code')
             )
             self.stdout.write(f"  Found {len(existing_config_keys)} existing MDMConfiguration keys.")
             
             configs_to_create = []
             for item in data:
-                lookup_key = (item['master_mapper_id'], item['table_field'])
+                lookup_key = (item['master_mapper_id'], item['col_code'])
                 
                 # If the key already exists in the database, we skip this item.
                 if lookup_key in existing_config_keys:
@@ -189,7 +194,7 @@ class Command(BaseCommand):
                 # If the related MasterMapper doesn't exist, we can't create this config.
                 if not master_mapper_obj:
                     self.stdout.write(self.style.WARNING(
-                        f"  Skipping config with table_field='{item['table_field']}' because "
+                        f"  Skipping config with col_code='{item['col_code']}' because "
                         f"MasterMapper with id={item['master_mapper_id']} was not found."
                     ))
                     continue
@@ -210,7 +215,6 @@ class Command(BaseCommand):
                 )
 
             # PERFORM A SINGLE BULK CREATE OPERATION
-            created_count = 0
             if configs_to_create:
                 # Create all the new records in one database query.
                 created_objects = MDMConfiguration.objects.bulk_create(configs_to_create)
@@ -241,14 +245,15 @@ class Command(BaseCommand):
         ]
 
         # FETCH KEYS OF EXISTING RECORDS 
-        existing_ids = set(TaskActionStatusMaster.objects.values_list('task_status_id', flat=True))
+        existing_ids = set(TaskActionStatusMaster.objects.values_list('task_status_id', 'task_status_desc'))
         self.stdout.write(f"  Found {len(existing_ids)} existing TaskActionStatusMaster keys.")
 
         #  PREPARE NEW RECORDS IN-MEMORY 
         status_to_create = []
 
         for item in data:
-            if item['task_status_id'] in existing_ids:
+            lookup_key = (item['task_status_id'], item['task_status_desc'])
+            if lookup_key in existing_ids:
                 skipped_count += 1
                 continue
             
@@ -284,14 +289,15 @@ class Command(BaseCommand):
         ]
         
         # FETCH KEYS OF EXISTING RECORDS 
-        existing_ids = set(TaskActionTypeMaster.objects.values_list('action_type_id', flat=True))
+        existing_ids = set(TaskActionTypeMaster.objects.values_list('action_type_id', 'action_type_desc'))
         self.stdout.write(f"  Found {len(existing_ids)} existing TaskActionTypeMaster keys.")
 
         # PREPARE NEW RECORDS IN-MEMORY 
         types_to_create = []
 
         for item in data:
-            if item['action_type_id'] in existing_ids:
+            lookup_key = (item['action_type_id'], item['action_type_desc'])
+            if lookup_key in existing_ids:
                 skipped_count += 1
                 continue
             

@@ -13,11 +13,10 @@ class Command(BaseCommand):
             # Wrap the entire process in a single database transaction
             with transaction.atomic():
                 self.stdout.write(
-                    self.style.SUCCESS('Starting report configuration seeding...')
+                    self.style.SUCCESS('Starting Report Configuration seeding...')
                 )
 
-                # Check if seeding should be skipped
-                if not options.get('skip_check') and self.check_seeding_status():
+                if self.check_seeding_status():
                     return
 
                 data = [

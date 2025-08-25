@@ -11,6 +11,10 @@ class Command(BaseCommand):
     def handle(self, *args, **kwargs):
         try:
             with transaction.atomic():
+                logger.info(
+                    self.style.SUCCESS('Starting DBR Settings seeding...')
+                )
+
                 if self.check_seeding_status():
                     return
 
@@ -18,7 +22,7 @@ class Command(BaseCommand):
 
                 self.seed_dbr_settings()
 
-                self.stdout.write(self.style.SUCCESS("Seeding process completed."))
+                self.stdout.write(self.style.SUCCESS("Seeding process for DBR Settings completed."))
 
         except Exception as e:
             self.stdout.write(self.style.ERROR(f"Seeding failed. Rolled back all changes. Error: {str(e)}"))
@@ -55,7 +59,7 @@ class Command(BaseCommand):
         logger.info("Seeding DBRSettings...")
 
         data = [
-            {"flag": "IsDataPermissionEnabled", "value": "0", "description": "NULL"},
+            {"flag": "IsDataPermissionEnabled", "value": "0", "description": "1 if the user wise data permission is enabled in the system else 0"},
             {"flag": "BOM_Allocation_In_Decimal", "value": "0", "description": "BOM : 0 for round allocation and 1 for Decimal"},
             {"flag": "BOM_Alternate_Code_Allocation", "value": "0", "description": "0: Do not consider alternate code for stock allocation. 1: Consider alternate code for stock allocation."},
             {"flag": "BOM_Batchsize_Component_Allocation", "value": "0", "description": "BOM : 0 for Consider batchsize of ordered item. and 1 for Consider batchsize of each bom level"},
@@ -91,7 +95,7 @@ class Command(BaseCommand):
             {"flag": "BOM_Fg_Sfg_Conversion_Required", "value": "0", "description": "Reverse rationing"},
             {"flag": "SystemType", "value": "0", "description": "0-OnlyMTO, 1-OnlyMTA, 2-MTO_MTA"},
             {"flag": "CloseOrdersFromUI", "value": "False", "description": "to enable order closing for ui-1"},
-            {"flag": "SiteName", "value": "AmaraRaja", "description": "Site Name is used in DDQ Controller"},
+            {"flag": "SiteName", "value": "", "description": "Site Name is used in DDQ Controller"},
             {"flag": "MaterialSOAllData", "value": "0", "description": "1- button enable, 0- button disable"},
             {"flag": "simulationEnable", "value": "disabled", "description": "enabled-simulationOn disabled-simulationOff"},
             {"flag": "OrderCloseEnable", "value": "0", "description": "0-orderClosingOFF 1-orderClosingOn"},
