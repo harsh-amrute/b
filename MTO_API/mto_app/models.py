@@ -3108,7 +3108,7 @@ class KitAllocation(models.Model):
 
 
 # ###############################################################################################################################################
-# Schedular Models
+# Scheduler Models
 # ###############################################################################################################################################
 
 
@@ -3122,7 +3122,7 @@ class ClientDetails(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)  # Timestamp of creation
 
     class Meta:
-        db_table = 'Schedular_ClientDetails'
+        db_table = 'Scheduler_ClientDetails'
 
     def __str__(self):
         return self.name
@@ -3146,51 +3146,30 @@ class FileRequirement(models.Model):
 
     class Meta:
         unique_together = ('client', 'name', 'source')
-        db_table = 'Schedular_FileRequirement'
+        db_table = 'Scheduler_FileRequirement'
 
     def __str__(self):
         return f"{self.name} ({self.source}) for {self.client.name}"
 
 
 # ========================================================
-# 3. FileStorageLocation
-# Describes where a file is stored (local or shared)
-# ========================================================
-class StorageType(models.TextChoices):
-    LOCAL = "LOCAL", "Local Server"
-    SHARED = "SHARED", "Shared Location"
-
-class FileStorageLocation(models.Model):
-    path = models.TextField()  # Full path to the file or folder
-    storage_type = models.CharField(max_length=10, choices=StorageType.choices)  # Type of storage
-    description = models.CharField(max_length=255, blank=True, null=True)  # Optional notes
-
-    class Meta:
-        db_table = 'Schedular_StorageType'
-
-    def __str__(self):
-        return f"{self.storage_type}: {self.path}"
-
-
-# ========================================================
-# 4. FileInstance
+# 4. Scheduler_Input_Files
 # Tracks actual input files received or generated
 # ========================================================
-class FileInstance(models.Model):
-    requirement = models.ForeignKey(FileRequirement, on_delete=models.CASCADE, related_name='instances')
-    file_name = models.CharField(max_length=255)  # Actual file name
-    storage_location = models.ForeignKey(FileStorageLocation, on_delete=models.SET_NULL, null=True)  # Where it's stored
-    uploaded_at = models.DateTimeField(auto_now_add=True)  # Timestamp of arrival
-    uploaded_by_user_id = models.IntegerField(null=True, blank=True)  # External user ID
-    uploaded_by_username = models.CharField(max_length=150, null=True, blank=True)  # External username
-    is_valid = models.BooleanField(default=True)  # Whether the file passed validation
-    validation_message = models.TextField(blank=True, null=True)  # Error or info message
+class SchedulerInputFiles(models.Model):
+    file_name = models.CharField(max_length=50)
+    input_folder = models.CharField(max_length=100)
+    file_type = models.CharField(max_length=1)
+    day = models.IntegerField()
+    is_critical = models.BooleanField()
+    variable_name = models.CharField(max_length=100)
+    resolved_filename = models.CharField(max_length=100, null=True, blank=True)
 
     class Meta:
-        db_table = 'Schedular_FileInstance'
+        db_table = 'Scheduler_InputFiles'
 
     def __str__(self):
-        return self.file_name
+        return f'{self.file_name}'
 
 
 # ========================================================
@@ -3221,7 +3200,7 @@ class RunStatusDetails(models.Model):
             models.Index(fields=['client', 'is_in_progress']),
             models.Index(fields=['run_id']),
         ]
-        db_table = 'Schedular_RunStatusDetails'
+        db_table = 'Scheduler_RunStatusDetails'
 
     def __str__(self):
         return f"Run {self.run_id} for {self.client.name} [{self.status}]"
@@ -3239,7 +3218,7 @@ class ClientScriptDetails(models.Model):
     class Meta:
         unique_together = ('client', 'name')
         ordering = ['order']
-        db_table = 'Schedular_ClientScriptDetails'
+        db_table = 'Scheduler_ClientScriptDetails'
 
     def __str__(self):
         return f"{self.name} for {self.client.name}"
@@ -3267,7 +3246,7 @@ class ScriptExecutionStatus(models.Model):
     progress_percent = models.FloatField(default=0.0)  # Contribution to overall progress
 
     class Meta:
-        db_table = 'Schedular_ScriptExecutionStatus'
+        db_table = 'Scheduler_ScriptExecutionStatus'
 
     def __str__(self):
         return f"{self.script.name} [{self.status}]"
@@ -3286,18 +3265,18 @@ class ClientProgress(models.Model):
     last_updated = models.DateTimeField(auto_now=True)  # Timestamp of last update
 
     class Meta:
-        db_table = 'Schedular_ClientProgress'
+        db_table = 'Scheduler_ClientProgress'
 
     def __str__(self):
         return f"Progress for {self.code_module_run.client.name} ({self.progress_percent:.2f}%)"
         
 
 # ========================================================
-# 9. SchedularSettings
-# Stores Schedular Settings
+# 9. SchedulerSettings
+# Stores Scheduler Settings
 # ========================================================
 
-class SchedularSettings(models.Model):
+class SchedulerSettings(models.Model):
     parameter = models.CharField(max_length=100)
     value = models.TextField(blank=True, null=True)  # Can store any simple value as string
     json_value = models.JSONField(blank=True, null=True)  # Structured data
@@ -3306,7 +3285,7 @@ class SchedularSettings(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        db_table = 'Schedular_Settings'
+        db_table = 'Scheduler_Settings'
 
     def __str__(self):
         return f"{self.parameter} - {self.value} - {self.json_value}"
