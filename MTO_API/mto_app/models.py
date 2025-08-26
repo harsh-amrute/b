@@ -3238,7 +3238,7 @@ class ClientScriptDetails(models.Model):
 
     class Meta:
         unique_together = ('client', 'name')
-        ordering = ['order'],
+        ordering = ['order']
         db_table = 'Schedular_ClientScriptDetails'
 
     def __str__(self):

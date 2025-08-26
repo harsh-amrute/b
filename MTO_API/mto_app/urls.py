@@ -13,6 +13,7 @@ TrendOfFailureReasonsView)
 
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
+from scheduler.views import getLatestRunStatusView
 
 from .views import (AddBufferMasterView, AddCCRMasterView, AddCalendarMasterView, AddPOOGIReasonMasterView, BufferMasterView, CloseTypeMasterView, DeleteDraftView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView, GetCalendarDataForMasterMgmtView, GetCalendarMasterDraftView,
  GetDraftInstancesView, GetMasterManagementDataView, GetPoogiReasonDraftDataView, GetPoogiReasonMasterForMasterMgmtView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
@@ -130,4 +131,6 @@ urlpatterns = [
     path('GetMTOHeaders/',GetMTOHeadersView.as_view(),name='Get MTO Permission Headers'),
     path('GetMTOPermissionDetails/',GetMTOPermissionDetailsView.as_view(),name='Get MTO Permission Details'),
     path('getMaxFolDateForCcr/',GetMaxFolDateForCcrView.as_view(),name='Get MTO Permission Details'),
+    ########################################### Scheduler's urls ######################################################
+    path('getLatestRunStatus/', getLatestRunStatusView.as_view(), name='latest-run-status'),
 ]
