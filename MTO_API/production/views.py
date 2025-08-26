@@ -15,8 +15,7 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,
 filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, 
-getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data,CustomExcelExport,
-getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data, get_ccr_fol_gap,get_ccr_fol_gap_mapping)
+getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data,CustomExcelExport,get_ccr_fol_gap,get_ccr_fol_gap_mapping)
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists, DecimalField
 from datetime import date,timedelta,datetime
 from django.db import transaction
