@@ -1262,7 +1262,7 @@ class SaveFolGapAndUpdateFolDataView(APIView):
             ccr_order_load= order_details[0].get('ccr_order_load',[])
 
             # Collect all CCR ids
-            all_ccr_ids = {d.get("ccr_id") for d in (ccr_fol_gap + ccr_order_load)}
+            all_ccr_ids = {d.get("ccrid") for d in (ccr_fol_gap + ccr_order_load)}
 
             order_instance = OrderData.objects.filter(order_key=order_key).first()
             if not order_instance:
@@ -1275,7 +1275,7 @@ class SaveFolGapAndUpdateFolDataView(APIView):
             fol_data_to_be_updated = []
 
             for data in ccr_fol_gap:
-                ccr_id = data.get("ccr_id")
+                ccr_id = data.get("ccrid")
                 gap = Decimal(str(data.get("gap", "0")))
 
                 OrderwiseFolGap.objects.filter(order_key=order_instance,ccr_id =ccr_id).delete()
@@ -1288,16 +1288,16 @@ class SaveFolGapAndUpdateFolDataView(APIView):
                     )
                 )
 
-                fol_instance = fol_data_dict.get(data['ccr_id'])
+                fol_instance = fol_data_dict.get(data['ccrid'])
                 if fol_instance:
                     fol_instance.fol_in_days -= gap
                     fol_data_to_be_updated.append(fol_instance)
                    
             for data in ccr_order_load:
-                ccr_id = data.get("ccr_id")
+                ccr_id = data.get("ccrid")
                 order_load = Decimal(str(data.get("order_load", "0")))
 
-                fol_instance = fol_data_dict.get(data['ccr_id'])
+                fol_instance = fol_data_dict.get(data['ccrid'])
                 if fol_instance:
                     fol_instance.fol_in_days += order_load
                     fol_data_to_be_updated.append(fol_instance)
@@ -2282,8 +2282,8 @@ class DynamicReleaseView(APIView):
             return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
     '''
     
-    def getWipDataForOrders(self, wip_order_keys):
-        try:
+    def getWipDataForOrders(self,order_data, wip_order_keys , batchwise_production_allocation , route_details):
+        # try:
             # Join LineCCRDetails with CCRMaster and fetch only required fields
             line_ccr_details = (
                 LineCCRDetails.objects.filter(order_id__in=wip_order_keys).values("order__order_key","ccr__ccr_code", "order_load")  # FK join
@@ -2299,12 +2299,12 @@ class DynamicReleaseView(APIView):
             
             return api_response(data = result,msg='WIP data for orders',status_code=status.HTTP_200_OK)
         
-        except Exception as e:
-            logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
-            return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST) 
+        # except Exception as e:
+        #     logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
+        #     return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST) 
     
     def getdynamicrelease(self,request,method = 'GET'):
-        try:
+        # try:
             headers = None
             if method == 'PUT':
                 data = request.data
@@ -2458,9 +2458,9 @@ class DynamicReleaseView(APIView):
                 return paginator.get_paginated_response(paginated_response_data, msg="fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(data=ccr_release_capacity,msg='Data for graph',status_code=status.HTTP_200_OK)
-        except Exception as ex:
-            logger.info(f'An Exception has occured in the dynamic release api due to {str(ex)}')
-            return api_response(msg=f'An Exception has occured in the dynamic release api due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+        # except Exception as ex:
+        #     logger.info(f'An Exception has occured in the dynamic release api due to {str(ex)}')
+        #     return api_response(msg=f'An Exception has occured in the dynamic release api due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 
 class UpdateDynamicReleaseOrderView(APIView):
