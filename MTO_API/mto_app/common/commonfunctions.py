@@ -1606,6 +1606,8 @@ def from_queryset_to_polars_df( queryset, fields: list[str]) -> pl.DataFrame:
 
         return pl.DataFrame(normalized, infer_schema_length=len(normalized))
 
+'''   
+
 def validate_ccr_mappings(ccrids, item_id, ccr_details):
     errors = []
     valid_ccr_objects = {}
@@ -1922,6 +1924,8 @@ def get_fol_data(order_data, ccr_details, order_buffer_data, valid_ccrs):
                 ))
     return fol_data_to_be_created
 
+'''
+
 def compare_ccr_routes(prev_details, new_details):
 
     def normalize(details):
@@ -1996,18 +2000,18 @@ def get_ccr_details_for_route(route_id,order_key):
     return ccrdetails
 
 
-def adjust_order_loads_and_fol(order_id, old_ccrs, new_ccrs):
+def adjust_order_loads_and_fol(old_ccrs, new_ccrs):
     old_ccr_fol_gaps = []
     new_ccr_order_load = []
 
     # Collect all ccr_ids we need
-    old_ids = [ccr['ccrid'] for ccr in old_ccrs]
-    new_ids = [ccr['ccrid'] for ccr in new_ccrs]
-    all_ids = set(old_ids + new_ids)
+    old_ccr_ids = [ccr['ccrid'] for ccr in old_ccrs]
+    new_ccr_ids = [ccr['ccrid'] for ccr in new_ccrs]
+    all_ccr_ids = set(old_ccr_ids + new_ccr_ids)
 
     # Fetch masters and fol_data in bulk
-    ccrs_data = CCRMaster.objects.filter(ccr_id__in=all_ids)
-    fol_data = FOL_Data.objects.filter(ccr_id__in=all_ids).select_related("ccr")
+    ccrs_data = CCRMaster.objects.filter(ccr_id__in=all_ccr_ids)
+    fol_data = FOL_Data.objects.filter(ccr_id__in=all_ccr_ids).select_related("ccr")
 
     ccrs_map = {ccr.ccr_id: ccr for ccr in ccrs_data}
     fol_map = {fol.ccr_id: fol for fol in fol_data}
@@ -2015,19 +2019,19 @@ def adjust_order_loads_and_fol(order_id, old_ccrs, new_ccrs):
     # Handle old CCRs
     for ccr in old_ccrs:
         ccr_id = ccr['ccrid']
-        master_ccr = ccrs_map.get(ccr_id)
+        ccr_data = ccrs_map.get(ccr_id)
         fol_data = fol_map.get(ccr_id)
 
-        if not master_ccr or not fol_data:
+        if not ccr_data or not fol_data:
             continue
 
         ol = ccr.get('ol')
-        whpd = master_ccr.working_hours_per_day
+        whpd = ccr_data.working_hours_per_day
         if ol is not None and whpd not in (None, 0):
             fol_gap = Decimal(str(ol)) / whpd
             old_ccr_fol_gaps.append({
-                'ccrname': master_ccr.ccr_name,
-                'ccrid': master_ccr.ccr_id,
+                'ccrname': ccr_data.ccr_name,
+                'ccrid': ccr_data.ccr_id,
                 'fol_gap': round(fol_gap, 2)
             })
 
@@ -2056,7 +2060,7 @@ def get_ccr_fol_gap(route_id, new_ccr_details, order_key):
     old_ccrs = [old for _, old, _ in replaced_ccr]
     new_ccrs = [new for _, _, new in replaced_ccr]
 
-    removed_ccr_fol_gap, added_ccr_order_load = adjust_order_loads_and_fol(order_key, old_ccrs, new_ccrs)
+    removed_ccr_fol_gap, added_ccr_order_load = adjust_order_loads_and_fol(old_ccrs, new_ccrs)
     return removed_ccr_fol_gap, added_ccr_order_load
 
 
@@ -2074,7 +2078,7 @@ def get_ccr_fol_gap_mapping():
         .values('ccr_id')
         .annotate(total_fol_gap=Sum('fol_gap'))
     )
-    
+
     ccr_fol_gap_mapping = {
         row['ccr_id']: row['total_fol_gap'] for row in ccr_fol_gap_data
     }

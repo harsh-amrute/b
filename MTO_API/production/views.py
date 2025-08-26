@@ -16,8 +16,7 @@ from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, color_mapping, filter_order_data_by_params,filter_buffer_data_by_params,
 filter_overall_bm_report_data_by_params,get_item_batchsize,filer_order_wip_by_params,filter_attribute_data_by_params, 
 getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data,CustomExcelExport,
-getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data, validate_ccr_mappings,
-ccr_processing_errors, get_fol_data_by_ccrids, get_latest_working_day_lno, get_order_buffer_data, get_fol_data, get_ccr_fol_gap,get_ccr_fol_gap_mapping)
+getOTIFStatusValue,DataPermissionFilter,GetUserDetails,DataPermissionFilterForOrderData , get_order_information , get_pagewise_data, get_ccr_fol_gap,get_ccr_fol_gap_mapping)
 from django.db.models import Q, F,Count, Sum,Case,When,IntegerField,Max, ExpressionWrapper, DurationField,Min,OuterRef, Subquery, Value, CharField, Exists, DecimalField
 from datetime import date,timedelta,datetime
 from django.db import transaction
@@ -1236,11 +1235,11 @@ class AssignRouteView(APIView):
                     if update_order_wip_data_response.status_code != status.HTTP_200_OK:
                         raise Exception("Order WIP Data updation failed") 
 
-                    update_fol_data_view = SaveFolGapAndUpdateFolDataView()
-                    update_fol_data_request = request
-                    update_fol_data_response = update_fol_data_view.put(request=update_fol_data_request)
-                    if update_fol_data_response.status_code != status.HTTP_200_OK:
-                        raise Exception("fol data updation failed") 
+                    save_fol_data_view = SaveFolGapAndUpdateFolDataView()
+                    save_fol_data_request = request
+                    save_fol_data_response = save_fol_data_view.put(request=save_fol_data_request)
+                    if save_fol_data_response.status_code != status.HTTP_200_OK:
+                        raise Exception("FOL data updation failed") 
 
             return api_response(msg='The Route has been assigned to the orders', status_code=status.HTTP_200_OK)
 
@@ -1276,7 +1275,7 @@ class SaveFolGapAndUpdateFolDataView(APIView):
 
             for data in ccr_fol_gap:
                 ccr_id = data.get("ccrid")
-                gap = Decimal(str(data.get("gap", "0")))
+                gap = Decimal(str(data.get("fol_gap", "0")))
 
                 OrderwiseFolGap.objects.filter(order_key=order_instance,ccr_id =ccr_id).delete()
 
@@ -2226,7 +2225,7 @@ class DynamicReleaseView(APIView):
     def put(self,request):
         return self.getdynamicrelease(request,method = 'PUT')
 
-    '''
+    
     def getWipDataForOrders(self,order_data, wip_order_keys , batchwise_production_allocation , route_details):
         try:
             order_data = order_data.filter(order_key__in = wip_order_keys)
@@ -2280,31 +2279,10 @@ class DynamicReleaseView(APIView):
         except Exception as e:
             logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
-    '''
     
-    def getWipDataForOrders(self,order_data, wip_order_keys , batchwise_production_allocation , route_details):
-        # try:
-            # Join LineCCRDetails with CCRMaster and fetch only required fields
-            line_ccr_details = (
-                LineCCRDetails.objects.filter(order_id__in=wip_order_keys).values("order__order_key","ccr__ccr_code", "order_load")  # FK join
-            )
 
-            result = {}
-            for data in line_ccr_details:
-                if data['ccr__ccr_code'] not in result:
-                    result[data['ccr__ccr_code']] = data['order_load']
-                else:
-                    result[data['ccr__ccr_code']] += data['order_load'] 
-            logger.info('Fetched the wip data for orders')
-            
-            return api_response(data = result,msg='WIP data for orders',status_code=status.HTTP_200_OK)
-        
-        # except Exception as e:
-        #     logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
-        #     return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST) 
-    
     def getdynamicrelease(self,request,method = 'GET'):
-        # try:
+        try:
             headers = None
             if method == 'PUT':
                 data = request.data
@@ -2458,9 +2436,9 @@ class DynamicReleaseView(APIView):
                 return paginator.get_paginated_response(paginated_response_data, msg="fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(data=ccr_release_capacity,msg='Data for graph',status_code=status.HTTP_200_OK)
-        # except Exception as ex:
-        #     logger.info(f'An Exception has occured in the dynamic release api due to {str(ex)}')
-        #     return api_response(msg=f'An Exception has occured in the dynamic release api due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
+        except Exception as ex:
+            logger.info(f'An Exception has occured in the dynamic release api due to {str(ex)}')
+            return api_response(msg=f'An Exception has occured in the dynamic release api due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
 
 
 class UpdateDynamicReleaseOrderView(APIView):
@@ -6054,15 +6032,16 @@ class CalculateFOLBasedDueDateView(APIView):
                 clean_graph_data = pd.DataFrame(columns=expected_graph_data_columns).set_index('ccr_code')
 
             ccr_release_capacity = clean_graph_data.to_dict(orient='index')
-            '''
 
-            ccr_fol_gap, ccr_order_load = get_ccr_fol_gap(order_details[0]['rid'], order_details[0]['ccrdetails'], order_details[0]['ok'])
-            response = {}
             # response['due_date'] = {
             #     'foldd' : fol_due_date,
             #     'crdd' : customer_expected_date
             # }
             # response['graph_data'] = ccr_release_capacity
+            '''
+
+            ccr_fol_gap, ccr_order_load = get_ccr_fol_gap(order_details[0]['rid'], order_details[0]['ccrdetails'], order_details[0]['ok'])
+            response = {}
             response['ccr_fol_gap'] = ccr_fol_gap
             response['ccr_order_load'] = ccr_order_load
             return api_response(msg='Fol based due date calculated based on new route successfully', data=response, status_code=status.HTTP_200_OK)
