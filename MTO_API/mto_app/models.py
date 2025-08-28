@@ -3164,6 +3164,9 @@ class SchedulerInputFiles(models.Model):
     is_critical = models.BooleanField()
     variable_name = models.CharField(max_length=100)
     resolved_filename = models.CharField(max_length=100, null=True, blank=True)
+    uploaded_at = models.DateTimeField()
+    uploaded_by_userid = models.IntegerField()
+    uploaded_by_username =  models.CharField(max_length=150)
 
     class Meta:
         db_table = 'Scheduler_InputFiles'
@@ -3186,8 +3189,8 @@ class RunStatus(models.TextChoices):
 class RunStatusDetails(models.Model):
     client = models.ForeignKey(ClientDetails, on_delete=models.CASCADE, related_name='code_module_runs')
     run_id = models.CharField(max_length=100, unique=True)  # Unique identifier for the run
-    triggered_by_user_id = models.IntegerField(null=True, blank=True)  # External user ID
-    triggered_by_username = models.CharField(max_length=150, null=True, blank=True)  # External username
+    triggered_by_user_id = models.IntegerField()  # External user ID
+    triggered_by_username = models.CharField(max_length=150)  # External username
     started_at = models.DateTimeField(auto_now_add=True)  # When the run started
     ended_at = models.DateTimeField(null=True, blank=True)  # When the run ended
     is_in_progress = models.BooleanField(default=True)  # Used to prevent concurrent runs
