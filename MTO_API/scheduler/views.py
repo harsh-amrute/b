@@ -104,7 +104,7 @@ class getFileConfigurationView(APIView):
         except Exception as e:
             logger.info(f"Exception in File configuration API: {str(e)}")
             return api_response(
-                msg=f"An error occurred: {str(e)}",
+                msg=f"An error occurred in File configuration API: {str(e)}",
                 status_code=status.HTTP_400_BAD_REQUEST
             )
 
@@ -114,11 +114,9 @@ class getSchedularFileOnDownloadView(APIView):
         if not file_name:
             return api_response(msg="Missing 'file_name' query parameter", status_code=status.HTTP_400_BAD_REQUEST)
 
-        # Prevent path traversal
         if any(part in file_name for part in ["..", "/", "\\"]):
             return api_response(msg="Invalid file_name", status_code=status.HTTP_400_BAD_REQUEST)
 
-        # Look up SchedulerInputFiles
         try:
             record = SchedulerInputFiles.objects.filter(file_name=file_name).order_by("-uploaded_at").first()
             if not record:
@@ -128,7 +126,6 @@ class getSchedularFileOnDownloadView(APIView):
             resolved_filename = record.resolved_filename or file_name
             file_path = (input_folder / resolved_filename).resolve()
 
-            # Ensure file is within input_folder
             if not str(file_path).startswith(str(input_folder)):
                 return api_response(msg="Resolved path is outside allowed folder", status_code=status.HTTP_400_BAD_REQUEST)
 
@@ -139,12 +136,22 @@ class getSchedularFileOnDownloadView(APIView):
                     status_code=status.HTTP_404_NOT_FOUND
                 )
 
+            # Check if file is blank (zero bytes)
+            is_blank = file_path.stat().st_size == 0
+
             content_type, _ = mimetypes.guess_type(file_path.name)
             content_type = content_type or "application/octet-stream"
 
             response = FileResponse(open(file_path, "rb"), content_type=content_type, as_attachment=True)
             response["Content-Disposition"] = f'attachment; filename="{iri_to_uri(file_path.name)}"'
+
+            # Add custom header to indicate blank file
+            if is_blank:
+                response["X-File-Status"] = "Blank file"
+            else:
+                response["X-File-Status"] = "File contains data"
+
             return response
 
         except Exception as e:
-            return api_response(msg=f"Error: {str(e)}", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return api_response(msg=f" in Scheduler file download API Error: {str(e)}", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
