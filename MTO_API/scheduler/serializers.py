@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from mto_app.models import RunStatusDetails, ScriptExecutionStatus
+from mto_app.models import RunStatusDetails, ScriptExecutionStatus, FileRequirement
 
 class RunStatusDetailsSerializer(serializers.ModelSerializer):
     progress = serializers.SerializerMethodField()
@@ -31,3 +31,10 @@ class RunStatusDetailsSerializer(serializers.ModelSerializer):
         if running_script:
             return running_script.script.name
         return "No script running"
+
+class FileDetailSerializer(serializers.Serializer):
+    file_name = serializers.CharField()
+    last_updated = serializers.DateTimeField()
+    uploaded_by = serializers.CharField()
+    file_from = serializers.CharField()  # UI/FTP/DB, taken from FileRequirement
+    expected_extension = serializers.CharField()
