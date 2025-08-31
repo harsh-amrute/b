@@ -1248,6 +1248,77 @@ class AssignRouteView(APIView):
 
 
 class SaveFolGapAndUpdateFolDataView(APIView):
+    @swagger_auto_schema(
+        operation_description="Save FOL gap and update FOL data for an order",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'routeData': openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        'orders': openapi.Schema(
+                            type=openapi.TYPE_ARRAY,
+                            items=openapi.Schema(
+                                type=openapi.TYPE_OBJECT,
+                                properties={
+                                    'rid': openapi.Schema(type=openapi.TYPE_INTEGER, description="Route ID"),
+                                    'route': openapi.Schema(type=openapi.TYPE_STRING, description="Route value"),
+                                    'ok': openapi.Schema(type=openapi.TYPE_STRING, description="Order key"),
+                                    'ccrdetails': openapi.Schema(
+                                        type=openapi.TYPE_ARRAY,
+                                        items=openapi.Schema(
+                                            type=openapi.TYPE_OBJECT,
+                                            properties={
+                                                'ccrid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR ID'),
+                                                'ccrgrp': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR group'),
+                                                'pcQty': openapi.Schema(type=openapi.TYPE_INTEGER, description='Pending CCR quantity'),
+                                                'pos': openapi.Schema(type=openapi.TYPE_STRING, description='Position of CCR'),
+                                                'ol': openapi.Schema(type=openapi.TYPE_NUMBER, description='Order load'),
+                                            },
+                                        ),
+                                        description="List of CCR details"
+                                    ),
+                                    'ccr_fol_gap': openapi.Schema(
+                                        type=openapi.TYPE_ARRAY,
+                                        items=openapi.Schema(
+                                            type=openapi.TYPE_OBJECT,
+                                            properties={
+                                                'ccrname': openapi.Schema(type=openapi.TYPE_STRING, description='CCR name'),
+                                                'ccrid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR ID'),
+                                                'fol_gap': openapi.Schema(type=openapi.TYPE_NUMBER, description='FOL gap value'),
+                                            },
+                                        ),
+                                        description="List of CCR fol gap data"
+                                    ),
+                                    'ccr_order_load': openapi.Schema(
+                                        type=openapi.TYPE_ARRAY,
+                                        items=openapi.Schema(
+                                            type=openapi.TYPE_OBJECT,
+                                            properties={
+                                                'ccrname': openapi.Schema(type=openapi.TYPE_STRING, description='CCR name'),
+                                                'ccrid': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR ID'),
+                                                'order_load': openapi.Schema(type=openapi.TYPE_NUMBER, description='Order load value'),
+                                            },
+                                        ),
+                                        description="List of CCR order load data"
+                                    ),
+                                },
+                            ),
+                        )
+                    },
+                    required=['orders']
+                )
+            },
+            required=['routeData']
+        ),
+        responses={
+            200: openapi.Response(description="FOL gap and FOL data updated successfully"),
+            400: openapi.Response(description="Invalid input / Missing order details"),
+            404: openapi.Response(description="Order not found"),
+            500: openapi.Response(description="Server error while saving fol gap"),
+        }
+    )
+    
     def put(self, request):
         try:
             route_orders = request.data.get('routeData')
@@ -2350,11 +2421,8 @@ class DynamicReleaseView(APIView):
                 for ccr_code, row in ccr_release_capacity.items():
                     # match CCR by code → need CCR ID mapping
                     ccr_id = route_df.loc[route_df['ccr__ccr_code'] == ccr_code, 'ccr'].values
-                    if len(ccr_id) > 0:
-                        row['fol_gap'] = ccr_fol_gap_mapping.get(ccr_id[0], Decimal('0.00'))
-                    else:
-                        row['fol_gap'] = Decimal('0.00')
-                    
+                    row['fol_gap'] = ccr_fol_gap_mapping.get(ccr_id[0], Decimal('0.00')) if len(ccr_id) > 0 else Decimal('0.00')
+                
                 return api_response(data=ccr_release_capacity, msg='Data for graph', status_code=status.HTTP_200_OK)
             
             batch_size_for_item_code = MasterItemProductionBatchsize.objects.filter(item_code__in = [data['item__item_code'] for data in order_data]).values('item_code','batch_size')
@@ -6043,8 +6111,8 @@ class CalculateFOLBasedDueDateView(APIView):
             response = {}
             response['ccr_fol_gap'] = ccr_fol_gap
             response['ccr_order_load'] = ccr_order_load
-            return api_response(msg='Fol based due date calculated based on new route successfully', data=response, status_code=status.HTTP_200_OK)
+            return api_response(msg='Fol gap calculated based on new route successfully', data=response, status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f'Exception has occurred due to {str(e)}')
-            return api_response({'msg': f'Exception has occurred in the Fol based due date calculation view, due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return api_response({'msg': f'Exception has occurred in the Fol gap calculation view, due to {str(e)}'}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
