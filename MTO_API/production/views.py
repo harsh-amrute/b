@@ -2151,56 +2151,75 @@ class DynamicReleaseView(APIView):
     def put(self,request):
         return self.getdynamicrelease(request,method = 'PUT')
 
-    def getWipDataForOrders(self,order_data, wip_order_keys , batchwise_production_allocation , route_details):
-        try:
-            order_data = order_data.filter(order_key__in = wip_order_keys)
-            batchwise_production_allocation = batchwise_production_allocation.filter(order__in = wip_order_keys)
-            production_order_keys = [data['order'] for data in batchwise_production_allocation]
-            item_code_for_dept_mapping = set()
-            allocated_rm = {}
-            for data in batchwise_production_allocation:
-                allocation_key = data['order']
-                if allocation_key not in allocated_rm:
-                    allocated_rm[allocation_key] = {}
-                if data['item_code'] not in allocated_rm[allocation_key] and data['wip_on_hand']>0:
-                    item_code_for_dept_mapping.add(data['item_code'])
-                    allocated_rm[allocation_key][data['item_code']] = data['wip_on_hand'] 
+    # def getWipDataForOrders(self,order_data, wip_order_keys , batchwise_production_allocation , route_details):
+    #     try:
+    #         order_data = order_data.filter(order_key__in = wip_order_keys)
+    #         batchwise_production_allocation = batchwise_production_allocation.filter(order__in = wip_order_keys)
+    #         production_order_keys = [data['order'] for data in batchwise_production_allocation]
+    #         item_code_for_dept_mapping = set()
+    #         allocated_rm = {}
+    #         for data in batchwise_production_allocation:
+    #             allocation_key = data['order']
+    #             if allocation_key not in allocated_rm:
+    #                 allocated_rm[allocation_key] = {}
+    #             if data['item_code'] not in allocated_rm[allocation_key] and data['wip_on_hand']>0:
+    #                 item_code_for_dept_mapping.add(data['item_code'])
+    #                 allocated_rm[allocation_key][data['item_code']] = data['wip_on_hand'] 
             
 
-            item_dept_mapping_data = ItemDeptMapping.objects.filter(item_code__in = item_code_for_dept_mapping).values('item_code','current_dept_id')
-            items_with_dept = {data['item_code'] : data['current_dept_id'] for data in item_dept_mapping_data}
-            logger.info('Fetched the dept for items of orders components')
+    #         item_dept_mapping_data = ItemDeptMapping.objects.filter(item_code__in = item_code_for_dept_mapping).values('item_code','current_dept_id')
+    #         items_with_dept = {data['item_code'] : data['current_dept_id'] for data in item_dept_mapping_data}
+    #         logger.info('Fetched the dept for items of orders components')
 
-            dept_in_item_dept_mapping = [data['current_dept_id'] for data in item_dept_mapping_data]
-            ccr_information = CCRMaster.objects.filter(dept__in = dept_in_item_dept_mapping).values('dept','ccr_id','ccr_code')
+    #         dept_in_item_dept_mapping = [data['current_dept_id'] for data in item_dept_mapping_data]
+    #         ccr_information = CCRMaster.objects.filter(dept__in = dept_in_item_dept_mapping).values('dept','ccr_id','ccr_code')
 
-            ccrs_in_dept = {}
-            for ccr in ccr_information:
-                if ccr['dept'] not in ccrs_in_dept:
-                    ccrs_in_dept[ccr['dept']] = []
-                ccrs_in_dept[ccr['dept']].append(ccr['ccr_code'])
-            logger.info('Fetched the route details')
+    #         ccrs_in_dept = {}
+    #         for ccr in ccr_information:
+    #             if ccr['dept'] not in ccrs_in_dept:
+    #                 ccrs_in_dept[ccr['dept']] = []
+    #             ccrs_in_dept[ccr['dept']].append(ccr['ccr_code'])
+    #         logger.info('Fetched the route details')
 
-            filtered_order_data = order_data.filter(order_key__in = production_order_keys)
-            wips_for_orders = {}
-            for data in filtered_order_data:
-                order_key = data['order_key']
-                route = data['route']
-                route_qs = route_details.filter(route = route)
-                ccrs_for_this_orders = [data['ccr__ccr_code'] for data in route_qs] if route_qs else []
-                rm_key = data['order_key']
-                order_level_explosion_data = allocated_rm.get(rm_key,{})
-                if order_level_explosion_data:
-                    if order_key not in wips_for_orders:
-                        wips_for_orders[order_key] = {}
-                    for key,value in order_level_explosion_data.items():
-                        dept_for_ccr = items_with_dept.get(key,None)
-                        ccr_for_dept = ccrs_in_dept.get(dept_for_ccr,[]) if dept_for_ccr is not None else []
-                        for ccr in ccr_for_dept:
-                            if ccr in ccrs_for_this_orders:
-                                wips_for_orders[order_key][ccr] = value
+    #         filtered_order_data = order_data.filter(order_key__in = production_order_keys)
+    #         wips_for_orders = {}
+    #         for data in filtered_order_data:
+    #             order_key = data['order_key']
+    #             route = data['route']
+    #             route_qs = route_details.filter(route = route)
+    #             ccrs_for_this_orders = [data['ccr__ccr_code'] for data in route_qs] if route_qs else []
+    #             rm_key = data['order_key']
+    #             order_level_explosion_data = allocated_rm.get(rm_key,{})
+    #             if order_level_explosion_data:
+    #                 if order_key not in wips_for_orders:
+    #                     wips_for_orders[order_key] = {}
+    #                 for key,value in order_level_explosion_data.items():
+    #                     dept_for_ccr = items_with_dept.get(key,None)
+    #                     ccr_for_dept = ccrs_in_dept.get(dept_for_ccr,[]) if dept_for_ccr is not None else []
+    #                     for ccr in ccr_for_dept:
+    #                         if ccr in ccrs_for_this_orders:
+    #                             wips_for_orders[order_key][ccr] = value
+    #         logger.info('Fetched the wip data for orders')
+    #         return api_response(data = wips_for_orders,msg='WIP data for orders',status_code=status.HTTP_200_OK)
+    #     except Exception as e:
+    #         logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
+    #         return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+
+    def getWipDataForOrders(self, wip_order_keys):
+        try:
+            # Let the DB group and sum
+            line_ccr_details = (
+                LineCCRDetails.objects
+                .filter(order_id__in=wip_order_keys)
+                .values("ccr__ccr_code")
+                .annotate(total_load=Sum("order_load"))
+            )
+
+            # Convert queryset to a simple dict
+            ccr_order_load = {row["ccr__ccr_code"]: row["total_load"] or 0 for row in line_ccr_details}
+           
             logger.info('Fetched the wip data for orders')
-            return api_response(data = wips_for_orders,msg='WIP data for orders',status_code=status.HTTP_200_OK)
+            return api_response(data = ccr_order_load, msg='WIP data for orders', status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
@@ -2278,7 +2297,8 @@ class DynamicReleaseView(APIView):
 
             batchwise_production_allocation = Order_WIPDetails.objects.filter(order__in = order_keys).values('order','item_code','dept','wip_on_hand')
             if wip_for_orders is not None:
-                return  self.getWipDataForOrders(order_data,wip_for_orders,batchwise_production_allocation = batchwise_production_allocation,route_details = route_details)
+                # return  self.getWipDataForOrders(order_data,wip_for_orders,batchwise_production_allocation = batchwise_production_allocation,route_details = route_details)
+                return  self.getWipDataForOrders(wip_for_orders)
             logger.info('Fetched the BOM level wise order details')
             production_order_keys = [data['order'] for data in batchwise_production_allocation]
             
@@ -3915,36 +3935,52 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         route_ccr_dict[route].add(ccr_id)
 
                     # Initialize a dictionary to store total quantities for each ccr_id
-                    ccr_total_qty = defaultdict(int)
+                    # ccr_total_qty = defaultdict(int)
 
-                    # Set to track processed (route, ccr_id) combinations
-                    processed_combinations = set()
+                    # # Set to track processed (route, ccr_id) combinations
+                    # processed_combinations = set()
 
-                    for kit in griddata:
-                        route = kit['r']
-                        total_qty = kit['oq']
+                    # for kit in griddata:
+                    #     route = kit['r']
+                    #     total_qty = kit['oq']
                         
-                        # Fetch all ccr_ids associated with the current route from the pre-fetched dictionary
-                        ccr_ids = route_ccr_dict.get(route, [])
+                    #     # Fetch all ccr_ids associated with the current route from the pre-fetched dictionary
+                    #     ccr_ids = route_ccr_dict.get(route, [])
                         
-                        for ccr_id in ccr_ids:
-                            # combination = (route, ccr_id)
-                            # Only process the combination if it has not been processed before
-                            # if combination not in processed_combinations:
-                                ccr_total_qty[ccr_id] += total_qty
-                                # processed_combinations.add(combination)
+                    #     for ccr_id in ccr_ids:
+                    #         # combination = (route, ccr_id)
+                    #         # Only process the combination if it has not been processed before
+                    #         # if combination not in processed_combinations:
+                    #             ccr_total_qty[ccr_id] += total_qty
+                    #             # processed_combinations.add(combination)
 
-                    # Add total quantity to ccr_data_dict and calculate allowed_full_kits
-                    for ccr_id, total_qty in ccr_total_qty.items():
-                        if ccr_id in ccr_data_dict:
-                            # Add total quantity to ccr_data_dict
-                            ccr_data_dict[ccr_id]['total_qty'] = total_qty
+                    # # Add total quantity to ccr_data_dict and calculate allowed_full_kits
+                    # for ccr_id, total_qty in ccr_total_qty.items():
+                    #     if ccr_id in ccr_data_dict:
+                    #         # Add total quantity to ccr_data_dict
+                    #         ccr_data_dict[ccr_id]['total_qty'] = total_qty
                             
-                            # Calculate allowed_full_kits
-                            quantity_per_day = ccr_data_dict.get(ccr_id, {}).get('quantity_per_day', 1)  # Default to 1 to avoid division by zero
-                            allowed_full_kits = total_qty / quantity_per_day
-                            allowed_full_kits = Decimal(allowed_full_kits).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-                            ccr_data_dict[ccr_id]['allowed_full_kits'] = allowed_full_kits
+                    #         # Calculate allowed_full_kits
+                    #         quantity_per_day = ccr_data_dict.get(ccr_id, {}).get('quantity_per_day', 1)  # Default to 1 to avoid division by zero
+                    #         allowed_full_kits = total_qty / quantity_per_day
+                    #         allowed_full_kits = Decimal(allowed_full_kits).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                    #         ccr_data_dict[ccr_id]['allowed_full_kits'] = allowed_full_kits
+
+                    order_keys = [kit['ok'] for kit in griddata]
+                    ccr_order_loads = (
+                        LineCCRDetails.objects
+                        .filter(order__in=order_keys)
+                        .values('ccr_id')
+                        .annotate(total_load=Sum('order_load'))
+                    )
+
+                    ccr_order_load = {row['ccr_id']: row['total_load'] or 0 for row in ccr_order_loads}
+
+                    # Add total order_load to ccr_order_load and calculate allowed_full_kits
+                    for ccr_id, total_load in ccr_order_load.items():
+                        if ccr_id in ccr_data_dict:
+                            # Add total_load to ccr_data_dict
+                            ccr_data_dict[ccr_id]['allowed_full_kits'] = total_load
 
                     # Remove keys from ccr_data_dict
                     for ccr_id in ccr_data_dict:
