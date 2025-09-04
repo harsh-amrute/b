@@ -3280,7 +3280,7 @@ class ClientProgress(models.Model):
 # ========================================================
 
 class SchedulerSettings(models.Model):
-    parameter = models.CharField(max_length=100)
+    parameter = models.CharField(max_length=100, unique=True)
     value = models.TextField(blank=True, null=True)  # Can store any simple value as string
     json_value = models.JSONField(blank=True, null=True)  # Structured data
 

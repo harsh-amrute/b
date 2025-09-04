@@ -1,3 +1,4 @@
+import json
 from django.shortcuts import render
 
 from rest_framework.views import APIView
@@ -165,7 +166,7 @@ class SaveSchedulerInputFileOnUploadView(APIView):
 
         # Fetch target folder from SchedulerSettings
         try:
-            setting = SchedulerSettings.objects.filter(parameter='InputFolder').first()
+            setting = SchedulerSettings.objects.filter(parameter='InputFileFolder').first()
             if not setting or not setting.value:
                 return Response({'error': 'InputFolder path not configured in SchedulerSettings'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -217,7 +218,7 @@ class SaveSchedulerInputFileOnUploadView(APIView):
         except Exception as e:
             return Response({'error': f'Database operation failed: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-class GetErrorLogFileView(APIView):
+class getErrorLogFileView(APIView):
     def get(self, request):
         file_name = request.query_params.get("file_name")
         if not file_name:
@@ -262,3 +263,50 @@ class GetErrorLogFileView(APIView):
 
         except Exception as e:
             return api_response(msg=f"Error in ErrorLog file download API: {str(e)}", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+class getSchedulerRunResultJsonView(APIView):
+    def get(self, request):
+        file_name = request.query_params.get("file_name")
+        if not file_name:
+            return api_response(msg="Missing 'file_name' query parameter", status_code=status.HTTP_400_BAD_REQUEST)
+
+        # Basic validation to prevent path traversal
+        if any(part in file_name for part in ["..", "/", "\\"]) or not file_name.endswith(".json"):
+            return api_response(msg="Invalid or unsupported 'file_name'", status_code=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Fetch folder path from SchedulerSettings
+            setting = SchedulerSettings.objects.filter(parameter="SchedulerRunResultFolder").first()
+            if not setting or not setting.value:
+                return api_response(msg="SchedulerRunResultFolder path not configured", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            folder_path = Path(setting.value).resolve()
+            file_path = (folder_path / file_name).resolve()
+
+            # Ensure file is within allowed folder
+            if not str(file_path).startswith(str(folder_path)):
+                return api_response(msg="Resolved path is outside allowed folder", status_code=status.HTTP_400_BAD_REQUEST)
+
+            if not file_path.exists() or not file_path.is_file():
+                return api_response(
+                    msg="File not found",
+                    data={"expected_path": str(file_path)},
+                    status_code=status.HTTP_404_NOT_FOUND
+                )
+
+            # Read and parse JSON file
+            with open(file_path, "r", encoding="utf-8") as f:
+                try:
+                    json_data = json.load(f)
+                except json.JSONDecodeError as decode_err:
+                    return api_response(msg=f"Invalid JSON format: {str(decode_err)}", status_code=status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+            return api_response(msg="Scheduler run result loaded successfully", data=json_data, status_code=status.HTTP_200_OK)
+
+        except Exception as e:
+            return api_response(msg=f"Error in Scheduler Run Result JSON API: {str(e)}", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class StartSchedulerRunView(APIView):
+    def post(self, request):
+        print("abc")
