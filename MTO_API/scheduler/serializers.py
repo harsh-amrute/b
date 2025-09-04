@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from mto_app.models import RunStatusDetails, ScriptExecutionStatus, FileRequirement
+from mto_app.models import RunStatusDetails, ScriptExecutionStatus, FileRequirement, SchedulerInputFiles
 
 class RunStatusDetailsSerializer(serializers.ModelSerializer):
     progress = serializers.SerializerMethodField()
@@ -38,3 +38,8 @@ class FileDetailSerializer(serializers.Serializer):
     uploaded_by = serializers.CharField()
     file_from = serializers.CharField()  # UI/FTP/DB, taken from FileRequirement
     expected_extension = serializers.CharField()
+
+class SchedulerInputFilesSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SchedulerInputFiles
+        exclude = ['id']

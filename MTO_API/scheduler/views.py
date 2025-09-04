@@ -3,13 +3,15 @@ from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from mto_app.models import RunStatusDetails, SchedulerInputFiles, FileRequirement
-from .serializers import RunStatusDetailsSerializer, FileDetailSerializer
+from mto_app.models import RunStatusDetails, SchedulerInputFiles, FileRequirement, SchedulerSettings
+from .serializers import RunStatusDetailsSerializer, FileDetailSerializer, SchedulerInputFilesSerializer
 import logging
 from django.http import FileResponse
 from django.utils.encoding import iri_to_uri
 import mimetypes
 from pathlib import Path
+import os
+from django.utils import timezone
 from mto_app.common.commonfunctions import (api_response,)
 
 logger = logging.getLogger(__name__)
@@ -155,3 +157,64 @@ class getSchedularFileOnDownloadView(APIView):
 
         except Exception as e:
             return api_response(msg=f" in Scheduler file download API Error: {str(e)}", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class SaveSchedulerInputFileOnUploadView(APIView):
+    def post(self, request):
+        uploaded_file = request.FILES.get('file')
+        if not uploaded_file:
+            return Response({'error': 'No file provided'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Fetch target folder from SchedulerSettings
+        try:
+            setting = SchedulerSettings.objects.filter(parameter='InputFolder').first()
+            if not setting or not setting.value:
+                return Response({'error': 'InputFolder path not configured in SchedulerSettings'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            target_folder = Path(setting.value).resolve()
+            os.makedirs(target_folder, exist_ok=True)
+        except Exception as e:
+            return Response({'error': f'Failed to resolve target folder: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        # Save file to target folder
+        try:
+            file_path = target_folder / uploaded_file.name
+            with open(file_path, 'wb+') as destination:
+                for chunk in uploaded_file.chunks():
+                    destination.write(chunk)
+        except Exception as e:
+            return Response({'error': f'Failed to save file: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        # Prepare data for DB entry
+        data = {
+            'file_name': uploaded_file.name,
+            'input_folder': str(target_folder),
+            'file_type': request.data.get('file_type'),
+            'day': request.data.get('day', None),
+            'is_critical': request.data.get('is_critical'),
+            'variable_name': uploaded_file.name.split('.')[0],
+            'resolved_filename': uploaded_file.name,
+            'uploaded_at': timezone.now(),
+            'uploaded_by_userid': request.data.get('userid'),
+            'uploaded_by_username': request.data.get('username'),
+        }
+
+        # Check for existing record by file_name
+        try:
+            existing_record = SchedulerInputFiles.objects.filter(file_name=uploaded_file.name).first()
+            if existing_record:
+                # Update existing record
+                serializer = SchedulerInputFilesSerializer(existing_record, data=data, partial=True)
+                action = "updated"
+            else:
+                # Create new record
+                serializer = SchedulerInputFilesSerializer(data=data)
+                action = "created"
+
+            if serializer.is_valid():
+                serializer.save()
+                return api_response(msg=f"File {action} successfully", status_code=status.HTTP_200_OK if action == "updated" else status.HTTP_201_CREATED)
+            return Response({'error': serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+
+        except Exception as e:
+            return Response({'error': f'Database operation failed: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

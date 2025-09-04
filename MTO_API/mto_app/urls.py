@@ -13,7 +13,7 @@ TrendOfFailureReasonsView)
 
 from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
 ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
-from scheduler.views import getFileConfigurationView, getLatestRunStatusView, getSchedularFileOnDownloadView
+from scheduler.views import SaveSchedulerInputFileOnUploadView, getFileConfigurationView, getLatestRunStatusView, getSchedularFileOnDownloadView
 
 from .views import (AddBufferMasterView, AddCCRMasterView, AddCalendarMasterView, AddPOOGIReasonMasterView, BufferMasterView, CloseTypeMasterView, DeleteDraftView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView, GetCalendarDataForMasterMgmtView, GetCalendarMasterDraftView,
  GetDraftInstancesView, GetMasterManagementDataView, GetPoogiReasonDraftDataView, GetPoogiReasonMasterForMasterMgmtView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
@@ -135,4 +135,5 @@ urlpatterns = [
     path('getLatestRunStatus/', getLatestRunStatusView.as_view(), name='latest-run-status'),
     path('getFileConfiguration/', getFileConfigurationView.as_view(), name='file configuration details'),
     path('getSchedularFileOnDownload/', getSchedularFileOnDownloadView.as_view(), name='download schedular file on download click'),
+    path('SaveSchedulerInputFileOnUpload/', SaveSchedulerInputFileOnUploadView.as_view(), name='upload schedular file on upload click'),
 ]

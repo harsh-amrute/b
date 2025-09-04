@@ -3157,10 +3157,10 @@ class FileRequirement(models.Model):
 # Tracks actual input files received or generated
 # ========================================================
 class SchedulerInputFiles(models.Model):
-    file_name = models.CharField(max_length=50)
+    file_name = models.CharField(max_length=50, unique=True)
     input_folder = models.CharField(max_length=100)
     file_type = models.CharField(max_length=1)
-    day = models.IntegerField()
+    day = models.IntegerField(null=True, blank=True)
     is_critical = models.BooleanField()
     variable_name = models.CharField(max_length=100)
     resolved_filename = models.CharField(max_length=100, null=True, blank=True)
