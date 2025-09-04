@@ -28,7 +28,6 @@ class getLatestRunStatusView(APIView):
             logger.info(f'An Exception has occurred in get latest run status due to {str(e)}')
             return api_response(msg=f'An Exception has occurred in get latest run status API due to {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)
 
-
 class getFileConfigurationView(APIView):
     def get(self, request):
         try:
@@ -158,7 +157,6 @@ class getSchedularFileOnDownloadView(APIView):
         except Exception as e:
             return api_response(msg=f" in Scheduler file download API Error: {str(e)}", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-
 class SaveSchedulerInputFileOnUploadView(APIView):
     def post(self, request):
         uploaded_file = request.FILES.get('file')
@@ -218,3 +216,49 @@ class SaveSchedulerInputFileOnUploadView(APIView):
 
         except Exception as e:
             return Response({'error': f'Database operation failed: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+class GetErrorLogFileView(APIView):
+    def get(self, request):
+        file_name = request.query_params.get("file_name")
+        if not file_name:
+            return api_response(msg="Missing 'file_name' query parameter", status_code=status.HTTP_400_BAD_REQUEST)
+
+        # Prevent path traversal
+        if any(part in file_name for part in ["..", "/", "\\"]):
+            return api_response(msg="Invalid 'file_name'", status_code=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Fetch ErrorLogFolder path from SchedulerSettings
+            setting = SchedulerSettings.objects.filter(parameter="ErrorLogFolder").first()
+            if not setting or not setting.value:
+                return api_response(msg="ErrorLogFolder path not configured in Scheduler Settings", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            folder_path = Path(setting.value).resolve()
+            file_path = (folder_path / file_name).resolve()
+
+            # Ensure file is within allowed folder
+            if not str(file_path).startswith(str(folder_path)):
+                return api_response(msg="Resolved path is outside allowed folder", status_code=status.HTTP_400_BAD_REQUEST)
+
+            if not file_path.exists() or not file_path.is_file():
+                return api_response(
+                    msg="File not found",
+                    data={"expected_path": str(file_path)},
+                    status_code=status.HTTP_404_NOT_FOUND
+                )
+
+            # Check if file is blank
+            is_blank = file_path.stat().st_size == 0
+
+            # Determine content type
+            content_type, _ = mimetypes.guess_type(file_path.name)
+            content_type = content_type or "application/octet-stream"
+
+            response = FileResponse(open(file_path, "rb"), content_type=content_type, as_attachment=True)
+            response["Content-Disposition"] = f'attachment; filename="{iri_to_uri(file_path.name)}"'
+            response["X-File-Status"] = "Blank file" if is_blank else "File contains data"
+
+            return response
+
+        except Exception as e:
+            return api_response(msg=f"Error in ErrorLog file download API: {str(e)}", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
