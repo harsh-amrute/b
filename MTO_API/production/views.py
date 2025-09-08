@@ -2355,19 +2355,22 @@ class DynamicReleaseView(APIView):
             line_ccr_details = (
                 LineCCRDetails.objects
                 .filter(order_id__in=wip_order_keys)
-                .values("ccr__ccr_code")
-                .annotate(total_load=Sum("order_load"))
+                .values('order', 'ccr__ccr_code', 'order_load')
             )
-
+ 
             # Convert queryset to a simple dict
-            ccr_order_load = {row["ccr__ccr_code"]: row["total_load"] or 0 for row in line_ccr_details}
-           
+            ccr_order_load = defaultdict(dict)
+            for data in line_ccr_details:
+                wip_key = data['order']
+                ccr_code = data['ccr__ccr_code']
+                order_load = data['order_load'] or 0
+                ccr_order_load[wip_key][ccr_code] = order_load
+ 
             logger.info('Fetched the wip data for orders')
             return api_response(data = ccr_order_load, msg='WIP data for orders', status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f'An Exception has occurred in the getWipDataForOrders of {str(e)}')
             return api_response(msg=f'An Exception has occurred in the getWipDataForOrders because of {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
-    
 
     def getdynamicrelease(self,request,method = 'GET'):
         try:
@@ -4141,7 +4144,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         ccr_data_dict[ccr_id].pop('quantity_per_day', None)
                         ccr_data_dict[ccr_id].pop('total_qty', None)
 
-                    range_value = DBRSettings.objects.filter(flag='full kit threshold').values('value')
+                    range_value = DBRSettings.objects.filter(flag='WIPThresholdLimit').values('value')
                     if range_value.exists():
                         range_value_str = range_value.first()['value']
                         range_value = Decimal(range_value_str)
