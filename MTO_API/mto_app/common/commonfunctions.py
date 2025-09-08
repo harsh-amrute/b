@@ -964,6 +964,21 @@ def CustomExcelExport(
         column_headers = [(None, key, key) for key in data[0].keys()]
         row_index += 1
 
+    bom_config = UIReportConfigurations.objects.filter(
+                report_name=name_of_report_child
+            ).values('header', 'short_col_code', 'col_position', 'is_color', 'visible').order_by('col_position')
+
+    visible_bom_config = [entry for entry in bom_config if entry.get('visible', True)]
+    
+    bom_headers = [entry['header'] for entry in visible_bom_config]
+    bom_short_cc = [entry['short_col_code'] for entry in visible_bom_config]
+
+    bom_color_headers = {
+        entry['header']: entry
+        for entry in visible_bom_config
+        if entry.get('is_color') is True
+    }
+    
     # Write parent rows
     for item in data:
         for col_idx, (_, hd, scc) in enumerate(column_headers):
@@ -985,20 +1000,6 @@ def CustomExcelExport(
             bom_rows = item[child_element]
 
             # Fetch child BOM column config
-            bom_config = UIReportConfigurations.objects.filter(
-                report_name=name_of_report_child
-            ).values('header', 'short_col_code', 'col_position', 'is_color', 'visible').order_by('col_position')
-
-            visible_bom_config = [entry for entry in bom_config if entry.get('visible', True)]
-            
-            bom_headers = [entry['header'] for entry in visible_bom_config]
-            bom_short_cc = [entry['short_col_code'] for entry in visible_bom_config]
-
-            bom_color_headers = {
-                entry['header']: entry
-                for entry in visible_bom_config
-                if entry.get('is_color') is True
-            }
 
             worksheet.set_row(row_index, None, bold_center, {'level': 1, 'hidden': True})
             row_index += 1
