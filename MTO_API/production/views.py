@@ -5471,7 +5471,7 @@ class OverAllBMReportView(APIView):
         }
     )
     def put(self, request):
-        # try:
+        try:
             avawip = request.GET.get('avawip')
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else False
@@ -5578,9 +5578,9 @@ class OverAllBMReportView(APIView):
                 status_code=status.HTTP_200_OK
             )
 
-        # except Exception as ex:
-        #     logger.info(f'An Exception has occurred in the overall BM report API due to {str(ex)}')
-        #     return api_response(msg=f'An Exception has occurred: {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
+        except Exception as ex:
+            logger.info(f'An Exception has occurred in the overall BM report API due to {str(ex)}')
+            return api_response(msg=f'An Exception has occurred: {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
 
 class DeptHighAgeingView(APIView):
     @swagger_auto_schema(
