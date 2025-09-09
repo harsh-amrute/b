@@ -72,7 +72,8 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                 'order_id', 'line_id', 'order_key', 'item', 'ccr__ccr_id', 'item__item_description',
                 'item__item_code', 'plant', 'plant__plant_name', 'due_date', 'planned_release_date',
                 'actual_released_date', 'bpp', 'total_qty', 'customer__cust_name', 'customer__cust_code',
-                'major_reason', 'minor_reason', 'allocated_fg', 'vf_order_type', 'color', 'dept__dept_id'
+                'major_reason', 'minor_reason', 'allocated_fg', 'vf_order_type', 'color', 'dept__dept_id',
+                'order_attributes', 'line_order_attributes', 'computed_line_attributes'
             )
             logger.info('Fetched the data for the delayed orders')
             order_data = DataPermissionFilterForOrderData(order_data, product_permissions, location_permissions, is_admin)
@@ -84,7 +85,8 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
                 'order_id', 'line_id', 'order_key', 'item', 'ccr__ccr_id', 'item__item_description',
                 'item__item_code', 'plant', 'plant__plant_name', 'due_date', 'planned_release_date',
                 'actual_released_date', 'bpp', 'total_qty', 'customer__cust_name', 'customer__cust_code',
-                'major_reason', 'minor_reason', 'allocated_fg', 'closure_date', 'vf_order_type', 'color', 'dept__dept_id'
+                'major_reason', 'minor_reason', 'allocated_fg', 'closure_date', 'vf_order_type', 'color', 'dept__dept_id',
+                'order_attributes', 'line_order_attributes', 'computed_line_attributes'
             )
             logger.info('Fetched the order history data')
             closed_order_data = DataPermissionFilterForOrderData(closed_order_data, product_permissions, location_permissions, is_admin)
@@ -114,7 +116,7 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
             return api_response(msg=f'An exception occurred in the POOGI delayed orders view due to: {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
 
     def create_combined_data(self, data, order_status="Open"):
-        return {
+        combined_data = {
             'oid': data['order_id'],
             'lid': data['line_id'],
             'ok': data['order_key'],
@@ -139,6 +141,20 @@ class GetDelayedOrdersForPoogiReasonAssignmentView(APIView):
             'min': data['minor_reason'],
             'r': []
         }
+        line_attr = data['line_order_attributes']
+        if line_attr:
+            combined_data.update(line_attr)
+        
+        # Update combined_data with order_attributes
+        order_attr = data['order_attributes']
+        if order_attr:
+            combined_data.update(order_attr)
+        
+        comp_line_attr = data['computed_line_attributes']
+        if comp_line_attr:
+            combined_data.update(comp_line_attr)
+
+        return combined_data
 
 #get Analytics data for the Delayed orders for poogi reason assignment
 class GetPoogiReasonsForDelayedOrdersAnalyticsDataView(APIView):
@@ -370,7 +386,7 @@ class GetOTIFAnalysisView(APIView):
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
-                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'), cl = F('color'))
+                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'), cl = F('color'), oa = F('order_attributes'), cla = F('computed_line_attributes'), loa = F('line_order_attributes'))
             logger.info('orders data fetched successfully')
 
             orders = DataPermissionFilterForOrderData(orders, product_permissions, location_permissions, is_admin,True)
@@ -470,6 +486,17 @@ class GetOTIFAnalysisView(APIView):
                         'mnr': order['min_r'],
                         'cl' : order['cl']
                         })
+                    
+                    if order['loa']:
+                        grid_orders[okey][0].update({**order['loa']})
+                    
+                    # Update combined_data with order_attributes   
+                    if order['oa']:
+                        grid_orders[okey][0].update(**order['oa'])
+                    
+                    if order['cla']:
+                        grid_orders[okey][0].update(**order['cla'])
+
                     if order['oattr']:
                         grid_orders[okey][0].update({
                             **order['oattr']
@@ -1193,7 +1220,7 @@ class GetOTandIFAnalysisView(APIView):
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
-                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ott = F('ot_tag'), ift = F('if_tag'), cl = F('color'))
+                pqty = F('pending_qty'), order_entry_dt = F('order_entry_date'), cdt = F('closure_date'), oattr = F('order_attributes'), ott = F('ot_tag'), ift = F('if_tag'), cl = F('color'), oa = F('order_attributes'), cla = F('computed_line_attributes'), loa = F('line_order_attributes'))
             logger.info('Closed orders data fetched successfully')
 
             orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin,True)
@@ -1277,6 +1304,18 @@ class GetOTandIFAnalysisView(APIView):
                         'mjr': order['mjr_r'],
                         'mnr': order['min_r'],
                         'cl' : order['cl']
+                        })
+                    if order['oa']:
+                        grid_orders[okey][0].update({
+                            **order['oa']
+                        })
+                    if order['cla']:
+                        grid_orders[okey][0].update({
+                            **order['cla']
+                        })
+                    if order['loa']:
+                        grid_orders[okey][0].update({
+                            **order['loa']
                         })
                     if order['oattr']:
                         grid_orders[okey][0].update({
@@ -1633,7 +1672,7 @@ class TopFailureReasonsView(APIView):
                 ot = F('order_type__desc'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), 
-                min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'))
+                min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'), oa = F('order_attributes'), cla = F('computed_line_attributes'), loa = F('line_order_attributes'))
             logger.info('orders data fetched successfully')
             orders = DataPermissionFilterForOrderData(orders, product_permissions, location_permissions, is_admin,True)
             logger.info('Filtered the closed order data based on the permissions of the user')
@@ -1665,6 +1704,12 @@ class TopFailureReasonsView(APIView):
                             'mjr': order['mjr_r'],
                             'mnr': order['min_r']
                             })
+                        if order['oa']:
+                            grid_orders[0].update(**order['oa'])
+                        if order['cla']:
+                            grid_orders[0].update(**order['cla'])
+                        if order['loa']:
+                            grid_orders[0].update(**order['loa'])
             logger.info('grid orders fetched successfully')
 
             if graph_data_param:
