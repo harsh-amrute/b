@@ -2088,7 +2088,7 @@ class GetTaskByIdView(APIView):
 
             logger.info("Response data created")
 
-            return api_response(task_data_response, msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
+            return api_response(task_data_response.data.get('data'), msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
