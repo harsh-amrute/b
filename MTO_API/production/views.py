@@ -2218,7 +2218,7 @@ class DynamicReleaseView(APIView):
 
             # Convert queryset to a simple dict
             ccr_order_load = {row["ccr__ccr_code"]: row["total_load"] or 0 for row in line_ccr_details}
-           
+
             logger.info('Fetched the wip data for orders')
             return api_response(data = ccr_order_load, msg='WIP data for orders', status_code=status.HTTP_200_OK)
         except Exception as e:
@@ -5160,7 +5160,7 @@ class LeadTimeForOrdersView(APIView):
                 'bpp', 'order_type__desc', 'plant', 'plant__plant_name', 'line_id', 'item__item_code','ccr__ccr_id',
                 'total_qty', 'due_date', 'customer__cust_name', 'customer__cust_code', 'order_id','vf_order_type','item__item_description',
                 'order_key', 'color', 'closure_date', 'actual_released_date', 'order_attributes','dept__dept_id','order_value',
-                'line_order_attributes', 'item_attributes', 'customer_attributes','pending_qty','expected_due_date'
+                'line_order_attributes', 'item_attributes', 'customer_attributes','pending_qty','expected_due_date', 'computed_line_attributes'
             ).annotate(lead_time=ExpressionWrapper(F('closure_date') - F('actual_released_date'), output_field=DurationField()))
             logger.info('Fetch the closed order data')
             
@@ -5217,6 +5217,10 @@ class LeadTimeForOrdersView(APIView):
                 if order_attr:
                     combined_data.update(order_attr)
                 
+                comp_line_attr = order['computed_line_attributes']
+                if comp_line_attr:
+                    combined_data.update(comp_line_attr)
+
                 # Update combined_data with item_attributes
                 item_attr = order['item_attributes']
                 if item_attr:
