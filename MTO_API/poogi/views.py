@@ -490,9 +490,6 @@ class GetOTIFAnalysisView(APIView):
                     if order['loa']:
                         grid_orders[okey][0].update({**order['loa']})
                     
-                    # Update combined_data with order_attributes   
-                    if order['oa']:
-                        grid_orders[okey][0].update(**order['oa'])
                     
                     if order['cla']:
                         grid_orders[okey][0].update(**order['cla'])
@@ -1305,10 +1302,7 @@ class GetOTandIFAnalysisView(APIView):
                         'mnr': order['min_r'],
                         'cl' : order['cl']
                         })
-                    if order['oa']:
-                        grid_orders[okey][0].update({
-                            **order['oa']
-                        })
+                    
                     if order['cla']:
                         grid_orders[okey][0].update({
                             **order['cla']
