@@ -4145,10 +4145,7 @@ class GetCalendarMasterDraftView(APIView):
                 response_data.append(row)
             logger.info("Response data created")
 
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(response_data, request)
-
-            return paginator.get_paginated_response(paginated_response_data, msg="Calendar draft data fetched successfully", status_code=status.HTTP_200_OK)
+            return api_response(response_data, msg="Calendar draft data fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetCalendarMasterDraftView: {str(ex)}")
