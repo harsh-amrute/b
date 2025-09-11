@@ -787,27 +787,28 @@ class GetOrdersForDDQView(APIView):
             # if filter_data is not None :
             #     data = filter_attribute_data_by_params(data, filter_data)
             if export_param:
-                for item in data:
-                    order_id = item.get('oid')
-                    line_id = item.get('lid')
-
-                    if not order_id or not line_id:
-                        item['bomexplosion'] = []
-                        continue
-
-                    bom_query_dict = request.GET.copy()
-                    bom_query_dict['oid'] = order_id
-                    bom_query_dict['lid'] = line_id
-                    bom_request = request
-                    bom_request.GET = bom_query_dict
-
-                    bom_view = BomLevelExplosionView()
-                    bom_response = bom_view.get(request=bom_request)
-
-                    if bom_response.status_code == status.HTTP_200_OK:
-                        item['bomexplosion'] = bom_response.data.get('data', [])
+                order_ids = []
+                line_ids = []
+                if isBomExplosion:
+                    for item in data:
+                        order_id = item.get('oid')
+                        line_id = item.get('lid')
+                        order_ids.append(order_id)
+                        line_ids.append(line_id)
+                        # if not order_id or not line_id:
+                    bom_explosion_view = BomLevelExplosionForExcelExportView()
+                    bom_query_dict  = request
+                    bom_query_dict.data['oids'] = order_ids
+                    bom_query_dict.data['lids'] = line_ids
+                    bom_reponse = bom_explosion_view.post(request=bom_query_dict)
+                    if bom_reponse.status_code == status.HTTP_200_OK:
+                        bom_explosion_data = bom_reponse.data.get('data',{})
                     else:
-                        item['bomexplosion'] = []
+                        bom_explosion_data = {}
+                    if bom_explosion_data :
+                        for item in data:
+                            rm_key = (item.get('oid'),item.get('lid'))
+                            item['bomexplosion'] = bom_explosion_data.get(rm_key,[])
                 return CustomExcelExport(
                     data,
                     report_name,
@@ -3263,27 +3264,29 @@ class DeptWiseBMReportView(APIView):
                 data['ed'] = elapsed_days            
             if export_param and not all_data_param:
                 if report_name and headers:
-                    for item in data_for_grid:
-                        order_id = item.get('oid')
-                        line_id = item.get('lid')
-
-                        if not order_id or not line_id:
-                            item['bomexplosion'] = []
-                            continue
-
-                        bom_query_dict = request.GET.copy()
-                        bom_query_dict['oid'] = order_id
-                        bom_query_dict['lid'] = line_id
-                        bom_request = request
-                        bom_request.GET = bom_query_dict
-
-                        bom_view = BomLevelExplosionView()
-                        bom_response = bom_view.get(request=bom_request)
-
-                        if bom_response.status_code == status.HTTP_200_OK:
-                            item['bomexplosion'] = bom_response.data.get('data', [])
+                    order_ids = []
+                    line_ids = []
+                    if isBomExplosion:
+                        for item in data_for_grid:
+                            order_id = item.get('oid')
+                            line_id = item.get('lid')
+                            order_ids.append(order_id)
+                            line_ids.append(line_id)
+                            # if not order_id or not line_id:
+                        bom_explosion_view = BomLevelExplosionForExcelExportView()
+                        bom_query_dict  = request
+                        bom_query_dict.data['oids'] = order_ids
+                        bom_query_dict.data['lids'] = line_ids
+                        bom_reponse = bom_explosion_view.post(request=bom_query_dict)
+                        if bom_reponse.status_code == status.HTTP_200_OK:
+                            bom_explosion_data = bom_reponse.data.get('data',{})
                         else:
-                            item['bomexplosion'] = []
+                            bom_explosion_data = {}
+
+                        if bom_explosion_data :
+                            for item in data_for_grid:
+                                rm_key = (item.get('oid'),item.get('lid'))
+                                item['bomexplosion'] = bom_explosion_data.get(rm_key,[])
 
                     return CustomExcelExport(
                     data_for_grid,
@@ -5316,7 +5319,7 @@ class LeadTimeForOrdersView(APIView):
                 'bpp', 'order_type__desc', 'plant', 'plant__plant_name', 'line_id', 'item__item_code','ccr__ccr_id',
                 'total_qty', 'due_date', 'customer__cust_name', 'customer__cust_code', 'order_id','vf_order_type','item__item_description',
                 'order_key', 'color', 'closure_date', 'actual_released_date', 'order_attributes','dept__dept_id','order_value',
-                'line_order_attributes', 'item_attributes', 'customer_attributes','pending_qty','expected_due_date'
+                'line_order_attributes', 'item_attributes', 'customer_attributes','pending_qty','expected_due_date', 'computed_line_attributes'
             ).annotate(lead_time=ExpressionWrapper(F('closure_date') - F('actual_released_date'), output_field=DurationField()))
             logger.info('Fetch the closed order data')
             
@@ -5373,6 +5376,10 @@ class LeadTimeForOrdersView(APIView):
                 if order_attr:
                     combined_data.update(order_attr)
                 
+                comp_line_attr = order['computed_line_attributes']
+                if comp_line_attr:
+                    combined_data.update(comp_line_attr)
+
                 # Update combined_data with item_attributes
                 item_attr = order['item_attributes']
                 if item_attr:
@@ -5688,30 +5695,33 @@ class OverAllBMReportView(APIView):
                     **order,
                     'ddtl': wip_info,
                 })
-
+            
             if export_param and headers:
-                for item in combined_data:
-                    order_id = item.get('oid')
-                    line_id = item.get('lid')
-
-                    if not order_id or not line_id:
-                        item['bomexplosion'] = []
-                        continue
-
-                    bom_query_dict = request.GET.copy()
-                    bom_query_dict['oid'] = order_id
-                    bom_query_dict['lid'] = line_id
-                    bom_query_dict['export'] = 1
-                    bom_request = request
-                    bom_request.GET = bom_query_dict
-
-                    bom_view = BomLevelExplosionView()
-                    bom_response = bom_view.get(request=bom_request)
-
-                    if bom_response.status_code == status.HTTP_200_OK:
-                        item['bomexplosion'] = bom_response.data.get('data', [])
+                order_ids = []
+                line_ids = []
+                if isBomExplosion:
+                    for item in combined_data:
+                        order_id = item.get('oid')
+                        line_id = item.get('lid')
+                        order_ids.append(order_id)
+                        line_ids.append(line_id)
+                        # if not order_id or not line_id:
+                    bom_explosion_view = BomLevelExplosionForExcelExportView()
+                    bom_query_dict  = request
+                    bom_query_dict.data['oids'] = order_ids
+                    bom_query_dict.data['lids'] = line_ids
+                    bom_reponse = bom_explosion_view.post(request=bom_query_dict)
+                    if bom_reponse.status_code == status.HTTP_200_OK:
+                        bom_explosion_data = bom_reponse.data.get('data',{})
                     else:
-                        item['bomexplosion'] = []
+                        bom_explosion_data = {}
+
+                    if bom_explosion_data :
+                        for item in combined_data:
+                            rm_key = (item.get('oid'),item.get('lid'))
+                            item['bomexplosion'] = bom_explosion_data.get(rm_key,[])
+
+                
                 return CustomExcelExport(
                     combined_data,
                     report_name,
@@ -5924,7 +5934,8 @@ class UpdateOrderWIPDataView(APIView):
                                 if not ccr_instance:
                                     continue
                                 ccr_dept = ccr_instance.dept
-                                item_code = item_dept_mapping_map.get(ccr_dept.dept_id).item_code
+                                item_code_instance = item_dept_mapping_map.get(ccr_dept.dept_id)
+                                item_code = item_code_instance.item_code if item_code_instance else None
                                 if not item_code:
                                     continue
                                 batchwise_component_to_be_considered = batchwise_component_allocation_of_order.filter(parent_code = item_code)
@@ -5978,6 +5989,139 @@ class UpdateOrderWIPDataView(APIView):
         except Exception as e:
             logger.info(f'An Exception has occurred in update order wip data due to {str(e)}')
             return api_response(msg=f'An Exception has occurred in update order wip data API due to {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class BomLevelExplosionForExcelExportView(APIView):
+    @swagger_auto_schema(
+    operation_description='DDQ - Get level wise Data for production batchwise component allocation for excel export',
+    request_body = openapi.Schema(
+        type=openapi.TYPE_OBJECT,
+        required=["oid", "lid"],
+        properties={
+            "oid": openapi.Schema(
+                type=openapi.TYPE_ARRAY,
+                items=openapi.Items(type=openapi.TYPE_STRING),
+                description="order id"
+            ),
+            "lid": openapi.Schema(
+                type=openapi.TYPE_ARRAY,
+                items=openapi.Items(type=openapi.TYPE_STRING),
+                description="line id"
+            ),
+        },
+    ))
+    def add_child_to_parent(self, parent_list, parent_code, child_data):
+        for item in parent_list:
+            if item['rmc'] == parent_code:
+                item['child'].append(child_data)
+                return True
+            if self.add_child_to_parent(item['child'], parent_code, child_data):
+                return True
+        return False
+
+    def flatten_hierarchy(self, node, hierarchy, flattened_list):
+        new_hierarchy = hierarchy + [node['rmc']]
+        flattened_list.append({
+            'path': new_hierarchy,
+            
+                'rmc': node['rmc'],
+                'id': node['id'],
+                
+                'qty': node['qty'],
+                'soh': node['soh'],
+                'wip': node['wip'],
+                'gap': node['gap'],
+            
+        })
+        for child in node['child']:
+            self.flatten_hierarchy(child, new_hierarchy, flattened_list)
+
+    def post(self, request):
+        try:
+            order_ids = request.data.get('oids')
+            line_ids = request.data.get('lids')
+            if not order_ids or not line_ids:
+                return api_response(msg='The order id and line id cannot be null')
+
+            level_wise_component_allocation = BatchwiseProductionComponentAllocation.objects.filter(
+                order_id__in=order_ids, line_item__in=line_ids).values(
+                'srl_no', 'order_id', 'line_item', 'item_code', 'plant_code', 'parent_code', 'bom_level',
+                'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining',
+                'identifier', 'simulated_qty', 'open_po', 'item_srl_no'
+            )
+
+            if not level_wise_component_allocation:
+                return api_response(msg='The explosion data for this order is not available',status_code=status.HTTP_200_OK)
+
+            item_descriptions = {order['item_code']: order['item_description'] for order in ItemMaster.objects.filter(
+                item_code__in=[order['item_code'] for order in level_wise_component_allocation]).values()}
+
+            rm_allocated = {}
+            for order in level_wise_component_allocation:
+                rm_key = (order['order_id'], order['line_item'])
+                if rm_key not in rm_allocated:
+                    rm_allocated[rm_key] = {}
+                key = (order['order_id'], order['line_item'], order['item_code'])
+                if key not in rm_allocated[rm_key] and order['bom_level'] == 1:
+                    rm_allocated[rm_key][key] = {}
+                if order['bom_level'] == 1:
+                    rm_allocated[rm_key][key] = {
+                        'rmc': order['item_code'],
+                        'id': item_descriptions.get(order['item_code']),
+                        'bl': order['bom_level'] - 1,
+                        'qty': order['order_qty'],
+                        'soh': order['stock_on_hand'],
+                        'wip': order['stock_in_qc'] + order['stock_in_transit'],
+                        'gap': order['order_qty'] - (order['stock_on_hand'] + order['stock_in_qc'] + order['stock_in_transit']),
+                        'child': []
+                    }
+                else:
+                    parent_found = False
+                    # Check top level
+                    for parent_item_key, parent_item_data in rm_allocated[rm_key].items():
+                        if parent_item_key[2] == order['parent_code']:
+                            if 'child' not in parent_item_data:
+                                parent_item_data['child'] = []
+                            parent_item_data['child'].append({
+                                'rmc': order['item_code'],
+                                'id': item_descriptions.get(order['item_code']),
+                                'bl': order['bom_level'] - 1,
+                                'qty': order['order_qty'],
+                                'soh': order['stock_on_hand'],
+                                'wip': order['stock_in_qc'] + order['stock_in_transit'],
+                                'gap': order['order_qty'] - (order['stock_on_hand'] + order['stock_in_qc'] + order['stock_in_transit']),
+                                'child': []
+                            })
+                            parent_found = True
+                            break
+
+                    # Handle nested children if parent not found at the top level
+                    if not parent_found:
+                        for parent_item_key, parent_item_data in rm_allocated[rm_key].items():
+                            if self.add_child_to_parent(parent_item_data['child'], order['parent_code'], {
+                                'rmc': order['item_code'],
+                                'id': item_descriptions.get(order['item_code']),
+                                'bl': order['bom_level'] - 1,
+                                'qty': order['order_qty'],
+                                'soh': order['stock_on_hand'],
+                                'wip': order['stock_in_qc'] + order['stock_in_transit'],
+                                'gap': order['order_qty'] - (order['stock_on_hand'] + order['stock_in_qc'] + order['stock_in_transit']),
+                                'child': []
+                            }):
+                                parent_found = True
+                                break
+
+            heriarchical_data_for_all_orders = {}
+            for rm_key, rm_data in rm_allocated.items():
+                heriarchical_data = []
+                for key, value in rm_data.items():
+                    self.flatten_hierarchy(value, [], heriarchical_data)
+                heriarchical_data_for_all_orders[rm_key] = heriarchical_data
+            return api_response(data=heriarchical_data_for_all_orders, msg='Data has been fetched successfully', status_code=status.HTTP_200_OK)
+
+        except Exception as ex:
+            logger.error(f'There has been an exception in fetching the level wise data due to {str(ex)}')
+            return api_response(msg=f'There has been an exception in fetching the level wise data due to {str(ex)}', status_code=status.HTTP_400_BAD_REQUEST)
 
 
 class CalculateFOLBasedDueDateView(APIView):
