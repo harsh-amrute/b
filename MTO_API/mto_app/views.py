@@ -1531,10 +1531,7 @@ class GetBufferDraftDataView(APIView):
                 response_data.append(row)
             logger.info("Response data created")
 
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(response_data, request)
-
-            return paginator.get_paginated_response(paginated_response_data, msg="Buffer draft data fetched successfully", status_code=status.HTTP_200_OK)
+            return api_response(response_data, msg="Buffer draft data fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetBufferDraftDataView: {str(ex)}")
@@ -2097,10 +2094,7 @@ class GetTaskByIdView(APIView):
 
             logger.info("Response data created")
 
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(task_data_response.data.get('data'), request)
-
-            return paginator.get_paginated_response(paginated_response_data, msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
+            return api_response(task_data_response.data.get('data'), msg="Task Instances fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetTaskByIdView: {str(ex)}")
@@ -2656,10 +2650,7 @@ class GetCCRDraftDataView(APIView):
                 response_data.append(row)
             logger.info("Response data created")
 
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(response_data, request)
-
-            return paginator.get_paginated_response(paginated_response_data, msg="CCR draft data fetched successfully", status_code=status.HTTP_200_OK)
+            return api_response(response_data, msg="CCR draft data fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetCCRDraftDataView: {str(ex)}")
@@ -3484,11 +3475,8 @@ class GetPoogiReasonDraftDataView(APIView):
                 row['minData'] = minData
                 response_data.append(row)
             logger.info("Response data created")
-
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(response_data, request)
-
-            return paginator.get_paginated_response(paginated_response_data, msg="Poogi Reason draft data fetched successfully", status_code=status.HTTP_200_OK)
+            
+            return api_response(response_data, msg="Poogi Reason draft data fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetPoogiReasonDraftDataView: {str(ex)}")
@@ -4163,10 +4151,7 @@ class GetCalendarMasterDraftView(APIView):
                 response_data.append(row)
             logger.info("Response data created")
 
-            paginator = CustomPagination()
-            paginated_response_data = paginator.paginate_queryset(response_data, request)
-
-            return paginator.get_paginated_response(paginated_response_data, msg="Calendar draft data fetched successfully", status_code=status.HTTP_200_OK)
+            return api_response(response_data, msg="Calendar draft data fetched successfully", status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             logger.error(f"Exception occurred in GetCalendarMasterDraftView: {str(ex)}")
