@@ -13,7 +13,14 @@ import mimetypes
 from pathlib import Path
 import os
 from django.utils import timezone
-from mto_app.common.commonfunctions import (api_response,)
+from mto_app.common.commonfunctions import (api_response, generate_scheduler_run_id)
+import requests
+import secrets
+from channels.layers import get_channel_layer
+from asgiref.sync import async_to_sync
+
+# Need to store token securely (e.g., in DB or cache)
+EXPECTED_TOKEN = secrets.token_urlsafe(32)
 
 logger = logging.getLogger(__name__)
 
@@ -306,7 +313,42 @@ class getSchedulerRunResultJsonView(APIView):
         except Exception as e:
             return api_response(msg=f"Error in Scheduler Run Result JSON API: {str(e)}", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-
 class StartSchedulerRunView(APIView):
     def post(self, request):
-        print("abc")
+        callback_url = request.build_absolute_uri('/getSchedulerStatus/')
+        user_id = request.data.get("user_id")
+        user_name = request.data.get("user_name")
+        run_id = generate_scheduler_run_id(user_id)
+
+        response = requests.post(
+            'http://127.0.0.1:5001/run-scheduler',
+            json={
+                "callback_url": callback_url,
+                "user_id": user_id,
+                "user_name": user_name,
+                "run_id": run_id,
+                "auth_token": EXPECTED_TOKEN
+            }
+        )
+        return Response({
+            "status": "started",
+            "run_id": run_id,
+            "message": "Scheduler triggered"
+        }, status=response.status_code)
+
+class getSchedulerRunStatusView(APIView):
+    def post(self, request):
+        auth_header = request.headers.get("Authorization")
+        if auth_header != f"Bearer {EXPECTED_TOKEN}":
+            return Response({"error": "Unauthorized"}, status=401)
+
+        run_id = request.data.get("run_id")
+        channel_layer = get_channel_layer()
+        async_to_sync(channel_layer.group_send)(
+            f"scheduler_{run_id}",
+            {
+                "type": "scheduler_status",
+                "data": request.data
+            }
+        )
+        return Response({"received": True})

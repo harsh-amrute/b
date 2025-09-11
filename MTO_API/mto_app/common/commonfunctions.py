@@ -22,6 +22,8 @@ from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderTy
 from django.http import JsonResponse
 from rest_framework.utils.urls import remove_query_param,replace_query_param
 import polars as pl
+import uuid
+from django.utils.timezone import now
 
 logger = logging.getLogger(__name__)
 
@@ -1603,3 +1605,8 @@ def from_queryset_to_polars_df( queryset, fields: list[str]) -> pl.DataFrame:
             normalized.append({field: row.get(field, None) for field in fields})
 
         return pl.DataFrame(normalized, infer_schema_length=len(normalized))
+
+def generate_scheduler_run_id(user_id):
+    timestamp = now().strftime('%Y%m%d%H%M%S%f')  # precise timestamp
+    unique_part = uuid.uuid4().hex[:6]  # short random string
+    return f"RUN-{user_id}-{timestamp}-{unique_part}"

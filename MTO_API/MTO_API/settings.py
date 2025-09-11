@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'drf_yasg',
     'corsheaders',
     'debug_toolbar',
+    'channels',
 ]
 
 MIDDLEWARE = [
@@ -251,3 +252,12 @@ LOGGING = {
 }
 
 ASGI_APPLICATION = 'MTO_API.asgi.application'
+
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [("localhost", 6379)],
+        },
+    },
+}

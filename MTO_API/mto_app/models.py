@@ -3138,7 +3138,7 @@ class FileSource(models.TextChoices):
     DB = "DB", "Generated from Database"
 
 class FileRequirement(models.Model):
-    client = models.ForeignKey(ClientDetails, on_delete=models.CASCADE, related_name='file_requirements')
+    client = models.ForeignKey(ClientDetails, on_delete=models.DO_NOTHING, related_name='file_requirements')
     name = models.CharField(max_length=255)  # Logical name of the file
     expected_extension = models.CharField(max_length=10)  # e.g., .csv, .json
     source = models.CharField(max_length=10, choices=FileSource.choices)  # Where the file comes from
@@ -3187,7 +3187,7 @@ class RunStatus(models.TextChoices):
     ABORT = "ABORT", "Abort"
 
 class RunStatusDetails(models.Model):
-    client = models.ForeignKey(ClientDetails, on_delete=models.CASCADE, related_name='code_module_runs')
+    client = models.ForeignKey(ClientDetails, on_delete=models.DO_NOTHING, related_name='code_module_runs')
     run_id = models.CharField(max_length=100, unique=True)  # Unique identifier for the run
     triggered_by_user_id = models.IntegerField()  # External user ID
     triggered_by_username = models.CharField(max_length=150)  # External username
@@ -3214,9 +3214,10 @@ class RunStatusDetails(models.Model):
 # Defines individual scripts that make up a code module
 # ========================================================
 class ClientScriptDetails(models.Model):
-    client = models.ForeignKey(ClientDetails, on_delete=models.CASCADE, related_name='scripts')
+    client = models.ForeignKey(ClientDetails, on_delete=models.DO_NOTHING, related_name='scripts')
     name = models.CharField(max_length=255)  # Script name
     order = models.PositiveIntegerField()  # Execution order
+    module_name = models.CharField(max_length=255)
 
     class Meta:
         unique_together = ('client', 'name')
@@ -3240,8 +3241,8 @@ class ScriptStatus(models.TextChoices):
     NOTSTARTED = "NOTSTARTED", "NotStarted"
 
 class ScriptExecutionStatus(models.Model):
-    script = models.ForeignKey(ClientScriptDetails, on_delete=models.CASCADE, related_name='runs')
-    code_module_run = models.ForeignKey(RunStatusDetails, on_delete=models.CASCADE, related_name='script_runs')
+    script = models.ForeignKey(ClientScriptDetails, on_delete=models.DO_NOTHING, related_name='runs')
+    code_module_run = models.ForeignKey(RunStatusDetails, on_delete=models.DO_NOTHING, related_name='script_runs')
     status = models.CharField(max_length=20, choices=ScriptStatus.choices, default=ScriptStatus.PENDING)
     started_at = models.DateTimeField(null=True, blank=True)  # When script started
     completed_at = models.DateTimeField(null=True, blank=True)  # When script ended
@@ -3260,7 +3261,7 @@ class ScriptExecutionStatus(models.Model):
 # Aggregates progress for a full run
 # ========================================================
 class ClientProgress(models.Model):
-    code_module_run = models.OneToOneField(RunStatusDetails, on_delete=models.CASCADE, related_name='progress')
+    code_module_run = models.OneToOneField(RunStatusDetails, on_delete=models.DO_NOTHING, related_name='progress')
     total_scripts = models.PositiveIntegerField()  # Total scripts expected
     completed_scripts = models.PositiveIntegerField(default=0)  # Scripts completed
     failed_scripts = models.PositiveIntegerField(default=0)  # Scripts failed
