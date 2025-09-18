@@ -147,10 +147,10 @@ class FutureOrderLoadChartAPIView(APIView):
             order_item_details_df = pd.DataFrame(order_item_details, columns=['order', 'item_code', 'ccr_group', 'pending_qty','item_code__item_type'])
             order_item_details_df = order_item_details_df.merge(order_data_df , left_on='order', right_on='order_key', how='left', suffixes=('', '_order'))
             date_df  , pastorder_load = self.get_date_wise_load(order_item_details_df , working_calender_for_ccr_df ,touch_time_details_df , from_date , to_date,
-                                        orderOption , type)
+                                        orderOption , type,ccr)
             if date_df is None:
                 return api_response(msg = "Error in processing the data", status_code=status.HTTP_400_BAD_REQUEST)
-            date_df = date_df[['date','ccr','load']]
+            date_df = date_df[['date','ccr','load','is_holiday']]
             date_df =  self.generate_view_type(date_df , view)
             if date_df is None:
                 return api_response(msg = "Error in generating the view type", status_code=status.HTTP_400_BAD_REQUEST)
@@ -162,7 +162,7 @@ class FutureOrderLoadChartAPIView(APIView):
             return api_response(msg = f"Some Error has occurred in the Future Order load Chart API View due to {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
     
     def get_date_wise_load(self , order_item_details_df : pd.DataFrame , working_calender_for_ccr_df : pd.DataFrame , touch_time_details_df : pd.DataFrame 
-                           ,from_date , to_date, orderOption , type):
+                           ,from_date , to_date, orderOption , type,ccr):
         try:
             date_range = pd.date_range(start=from_date, end=to_date, freq="D")
             date_df = pd.DataFrame({"date": date_range})
@@ -183,12 +183,15 @@ class FutureOrderLoadChartAPIView(APIView):
             
             order_item_details_df = order_item_details_df.loc[order_item_details_df['expected_due_date'] >= from_date]
             order_item_details_df = order_item_details_df.groupby('expected_due_date').agg({'load':'sum'}).reset_index()
-            working_calender_for_ccr_df = working_calender_for_ccr_df.merge(order_item_details_df , left_on='working_date', right_on='expected_due_date', how='left')
+            order_item_details_df['expected_due_date'] = pd.to_datetime(order_item_details_df['expected_due_date'])
+            date_df = date_df.merge(order_item_details_df , left_on='date', right_on='expected_due_date', how='left')
+            date_df['load'] = date_df['load'].fillna(0).astype(float)
+            date_df['load'] = np.round(date_df['load'], 4)
             working_calender_for_ccr_df['working_date'] = pd.to_datetime(working_calender_for_ccr_df['working_date'])
-            working_calender_for_ccr_df['load'] = working_calender_for_ccr_df['load'].fillna(0).astype(float)
-            working_calender_for_ccr_df['load'] = np.round(working_calender_for_ccr_df['load'], 4)
             date_df = date_df.merge(working_calender_for_ccr_df , left_on='date', right_on='working_date', how='left')
-            date_df['load'] = date_df['load'].fillna("Holiday")
+            date_df['is_holiday'] = date_df['working_date'].isna()
+            date_df['ccr'] = date_df['ccr'].fillna(ccr)
+            date_df['ccr'] = date_df['ccr'].astype(int)
             return date_df , pastorder_load
         except Exception as e:
             return None
@@ -220,6 +223,7 @@ class FutureOrderLoadChartAPIView(APIView):
     def generate_view_type(self , date_df : pd.DataFrame,view):
         try:
             if view == FutureOrderLoadChartEnum.daily.value:
+                date_df['date'] = date_df['date'].dt.date
                 return date_df
             elif view == FutureOrderLoadChartEnum.weekly.value:
                 df = (
