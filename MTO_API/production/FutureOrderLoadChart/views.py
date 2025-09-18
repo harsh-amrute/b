@@ -1,0 +1,261 @@
+from rest_framework.views import APIView
+from drf_yasg import openapi
+from drf_yasg.utils import swagger_auto_schema
+from rest_framework import status
+from mto_app.common.commonfunctions import api_response
+from mto_app.models import (RouteDetails,CCRMaster,DailyWorkingCalendar,OrderData, OrderItemDetails,CCRItemTypeMapping)
+from datetime import date,datetime
+import logging
+from mto_app.utils import FutureOrderLoadChartEnum
+import pandas as pd
+from django.db.models import Q
+import numpy as np
+
+logger = logging.getLogger(__name__)
+
+class FutureOrderLoadCCRFOLHorizonDateView(APIView):
+    @swagger_auto_schema(
+    operation_description="Fetch the  Horizon Date for a given CCR.",
+    )
+    def get(self, request):
+        try:
+            ccr_horizon_details_map =   CCRMaster.objects.values('ccr_id','fol_horizon')
+            ccr_horizon_details_map_df = pd.DataFrame(ccr_horizon_details_map, columns=['ccr_id', 'fol_horizon'])
+            logger.info("Fetched the CCR horizon details from CCR Master table")
+
+            working_calender_for_ccr = DailyWorkingCalendar.objects.filter(working_date__gte = date.today()).values('lno','ccr','working_date')
+            working_calender_for_ccr_df = pd.DataFrame(working_calender_for_ccr, columns=['lno', 'ccr', 'working_date'])
+            logger.info("Fetched the working calendar for all CCRs from today onwards")
+
+            ccr_wise_latest_lno = working_calender_for_ccr.order_by('ccr','working_date').distinct('ccr')
+            ccr_wise_latest_lno_df = pd.DataFrame(ccr_wise_latest_lno, columns=['lno', 'ccr', 'working_date'])
+            logger.info("Fetched the latest lno for all CCRs from working calendar")
+
+            merged_ccr_details_df = pd.merge(ccr_wise_latest_lno_df, ccr_horizon_details_map_df, left_on='ccr', right_on='ccr_id', how='left')
+            merged_ccr_details_df['horizon_date_lno'] = merged_ccr_details_df['lno'] + merged_ccr_details_df['fol_horizon'] 
+            merged_ccr_details_df = merged_ccr_details_df[['ccr','horizon_date_lno']]
+            merged_ccr_details_df = merged_ccr_details_df.merge(working_calender_for_ccr_df, left_on=['ccr','horizon_date_lno'], right_on=['ccr','lno'], how='left'
+                                    , suffixes=('', '_horizon'))
+            merged_ccr_details_df = merged_ccr_details_df[['ccr','working_date']]
+            merged_ccr_details_df.rename(columns={'working_date': 'horizon_date'}, inplace=True)
+            ccr_horizon_date_details = merged_ccr_details_df.to_dict(orient='records')
+            return api_response(data=ccr_horizon_date_details, msg = "Successfully fetched the CCR Horizon Date details", status_code=status.HTTP_200_OK)
+        except Exception as e:
+            return api_response(msg = f"Some Error has occurred in the Future Order load Chart CCR FOL Horizon Date API View due to {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class FutureOrderLoadChartAPIView(APIView):
+    @swagger_auto_schema(
+    operation_description="Fetch future order load chart data based on provided filters.",
+    request_body=openapi.Schema(
+        type=openapi.TYPE_OBJECT,
+        properties={
+            'loadWise': openapi.Schema(
+                type=openapi.TYPE_INTEGER,
+                description='Load wise flag (e.g. 0 or 1)'
+            ),
+            'view': openapi.Schema(
+                type=openapi.TYPE_STRING,
+                description='View type (e.g. daily, weekly, monthly)'
+            ),
+            'filters': openapi.Schema(
+                type=openapi.TYPE_OBJECT,
+                properties={
+                    'ccr': openapi.Schema(
+                        type=openapi.TYPE_STRING,
+                        description='CCR filter (e.g. specific CCR ID)'
+                    ),
+                    'orderOption': openapi.Schema(
+                        type=openapi.TYPE_STRING,
+                        description='Order option filter'
+                    ),
+                    'from': openapi.Schema(
+                        type=openapi.TYPE_STRING,
+                        format=openapi.FORMAT_DATE,
+                        description='Start date in YYYY-MM-DD format'
+                    ),
+                    'to': openapi.Schema(
+                        type=openapi.TYPE_STRING,
+                        format=openapi.FORMAT_DATE,
+                        description='End date in YYYY-MM-DD format'
+                    )
+                },
+                required=['ccr', 'orderOption', 'from', 'to']
+            )
+        },
+        required=['loadWise', 'view', 'filters']
+    ),
+    responses={
+        200: openapi.Response(description="Successful response"),
+        400: openapi.Response(description="Bad Request"),
+        404: openapi.Response(description="Not Found"),
+    }
+)
+    def post(self, request):
+        try:
+            data = request.data
+            type =  data.get('loadWise') if data.get('loadWise') is not None else 0
+            view = data.get('view') if data.get('view') is not None else 'daily'
+            filters = data.get('filters', {})
+            ccr = None
+            orderOption = ''
+            from_date = ''
+            to_date = ''
+            if filters is not None:
+                ccr = filters.get('ccr',None)
+                orderOption = filters.get('orderOption', '')
+                from_date = filters.get('from', '')
+                to_date = filters.get('to', '')
+                
+            if ccr is None or from_date == '' or to_date == '' or orderOption == '':
+                return api_response(msg ="Please provide all required fields", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            from_date = date.fromisoformat(from_date)
+            to_date = date.fromisoformat(to_date)
+
+            routes_details_list = RouteDetails.objects.filter(ccr=ccr).values_list('route')
+            logger.info("Fetched all the route ids where the ccr is used")
+
+            ccr_master_details = CCRMaster.objects.prefetch_related('ccr_group').filter(ccr_id = ccr).values('ccr_id','ccr_group','working_hours_per_day','fol_horizon').first()
+            if not ccr_master_details:
+                return api_response(msg = "No CCR details found for the selected CCR", status_code=status.HTTP_400_BAD_REQUEST)
+            ccr_group_id = ccr_master_details.get('ccr_group', None)
+            fol_horizon = ccr_master_details.get('fol_horizon', 0)
+            working_hours_per_day = ccr_master_details.get('working_hours_per_day', None)
+            working_calender_for_ccr = DailyWorkingCalendar.objects.filter(ccr=ccr, working_date__gte = from_date , working_date__lte = to_date).values('lno'
+                                        ,'ccr','working_date')
+            logger.info("Fetched the working calendar for the ccr from today onwards")
+            working_calender_for_ccr_df = pd.DataFrame(working_calender_for_ccr, columns=['lno', 'ccr', 'working_date'])
+
+            order_data = self.get_order_data(routes_details_list,orderOption,from_date,to_date)
+            
+            if not order_data:
+                return api_response(msg = "No order data found for the selected filters", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            order_keys = order_data.values_list('order_key', flat=True).distinct()
+            order_item_details = OrderItemDetails.objects.filter(order__in = order_keys, ccr_group = ccr_group_id).prefetch_related('item_code').values('order'
+                                ,'item_code','ccr_group','pending_qty','item_code__item_type')            
+            
+            touch_time_query = Q()
+            for item in order_item_details:
+                touch_time_query |= Q(item_type=item['item_code__item_type'], ccr = ccr)
+            
+            touch_time_details = CCRItemTypeMapping.objects.filter(touch_time_query).values('item_type','touch_time_in_mins','batch_size')
+            touch_time_details_df = pd.DataFrame(touch_time_details, columns=['item_type', 'touch_time_in_mins', 'batch_size'])
+            touch_time_details_df['working_hours_per_day'] = working_hours_per_day
+            order_data_df = pd.DataFrame(order_data, columns=['order_key', 'due_date', 'expected_due_date', 'route'])
+            order_item_details_df = pd.DataFrame(order_item_details, columns=['order', 'item_code', 'ccr_group', 'pending_qty','item_code__item_type'])
+            order_item_details_df = order_item_details_df.merge(order_data_df , left_on='order', right_on='order_key', how='left', suffixes=('', '_order'))
+            date_df  , pastorder_load = self.get_date_wise_load(order_item_details_df , working_calender_for_ccr_df ,touch_time_details_df , from_date , to_date,
+                                        orderOption , type)
+            if date_df is None:
+                return api_response(msg = "Error in processing the data", status_code=status.HTTP_400_BAD_REQUEST)
+            date_df = date_df[['date','ccr','load']]
+            date_df =  self.generate_view_type(date_df , view)
+            if date_df is None:
+                return api_response(msg = "Error in generating the view type", status_code=status.HTTP_400_BAD_REQUEST)
+            
+            response = date_df.to_dict(orient='records')
+            return api_response(data={'pastorder_load':pastorder_load , 'fol_horizon' : fol_horizon , 'data':response}, msg = "Successfully fetched the Future Order Load Chart details", status_code=status.HTTP_200_OK)
+            
+        except Exception as e:
+            return api_response(msg = f"Some Error has occurred in the Future Order load Chart API View due to {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+    
+    def get_date_wise_load(self , order_item_details_df : pd.DataFrame , working_calender_for_ccr_df : pd.DataFrame , touch_time_details_df : pd.DataFrame 
+                           ,from_date , to_date, orderOption , type):
+        try:
+            date_range = pd.date_range(start=from_date, end=to_date, freq="D")
+            date_df = pd.DataFrame({"date": date_range})
+            if type == FutureOrderLoadChartEnum.LoadWise.value:
+                order_item_details_df = order_item_details_df.merge(touch_time_details_df , left_on='item_code__item_type', right_on='item_type', how='left')
+                condition = ((order_item_details_df['touch_time_in_mins'].notnull()) & (order_item_details_df['touch_time_in_mins'] > 0))
+                order_item_details_df = order_item_details_df.loc[condition]
+                order_item_details_df['batch_size'] = order_item_details_df['batch_size'].fillna(1)
+                order_item_details_df['load'] = (((order_item_details_df['pending_qty'] / order_item_details_df['batch_size']) * order_item_details_df['touch_time_in_mins']) / 
+                                                (order_item_details_df['working_hours_per_day'] * 60))
+            else:
+                order_item_details_df['load'] = order_item_details_df['pending_qty']
+            
+            pastorder_load = 0
+            if orderOption == FutureOrderLoadChartEnum.AllNotSchedule.value:
+                past_orders = order_item_details_df.loc[order_item_details_df['expected_due_date'] < from_date]
+                pastorder_load = past_orders['load'].sum()
+            
+            order_item_details_df = order_item_details_df.loc[order_item_details_df['expected_due_date'] >= from_date]
+            order_item_details_df = order_item_details_df.groupby('expected_due_date').agg({'load':'sum'}).reset_index()
+            working_calender_for_ccr_df = working_calender_for_ccr_df.merge(order_item_details_df , left_on='working_date', right_on='expected_due_date', how='left')
+            working_calender_for_ccr_df['working_date'] = pd.to_datetime(working_calender_for_ccr_df['working_date'])
+            working_calender_for_ccr_df['load'] = working_calender_for_ccr_df['load'].fillna(0).astype(float)
+            working_calender_for_ccr_df['load'] = np.round(working_calender_for_ccr_df['load'], 4)
+            date_df = date_df.merge(working_calender_for_ccr_df , left_on='date', right_on='working_date', how='left')
+            date_df['load'] = date_df['load'].fillna("Holiday")
+            return date_df , pastorder_load
+        except Exception as e:
+            return None
+
+    def get_order_data(self,routes_details_list,orderOption,from_date,to_date):
+        try:
+            order_condition = self.get_order_condition(orderOption, from_date, to_date )
+            if order_condition is None:
+                return None
+            order_data = OrderData.objects.filter(route__in=routes_details_list, **order_condition).values('order_key','due_date','expected_due_date','route')
+            return order_data
+        except Exception as e:
+            logger.info("Error in fetching order data due to %s", str(e))
+            return None
+
+    def get_order_condition(self , orderOption, from_date, to_date ):
+        try:
+            conditional_map={
+                FutureOrderLoadChartEnum.NotScheduleBeyondFOLHorizon.value : {'expected_due_date__gt' : from_date,'expected_due_date__lte': to_date , 
+                                                                            'due_date__isnull': True},
+                FutureOrderLoadChartEnum.AllNotSchedule.value : {'expected_due_date__lte': to_date , 'due_date__isnull': True},
+                }
+            return conditional_map.get(orderOption,None)
+        except Exception as e:
+            logger.info("Error in fetching order condition due to %s", str(e))
+            return None
+
+
+    def generate_view_type(self , date_df : pd.DataFrame,view):
+        try:
+            if view == FutureOrderLoadChartEnum.daily.value:
+                return date_df
+            elif view == FutureOrderLoadChartEnum.weekly.value:
+                df = (
+                    date_df
+                    .groupby(
+                        [
+                            "ccr",
+                            pd.Grouper(key="date", freq="W-MON")  
+                        ],
+                        as_index=False
+                    )["load"].sum()
+                )
+                df.rename(columns={"date": "week_start"}, inplace=True)
+                df["week_end"] = (df["week_start"] + pd.Timedelta(days=6)).dt.date
+                df["week_start"] = df["week_start"].dt.date
+                return df
+
+            elif view == FutureOrderLoadChartEnum.monthly.value:
+                df = (
+                    date_df
+                    .groupby(
+                        [
+                            "ccr",
+                            pd.Grouper(key="date", freq="MS")  
+                        ],
+                        as_index=False
+                    )["load"].sum()
+                )
+                df.rename(columns={"date": "month_start"}, inplace=True)
+                df["month_end"] = df["month_start"] + pd.offsets.MonthEnd(0)
+
+                df["month_start"] = df["month_start"].dt.date
+                df["month_end"]   = df["month_end"].dt.date
+                return df
+
+            else:
+                return None
+        except Exception as e:
+            return None

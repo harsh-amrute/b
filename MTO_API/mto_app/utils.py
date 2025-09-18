@@ -109,3 +109,12 @@ class Attribute_types_column_mapping(Enum):
 
 class HorizonEnum(Enum):
     default_horizon = 90
+
+class FutureOrderLoadChartEnum(Enum):
+    daily = 'daily'
+    weekly = 'weekly'
+    monthly = 'monthly'
+    NotScheduleBeyondFOLHorizon = 'BFH'
+    AllNotSchedule = 'ANS'
+    PendingCCRQty = 1
+    LoadWise = 2
