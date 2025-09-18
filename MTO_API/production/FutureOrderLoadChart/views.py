@@ -38,6 +38,7 @@ class FutureOrderLoadCCRFOLHorizonDateView(APIView):
                                     , suffixes=('', '_horizon'))
             merged_ccr_details_df = merged_ccr_details_df[['ccr','working_date']]
             merged_ccr_details_df.rename(columns={'working_date': 'horizon_date'}, inplace=True)
+            merged_ccr_details_df['horizon_date'] = merged_ccr_details_df['horizon_date'].fillna(date.today())
             ccr_horizon_date_details = merged_ccr_details_df.to_dict(orient='records')
             return api_response(data=ccr_horizon_date_details, msg = "Successfully fetched the CCR Horizon Date details", status_code=status.HTTP_200_OK)
         except Exception as e:
