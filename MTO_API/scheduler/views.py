@@ -18,6 +18,7 @@ import requests
 import secrets
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
+import datetime
 
 # Need to store token securely (e.g., in DB or cache)
 EXPECTED_TOKEN = secrets.token_urlsafe(32)
@@ -227,27 +228,31 @@ class SaveSchedulerInputFileOnUploadView(APIView):
 
 class getErrorLogFileView(APIView):
     def get(self, request):
-        file_name = request.query_params.get("file_name")
-        if not file_name:
-            return api_response(msg="Missing 'file_name' query parameter", status_code=status.HTTP_400_BAD_REQUEST)
-
-        # Prevent path traversal
-        if any(part in file_name for part in ["..", "/", "\\"]):
-            return api_response(msg="Invalid 'file_name'", status_code=status.HTTP_400_BAD_REQUEST)
-
         try:
-            # Fetch ErrorLogFolder path from SchedulerSettings
-            setting = SchedulerSettings.objects.filter(parameter="ErrorLogFolder").first()
-            if not setting or not setting.value:
+            # Step 1: Fetch file name from SchedulerSettings
+            client_error_log_file_name = SchedulerSettings.objects.filter(parameter="ClientErrorLogFileName").first()
+            if not client_error_log_file_name or not client_error_log_file_name.value:
+                return api_response(msg="ClientErrorLogFileName not configured in Scheduler Settings", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            file_name = client_error_log_file_name.value.strip()
+
+            # Step 2: Validate file name to prevent path traversal
+            if any(part in file_name for part in ["..", "/", "\\"]):
+                return api_response(msg="Invalid file name from settings", status_code=status.HTTP_400_BAD_REQUEST)
+
+            # Step 3: Fetch ErrorLogFolder path from SchedulerSettings
+            folder_setting = SchedulerSettings.objects.filter(parameter="ErrorLogFolder").first()
+            if not folder_setting or not folder_setting.value:
                 return api_response(msg="ErrorLogFolder path not configured in Scheduler Settings", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-            folder_path = Path(setting.value).resolve()
+            folder_path = Path(folder_setting.value).resolve()
             file_path = (folder_path / file_name).resolve()
 
-            # Ensure file is within allowed folder
+            # Step 4: Ensure resolved path is within allowed folder
             if not str(file_path).startswith(str(folder_path)):
                 return api_response(msg="Resolved path is outside allowed folder", status_code=status.HTTP_400_BAD_REQUEST)
 
+            # Step 5: Check if file exists and is a file
             if not file_path.exists() or not file_path.is_file():
                 return api_response(
                     msg="File not found",
@@ -255,13 +260,14 @@ class getErrorLogFileView(APIView):
                     status_code=status.HTTP_404_NOT_FOUND
                 )
 
-            # Check if file is blank
+            # Step 6: Check if file is blank
             is_blank = file_path.stat().st_size == 0
 
-            # Determine content type
+            # Step 7: Determine content type
             content_type, _ = mimetypes.guess_type(file_path.name)
             content_type = content_type or "application/octet-stream"
 
+            # Step 8: Return file as downloadable response
             response = FileResponse(open(file_path, "rb"), content_type=content_type, as_attachment=True)
             response["Content-Disposition"] = f'attachment; filename="{iri_to_uri(file_path.name)}"'
             response["X-File-Status"] = "Blank file" if is_blank else "File contains data"
@@ -273,27 +279,31 @@ class getErrorLogFileView(APIView):
 
 class getSchedulerRunResultJsonView(APIView):
     def get(self, request):
-        file_name = request.query_params.get("file_name")
-        if not file_name:
-            return api_response(msg="Missing 'file_name' query parameter", status_code=status.HTTP_400_BAD_REQUEST)
-
-        # Basic validation to prevent path traversal
-        if any(part in file_name for part in ["..", "/", "\\"]) or not file_name.endswith(".json"):
-            return api_response(msg="Invalid or unsupported 'file_name'", status_code=status.HTTP_400_BAD_REQUEST)
-
         try:
-            # Fetch folder path from SchedulerSettings
-            setting = SchedulerSettings.objects.filter(parameter="SchedulerRunResultFolder").first()
-            if not setting or not setting.value:
+            # Step 1: Get the file name from SchedulerSettings
+            client_run_file_name = SchedulerSettings.objects.filter(parameter="ClientSchedulerRunFileName").first()
+            if not client_run_file_name or not client_run_file_name.value:
+                return api_response(msg="ClientSchedulerRunFileName not configured", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            file_name = client_run_file_name.value.strip()
+
+            # Step 2: Validate file name
+            if any(part in file_name for part in ["..", "/", "\\"]) or not file_name.endswith(".json"):
+                return api_response(msg="Invalid or unsupported file name from settings", status_code=status.HTTP_400_BAD_REQUEST)
+
+            # Step 3: Get the folder path from SchedulerSettings
+            folder_setting = SchedulerSettings.objects.filter(parameter="SchedulerRunResultFolder").first()
+            if not folder_setting or not folder_setting.value:
                 return api_response(msg="SchedulerRunResultFolder path not configured", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-            folder_path = Path(setting.value).resolve()
+            folder_path = Path(folder_setting.value).resolve()
             file_path = (folder_path / file_name).resolve()
 
-            # Ensure file is within allowed folder
+            # Step 4: Ensure the resolved file path is within the allowed folder
             if not str(file_path).startswith(str(folder_path)):
                 return api_response(msg="Resolved path is outside allowed folder", status_code=status.HTTP_400_BAD_REQUEST)
 
+            # Step 5: Check if file exists
             if not file_path.exists() or not file_path.is_file():
                 return api_response(
                     msg="File not found",
@@ -301,7 +311,7 @@ class getSchedulerRunResultJsonView(APIView):
                     status_code=status.HTTP_404_NOT_FOUND
                 )
 
-            # Read and parse JSON file
+            # Step 6: Read and parse JSON file
             with open(file_path, "r", encoding="utf-8") as f:
                 try:
                     json_data = json.load(f)
@@ -344,11 +354,12 @@ class getSchedulerRunStatusView(APIView):
 
         run_id = request.data.get("run_id")
         channel_layer = get_channel_layer()
+        data = dict(request.data)  # Convert to plain dict
         async_to_sync(channel_layer.group_send)(
             f"scheduler_{run_id}",
             {
                 "type": "scheduler_status",
-                "data": request.data
+                "data": data
             }
         )
         return Response({"received": True})
