@@ -116,5 +116,8 @@ class FutureOrderLoadChartEnum(Enum):
     monthly = 'monthly'
     NotScheduleBeyondFOLHorizon = 'BFH'
     AllNotSchedule = 'ANS'
+    PastScheduling = 'Past Scheduling'
+    WithinScheduling = 'Within Scheduling'
+    BeyondScheduling = 'Beyond Scheduling'
     PendingCCRQty = 1
     LoadWise = 2

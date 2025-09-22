@@ -28,6 +28,8 @@ class FutureOrderLoadCCRFOLHorizonDateView(APIView):
             logger.info("Fetched the working calendar for all CCRs from today onwards")
 
             ccr_wise_latest_lno = working_calender_for_ccr.order_by('ccr','working_date').distinct('ccr')
+            last_working_day_for_ccr = working_calender_for_ccr.order_by('ccr','-working_date').distinct('ccr')
+            last_working_day_for_ccr_df = pd.DataFrame(last_working_day_for_ccr, columns=['lno','ccr', 'working_date'])
             ccr_wise_latest_lno_df = pd.DataFrame(ccr_wise_latest_lno, columns=['lno', 'ccr', 'working_date'])
             logger.info("Fetched the latest lno for all CCRs from working calendar")
 
@@ -38,7 +40,11 @@ class FutureOrderLoadCCRFOLHorizonDateView(APIView):
                                     , suffixes=('', '_horizon'))
             merged_ccr_details_df = merged_ccr_details_df[['ccr','working_date']]
             merged_ccr_details_df.rename(columns={'working_date': 'horizon_date'}, inplace=True)
-            merged_ccr_details_df['horizon_date'] = merged_ccr_details_df['horizon_date'].fillna(date.today())
+            merged_ccr_details_df['horizon_date'] = merged_ccr_details_df['horizon_date'].fillna(
+                merged_ccr_details_df['ccr'].map(
+                    last_working_day_for_ccr_df.set_index('ccr')['working_date']
+                )
+            )
             ccr_horizon_date_details = merged_ccr_details_df.to_dict(orient='records')
             return api_response(data=ccr_horizon_date_details, msg = "Successfully fetched the CCR Horizon Date details", status_code=status.HTTP_200_OK)
         except Exception as e:
@@ -69,6 +75,11 @@ class FutureOrderLoadChartAPIView(APIView):
                     'orderOption': openapi.Schema(
                         type=openapi.TYPE_STRING,
                         description='Order option filter'
+                    ),
+                    'horizon_date' : openapi.Schema(
+                        type=openapi.TYPE_STRING,
+                        format=openapi.FORMAT_DATE,
+                        description='Horizon date in YYYY-MM-DD format'
                     ),
                     'from': openapi.Schema(
                         type=openapi.TYPE_STRING,
@@ -102,17 +113,20 @@ class FutureOrderLoadChartAPIView(APIView):
             orderOption = ''
             from_date = ''
             to_date = ''
+            horizon_date = ''
             if filters is not None:
                 ccr = filters.get('ccr',None)
                 orderOption = filters.get('orderOption', '')
                 from_date = filters.get('from', '')
                 to_date = filters.get('to', '')
+                horizon_date = filters.get('horizon_date', '')
                 
-            if ccr is None or from_date == '' or to_date == '' or orderOption == '':
+            if ccr is None or from_date == '' or to_date == '' or orderOption == '' or horizon_date == '':
                 return api_response(msg ="Please provide all required fields", status_code=status.HTTP_400_BAD_REQUEST)
             
             from_date = date.fromisoformat(from_date)
             to_date = date.fromisoformat(to_date)
+            horizon_date = date.fromisoformat(horizon_date) if horizon_date != '' else None
 
             routes_details_list = RouteDetails.objects.filter(ccr=ccr).values_list('route')
             logger.info("Fetched all the route ids where the ccr is used")
@@ -148,10 +162,13 @@ class FutureOrderLoadChartAPIView(APIView):
             order_item_details_df = pd.DataFrame(order_item_details, columns=['order', 'item_code', 'ccr_group', 'pending_qty','item_code__item_type'])
             order_item_details_df = order_item_details_df.merge(order_data_df , left_on='order', right_on='order_key', how='left', suffixes=('', '_order'))
             date_df  , pastorder_load = self.get_date_wise_load(order_item_details_df , working_calender_for_ccr_df ,touch_time_details_df , from_date , to_date,
-                                        orderOption , type,ccr)
+                                        orderOption , type,ccr , horizon_date)
             if date_df is None:
                 return api_response(msg = "Error in processing the data", status_code=status.HTTP_400_BAD_REQUEST)
-            date_df = date_df[['date','ccr','load','is_holiday']]
+            
+            past_order_row = {'date': pd.Timestamp(from_date), 'load': pastorder_load, 'is_holiday': False, 'tag': FutureOrderLoadChartEnum.PastScheduling.value, 'ccr': int(ccr)}
+            date_df = pd.concat([date_df.iloc[:0], pd.DataFrame([past_order_row]), date_df.iloc[0:]]).reset_index(drop=True)
+            date_df = date_df[['tag','date','ccr','load','is_holiday']]
             date_df =  self.generate_view_type(date_df , view)
             if date_df is None:
                 return api_response(msg = "Error in generating the view type", status_code=status.HTTP_400_BAD_REQUEST)
@@ -163,9 +180,13 @@ class FutureOrderLoadChartAPIView(APIView):
             return api_response(msg = f"Some Error has occurred in the Future Order load Chart API View due to {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
     
     def get_date_wise_load(self , order_item_details_df : pd.DataFrame , working_calender_for_ccr_df : pd.DataFrame , touch_time_details_df : pd.DataFrame 
-                           ,from_date , to_date, orderOption , type,ccr):
+                           ,from_date , to_date, orderOption , type,ccr, horizon_date):
         try:
+            horizon_date = (pd.to_datetime(horizon_date)
+                            if isinstance(horizon_date, str)
+                            else pd.Timestamp(horizon_date))             
             date_range = pd.date_range(start=from_date, end=to_date, freq="D")
+            today_ts = pd.Timestamp(date.today())
             date_df = pd.DataFrame({"date": date_range})
             if type == FutureOrderLoadChartEnum.LoadWise.value:
                 order_item_details_df = order_item_details_df.merge(touch_time_details_df , left_on='item_code__item_type', right_on='item_type', how='left')
@@ -191,11 +212,14 @@ class FutureOrderLoadChartAPIView(APIView):
             working_calender_for_ccr_df['working_date'] = pd.to_datetime(working_calender_for_ccr_df['working_date'])
             date_df = date_df.merge(working_calender_for_ccr_df , left_on='date', right_on='working_date', how='left')
             date_df['is_holiday'] = date_df['working_date'].isna()
+            tag_conditions  = [date_df['date'] > horizon_date , (date_df['date'] <= horizon_date) & (date_df['date']>=today_ts)]
+            tag_values = [FutureOrderLoadChartEnum.BeyondScheduling.value , FutureOrderLoadChartEnum.WithinScheduling.value]
+            date_df['tag'] = np.select(tag_conditions, tag_values, default=FutureOrderLoadChartEnum.PastScheduling.value)
             date_df['ccr'] = date_df['ccr'].fillna(ccr)
             date_df['ccr'] = date_df['ccr'].astype(int)
             return date_df , pastorder_load
         except Exception as e:
-            return None
+            return None , None
 
     def get_order_data(self,routes_details_list,orderOption,from_date,to_date):
         try:
@@ -235,7 +259,10 @@ class FutureOrderLoadChartAPIView(APIView):
                             pd.Grouper(key="date", freq="W-MON")  
                         ],
                         as_index=False
-                    )["load"].sum()
+                    ).agg({
+                            "load": "sum",
+                            "tag":  lambda s: list(set(s))      # unique tags as list
+                        })
                 )
                 df.rename(columns={"date": "week_start"}, inplace=True)
                 df["week_end"] = (df["week_start"] + pd.Timedelta(days=6)).dt.date
@@ -251,7 +278,10 @@ class FutureOrderLoadChartAPIView(APIView):
                             pd.Grouper(key="date", freq="MS")  
                         ],
                         as_index=False
-                    )["load"].sum()
+                    ).agg({
+                            "load": "sum",
+                            "tag":  lambda s: list(set(s))      # unique tags as list
+                        })
                 )
                 df.rename(columns={"date": "month_start"}, inplace=True)
                 df["month_end"] = df["month_start"] + pd.offsets.MonthEnd(0)
