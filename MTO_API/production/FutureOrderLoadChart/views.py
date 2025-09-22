@@ -260,6 +260,7 @@ class FutureOrderLoadChartAPIView(APIView):
 
     def generate_view_type(self , date_df : pd.DataFrame,view):
         try:
+            date_df['load'] = date_df['load'].astype(float)
             if view == FutureOrderLoadChartEnum.daily.value:
                 date_df['date'] = date_df['date'].dt.date
                 return date_df
