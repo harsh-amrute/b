@@ -2,7 +2,7 @@ from rest_framework.views import APIView
 from drf_yasg import openapi
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import status
-from mto_app.common.commonfunctions import api_response
+from mto_app.common.commonfunctions import api_response, ExcelExportData
 from mto_app.models import (RouteDetails,CCRMaster,DailyWorkingCalendar,OrderData, OrderItemDetails,CCRItemTypeMapping)
 from datetime import date,datetime
 import logging
@@ -114,6 +114,10 @@ class FutureOrderLoadChartAPIView(APIView):
             from_date = ''
             to_date = ''
             horizon_date = ''
+            export = int(request.GET.get('export', '0'))
+            report_name = request.GET.get('report_name')
+            headers = data.get('headers', [])
+            export_param = bool(export)
             if filters is not None:
                 ccr = filters.get('ccr',None)
                 orderOption = filters.get('orderOption', '')
@@ -166,14 +170,18 @@ class FutureOrderLoadChartAPIView(APIView):
             if date_df is None:
                 return api_response(msg = "Error in processing the data", status_code=status.HTTP_400_BAD_REQUEST)
             
-            past_order_row = {'date': pd.Timestamp(from_date), 'load': pastorder_load, 'is_holiday': False, 'tag': FutureOrderLoadChartEnum.PastScheduling.value, 'ccr': int(ccr)}
+            past_order_row = {'date': pd.Timestamp(from_date), 'load': pastorder_load, 'is_holiday': False, 'tag': FutureOrderLoadChartEnum.PastScheduling.value,
+                             'ccr': int(ccr),'clr': FutureOrderLoadChartEnum.Red.value}
             date_df = pd.concat([date_df.iloc[:0], pd.DataFrame([past_order_row]), date_df.iloc[0:]]).reset_index(drop=True)
-            date_df = date_df[['tag','date','ccr','load','is_holiday']]
+            date_df = date_df[['tag','date','ccr','load','is_holiday','clr']]
             date_df =  self.generate_view_type(date_df , view)
             if date_df is None:
                 return api_response(msg = "Error in generating the view type", status_code=status.HTTP_400_BAD_REQUEST)
             
             response = date_df.to_dict(orient='records')
+
+            if export_param:
+                return ExcelExportData(response, report_name, name_of_report_parent=report_name ,headers=headers)
             return api_response(data={'pastorder_load':pastorder_load , 'fol_horizon' : fol_horizon , 'data':response}, msg = "Successfully fetched the Future Order Load Chart details", status_code=status.HTTP_200_OK)
             
         except Exception as e:
@@ -215,6 +223,11 @@ class FutureOrderLoadChartAPIView(APIView):
             tag_conditions  = [date_df['date'] > horizon_date , (date_df['date'] <= horizon_date) & (date_df['date']>=today_ts)]
             tag_values = [FutureOrderLoadChartEnum.BeyondScheduling.value , FutureOrderLoadChartEnum.WithinScheduling.value]
             date_df['tag'] = np.select(tag_conditions, tag_values, default=FutureOrderLoadChartEnum.PastScheduling.value)
+
+            color_conditions = [date_df['tag'] == FutureOrderLoadChartEnum.PastScheduling.value ,date_df['tag'] == FutureOrderLoadChartEnum.WithinScheduling.value ,
+                                date_df['tag'] == FutureOrderLoadChartEnum.BeyondScheduling.value]
+            color_values = [FutureOrderLoadChartEnum.Red.value , FutureOrderLoadChartEnum.Grey.value , FutureOrderLoadChartEnum.White.value]
+            date_df['clr'] = np.select(color_conditions, color_values, default=FutureOrderLoadChartEnum.White.value)
             date_df['ccr'] = date_df['ccr'].fillna(ccr)
             date_df['ccr'] = date_df['ccr'].astype(int)
             return date_df , pastorder_load

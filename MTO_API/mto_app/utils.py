@@ -119,5 +119,8 @@ class FutureOrderLoadChartEnum(Enum):
     PastScheduling = 'Past Scheduling'
     WithinScheduling = 'Within Scheduling'
     BeyondScheduling = 'Beyond Scheduling'
+    Red  = "red"
+    Grey = "gray"
+    White = "white"
     PendingCCRQty = 1
     LoadWise = 2
