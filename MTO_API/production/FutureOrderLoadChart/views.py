@@ -257,6 +257,12 @@ class FutureOrderLoadChartAPIView(APIView):
             logger.info("Error in fetching order condition due to %s", str(e))
             return None
 
+    def ordinal(self,n):
+        if 11 <= n % 100 <= 13:
+            suffix = "th"
+        else:
+            suffix = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+        return f"{n}{suffix}"
 
     def generate_view_type(self , date_df : pd.DataFrame,view):
         try:
@@ -281,6 +287,14 @@ class FutureOrderLoadChartAPIView(APIView):
                 df.rename(columns={"date": "week_start"}, inplace=True)
                 df["week_end"] = (df["week_start"] + pd.Timedelta(days=6)).dt.date
                 df["week_start"] = df["week_start"].dt.date
+                df['week_start'] = df["week_start"].apply(
+                                        lambda d: f"{self.ordinal(d.day)} {d.strftime('%b')}"
+                                    )
+                df['week_end'] = df["week_end"].apply(
+                                        lambda d: f"{self.ordinal(d.day)} {d.strftime('%b')}"
+                                    )
+                df['date'] = df['week_start'] + ' - ' + df['week_end']
+                df = df[['tag','date','ccr','load']]
                 return df
 
             elif view == FutureOrderLoadChartEnum.monthly.value:
@@ -299,11 +313,10 @@ class FutureOrderLoadChartAPIView(APIView):
                 )
                 df.rename(columns={"date": "month_start"}, inplace=True)
                 df["month_end"] = df["month_start"] + pd.offsets.MonthEnd(0)
-
-                df["month_start"] = df["month_start"].dt.date
                 df["month_end"]   = df["month_end"].dt.date
+                df['date'] = df['month_start'].dt.strftime('%b %y')
+                df = df[['tag','date','ccr','load']]
                 return df
-
             else:
                 return None
         except Exception as e:
