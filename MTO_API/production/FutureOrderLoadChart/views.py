@@ -2,7 +2,7 @@ from rest_framework.views import APIView
 from drf_yasg import openapi
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import status
-from mto_app.common.commonfunctions import api_response, ExcelExportData
+from mto_app.common.commonfunctions import api_response, ExcelExportData, filter_order_data_by_params
 from mto_app.models import (RouteDetails,CCRMaster,DailyWorkingCalendar,OrderData, OrderItemDetails,CCRItemTypeMapping)
 from datetime import date,datetime
 import logging
@@ -146,8 +146,8 @@ class FutureOrderLoadChartAPIView(APIView):
             logger.info("Fetched the working calendar for the ccr from today onwards")
             working_calender_for_ccr_df = pd.DataFrame(working_calender_for_ccr, columns=['lno', 'ccr', 'working_date'])
 
-            order_data = self.get_order_data(routes_details_list,orderOption,from_date,to_date)
-            
+            order_data = self.get_order_data(routes_details_list,orderOption,from_date,to_date, filter_data = data)
+            order_data = order_data.values('order_key', 'due_date', 'expected_due_date', 'route')
             if not order_data:
                 return api_response(msg = "No order data found for the selected filters", status_code=status.HTTP_400_BAD_REQUEST)
             
@@ -234,12 +234,20 @@ class FutureOrderLoadChartAPIView(APIView):
         except Exception as e:
             return None , None
 
-    def get_order_data(self,routes_details_list,orderOption,from_date,to_date):
+    def get_order_data(self,routes_details_list,orderOption,from_date,to_date,filter_data):
         try:
             order_condition = self.get_order_condition(orderOption, from_date, to_date )
             if order_condition is None:
                 return None
-            order_data = OrderData.objects.filter(route__in=routes_details_list, **order_condition).values('order_key','due_date','expected_due_date','route')
+            order_data = OrderData.objects.filter(route__in=routes_details_list, **order_condition).values('order_id', 'line_id', 'order_key', 'item__attributes', 'item__item_code',
+                'item__item_description', 'item__item_type__item_type','item__item_type__item_type_id', 'total_qty',
+                'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
+                'dept__dept_id', 'dept__dept_name', 'customer__cust_code',
+                'customer__attribute', 'customer__cust_name', 'market_based_order_type',
+                'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
+                'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
+                'computed_dd','order_attributes','line_order_attributes','vf_order_type','due_date')
+            order_data = filter_order_data_by_params(order_data, filter_data)
             return order_data
         except Exception as e:
             logger.info("Error in fetching order data due to %s", str(e))
