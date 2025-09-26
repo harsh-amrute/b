@@ -77,7 +77,7 @@ class Command(BaseCommand):
                     {'report_name': 'OrderRescheduling', 'col_code': 'ProductionBuffer', 'col_position': 4, 'header': 'Production Buffer', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'PdSz', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
                     {'report_name': 'OrderRescheduling', 'col_code': 'Route', 'col_position': 5, 'header': 'Route', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rnm', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'OrderRescheduling', 'col_code': 'DueDate', 'col_position': 6, 'header': 'Due Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'dd', 'header_grouping_id': None, 'data_type': 'date', 'is_color': False},
-                    # {'report_name': 'OrderRescheduling', 'col_code': 'Reason', 'col_position': 7, 'header': 'Reason', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': None, 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'OrderRescheduling', 'col_code': 'Reason', 'col_position': 7, 'header': 'Reason', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rs', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
 
                     # Procurement Planning Simulation
                     {'report_name': 'ProcurementPlanningSimulation', 'col_code': 'Colorpriority', 'col_position': 1, 'header': 'Color Priority', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cp', 'header_grouping_id': None, 'data_type': 'string', 'is_color': True},
@@ -143,33 +143,33 @@ class Command(BaseCommand):
                     {'report_name': 'RMPMOrderWiseCoverage', 'col_code': 'CustomerName', 'col_position': 15, 'header': 'Customer Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cn', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
 
                     # Overall BM Report (Production Planning & Scheduling)
-                    {'report_name': 'BMReport', 'col_code': 'BPP', 'col_position': 1, 'header': 'BPP', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'bpp', 'header_grouping_id': 5, 'data_type': 'number', 'is_color': True},
-                    {'report_name': 'BMReport', 'col_code': 'DeptAgeing', 'col_position': 2, 'header': 'Department Ageing', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'da', 'header_grouping_id': 5, 'data_type': 'number', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'Order Type', 'col_position': 3, 'header': 'Order Type', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ot', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'OrderID', 'col_position': 4, 'header': 'Order ID', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'oid', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'LineItem', 'col_position': 5, 'header': 'Line Item', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'lid', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'ItemCode', 'col_position': 6, 'header': 'Item Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ic', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'ItemDescription', 'col_position': 7, 'header': 'Item Description', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'id', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'OrderQuantity', 'col_position': 8, 'header': 'Order Quantity', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'oq', 'header_grouping_id': 5, 'data_type': 'number', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'WIPOnHand', 'col_position': 9, 'header': 'WIP On Hand', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'woh ', 'header_grouping_id': 4, 'data_type': 'number', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'Mfg.Balance', 'col_position': 10, 'header': 'Mfg. Balance', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'mfg', 'header_grouping_id': 4, 'data_type': 'number', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'DueDate', 'col_position': 11, 'header': 'Due Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'dd', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'TrailingDepartment', 'col_position': 12, 'header': 'Trailing Department', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'tdept', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'CRDD', 'col_position': 13, 'header': 'CRDD', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'crdd', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'CCRName', 'col_position': 14, 'header': 'CCR Name ', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ccr', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'CustomerName', 'col_position': 15, 'header': 'Customer Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cn', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    # {'report_name': 'BMReport', 'col_code': 'Customer', 'col_position': 8, 'header': 'Customer', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'cn', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'ReleaseDate', 'col_position': 16, 'header': 'Release Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rd', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
-                    # {'report_name': 'BMReport', 'col_code': 'CustCode', 'col_position': 28, 'header': 'Cust Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Cust_Cd', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False}, 
-                    {'report_name': 'BMReport', 'col_code': 'ActualReleaseDate', 'col_position': 18, 'header': 'Actual Release Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ard', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'RemarkHistory', 'col_position': 19, 'header': 'Remarks History', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Rmrk_Hstry', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'LatestRemark', 'col_position': 20, 'header': 'Latest Remark', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'lr', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'ElapsedDays', 'col_position': 18, 'header': 'Elapsed Days', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ed ', 'header_grouping_id': 5, 'data_type': 'number', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'PlantName', 'col_position': 20, 'header': 'Plant Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'pn', 'header_grouping_id': 4, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'PONo.', 'col_position': 21, 'header': 'PO No.', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'PO_No', 'header_grouping_id': 4, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'Price', 'col_position': 22, 'header': 'Price', 'visible': False, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Price', 'header_grouping_id': 5, 'data_type': 'number', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'pending_ccr_qty', 'col_position': 45, 'header': 'Pending CCR Qty', 'visible': True, 'cell_alignment': 'right', 'value': None, 'short_col_code': 'pcq', 'header_grouping_id': 4, 'data_type': 'number', 'is_color': False},
-                    {'report_name': 'BMReport', 'col_code': 'PlantCode', 'col_position': 10, 'header': 'Plant Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'plc', 'header_grouping_id': 4, 'data_type': 'string','is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'BPP', 'col_position': 1, 'header': 'BPP', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'bpp', 'header_grouping_id': 'Default Attribute', 'data_type': 'number', 'is_color': True},
+                    {'report_name': 'BMReport', 'col_code': 'DeptAgeing', 'col_position': 2, 'header': 'Department Ageing', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'da', 'header_grouping_id': 'Default Attribute', 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'Order Type', 'col_position': 3, 'header': 'Order Type', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ot', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'OrderID', 'col_position': 4, 'header': 'Order ID', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'oid', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'LineItem', 'col_position': 5, 'header': 'Line Item', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'lid', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'ItemCode', 'col_position': 6, 'header': 'Item Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ic', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'ItemDescription', 'col_position': 7, 'header': 'Item Description', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'id', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'OrderQuantity', 'col_position': 8, 'header': 'Order Quantity', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'oq', 'header_grouping_id': 'Default Attribute', 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'WIPOnHand', 'col_position': 9, 'header': 'WIP On Hand', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'woh ', 'header_grouping_id': 'Order Attributes', 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'Mfg.Balance', 'col_position': 10, 'header': 'Mfg. Balance', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'mfg', 'header_grouping_id': 'Order Attributes', 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'DueDate', 'col_position': 11, 'header': 'Due Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'dd', 'header_grouping_id': 'Default Attribute', 'data_type': 'date', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'TrailingDepartment', 'col_position': 12, 'header': 'Trailing Department', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'tdept', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'CRDD', 'col_position': 13, 'header': 'CRDD', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'crdd', 'header_grouping_id': 'Default Attribute', 'data_type': 'date', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'CCRName', 'col_position': 14, 'header': 'CCR Name ', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ccr', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'CustomerName', 'col_position': 15, 'header': 'Customer Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cn', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    # {'report_name': 'BMReport', 'col_code': 'Customer', 'col_position': 8, 'header': 'Customer', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'cn', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'ReleaseDate', 'col_position': 16, 'header': 'Release Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rd', 'header_grouping_id': 'Default Attribute', 'data_type': 'date', 'is_color': False},
+                    # {'report_name': 'BMReport', 'col_code': 'CustCode', 'col_position': 28, 'header': 'Cust Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Cust_Cd', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False}, 
+                    {'report_name': 'BMReport', 'col_code': 'ActualReleaseDate', 'col_position': 18, 'header': 'Actual Release Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ard', 'header_grouping_id': 'Default Attribute', 'data_type': 'date', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'RemarkHistory', 'col_position': 19, 'header': 'Remarks History', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Rmrk_Hstry', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'LatestRemark', 'col_position': 20, 'header': 'Latest Remark', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'lr', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'ElapsedDays', 'col_position': 18, 'header': 'Elapsed Days', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ed ', 'header_grouping_id': 'Default Attribute', 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'PlantName', 'col_position': 20, 'header': 'Plant Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'pn', 'header_grouping_id': 'Order Attributes', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'PONo.', 'col_position': 21, 'header': 'PO No.', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'PO_No', 'header_grouping_id': 'Order Attributes', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'Price', 'col_position': 22, 'header': 'Price', 'visible': False, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Price', 'header_grouping_id': 'Default Attribute', 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'pending_ccr_qty', 'col_position': 45, 'header': 'Pending CCR Qty', 'visible': True, 'cell_alignment': 'right', 'value': None, 'short_col_code': 'pcq', 'header_grouping_id': 'Order Attributes', 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'BMReport', 'col_code': 'PlantCode', 'col_position': 10, 'header': 'Plant Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'plc', 'header_grouping_id': 'Order Attributes', 'data_type': 'string','is_color': False},
 
                     # Day Wise Coverage (Manufacturing Intelligence Hub)
                     {'report_name': 'DayWiseCoverage', 'col_code': 'ColorPriority', 'col_position': 1, 'header': 'Color Priority', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'clr', 'header_grouping_id': None, 'data_type': 'number', 'is_color': True},
@@ -346,7 +346,7 @@ class Command(BaseCommand):
                     {'report_name': 'SimulateFullkit', 'col_code': 'OrderReleaseDate', 'col_position': 14, 'header': 'Order Release Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ord', 'header_grouping_id': None, 'data_type': 'date', 'is_color': False},
 
                     # Bom Explosion
-                    {'report_name': 'BomExplosion', 'col_code': 'ItemName', 'col_position': 1, 'header': 'Item Name', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'path', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'BomExplosion', 'col_code': 'ItemName', 'col_position': 1, 'header': 'Item Code', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'path', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'BomExplosion', 'col_code': 'Requirement', 'col_position': 2, 'header': 'Requirement', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'qty', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
                     {'report_name': 'BomExplosion', 'col_code': 'Allocated Stock', 'col_position': 3, 'header': 'Allocated Stock', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'soh', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
                     {'report_name': 'BomExplosion', 'col_code': 'Allocated WIP', 'col_position': 4, 'header': 'Allocated WIP', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'wip', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
@@ -402,36 +402,37 @@ class Command(BaseCommand):
                     {'report_name': 'TopFailureReasons', 'col_code': 'cn', 'col_position': 14, 'header': 'Customer Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cn', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
 
                     # DeptWiseReport
-                    {'report_name': 'DeptWiseReport', 'col_code': 'BPP', 'col_position': 1, 'header': 'BPP', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'bpp', 'header_grouping_id': 5, 'data_type': 'number', 'is_color': True},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'DeptAgeing', 'col_position': 2, 'header': 'Dept Ageing', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'da', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'Order Type', 'col_position': 3, 'header': 'Order Type', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ot', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'OrderID', 'col_position': 4, 'header': 'Order ID', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'oid', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'LineItem', 'col_position': 5, 'header': 'Line Item', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'lid', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'ItemCode', 'col_position': 6, 'header': 'Item Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ic', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'ItemDescription', 'col_position': 7, 'header': 'Item Description', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'id', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'OrderQuantity', 'col_position': 8, 'header': 'Order Quantity', 'visible': True, 'cell_alignment': 'right', 'value': None, 'short_col_code': 'oq', 'header_grouping_id': 5, 'data_type': 'number', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'WIPOnHand', 'col_position': 9, 'header': 'WIP On Hand', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'woh', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'Mfg.Balance', 'col_position': 10, 'header': 'Mfg. Balance', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'mfg', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'DueDate', 'col_position': 11, 'header': 'Due Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'dd', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'BPP', 'col_position': 1, 'header': 'BPP', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'bpp', 'header_grouping_id': 'Default Attribute', 'data_type': 'number', 'is_color': True},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'DeptAgeing', 'col_position': 2, 'header': 'Dept Ageing', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'da', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'Order Type', 'col_position': 3, 'header': 'Order Type', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ot', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'OrderID', 'col_position': 4, 'header': 'Order ID', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'oid', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'LineItem', 'col_position': 5, 'header': 'Line Item', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'lid', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'ItemCode', 'col_position': 6, 'header': 'Item Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ic', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'ItemDescription', 'col_position': 7, 'header': 'Item Description', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'id', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'OrderQuantity', 'col_position': 8, 'header': 'Order Quantity', 'visible': True, 'cell_alignment': 'right', 'value': None, 'short_col_code': 'oq', 'header_grouping_id': 'Default Attribute', 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'WIPOnHand', 'col_position': 9, 'header': 'WIP On Hand', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'woh', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'Mfg.Balance', 'col_position': 10, 'header': 'Mfg. Balance', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'mfg', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'DueDate', 'col_position': 11, 'header': 'Due Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'dd', 'header_grouping_id': 'Default Attribute', 'data_type': 'date', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'TrailingDepartment', 'col_position': 12, 'header': 'Trailing Department', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Trail_Dpt', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'CRDD', 'col_position': 13, 'header': 'CRDD', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'crdd', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'CCRName', 'col_position': 14, 'header': 'CCR Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ccr', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'CRDD', 'col_position': 13, 'header': 'CRDD', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'crdd', 'header_grouping_id': 'Default Attribute', 'data_type': 'date', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'CCRName', 'col_position': 14, 'header': 'CCR Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ccr', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'CustomerName', 'col_position': 15, 'header': 'Customer Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cn', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'ReleaseDate', 'col_position': 16, 'header': 'Release Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rd', 'header_grouping_id': 5, 'data_type': 'date', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'ElapsedDays', 'col_position': 18, 'header': 'Elapsed Days', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ed', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'ReleaseDate', 'col_position': 16, 'header': 'Release Date', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rd', 'header_grouping_id': 'Default Attribute', 'data_type': 'date', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'ElapsedDays', 'col_position': 18, 'header': 'Elapsed Days', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ed', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'PlantName', 'col_position': 20, 'header': 'Plant Name', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'pn', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'PONo.', 'col_position': 21, 'header': 'PO No.', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'PO_No', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'Price', 'col_position': 22, 'header': 'Price', 'visible': False, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Price', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'ItemGroup', 'col_position': 23, 'header': 'Item Group', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': None, 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'DeptWiseReport', 'col_code': 'CustCode', 'col_position': 28, 'header': 'Cust Code', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cc', 'header_grouping_id': None, 'data_type': 'string','is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'Plant', 'col_position': 30, 'header': 'Plant', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'plc', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'pending_ccr_qty', 'col_position': 45, 'header': 'Pending CCR Qty', 'visible': True, 'cell_alignment': 'right', 'value': None, 'short_col_code': 'pcq', 'header_grouping_id': 4, 'data_type': 'number', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'Remark History', 'col_position': 48, 'header': 'Remark History', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Rmk_Hstry', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'LatestRemark', 'col_position': 47, 'header': 'Latest Remark', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'lr', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
-                    {'report_name': 'DeptWiseReport', 'col_code': 'Remark', 'col_position': 46, 'header': 'Remark', 'visible': True, 'cell_alignment': 'center', 'value': 'Rmk', 'short_col_code': 'r', 'header_grouping_id': 5, 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'Plant', 'col_position': 30, 'header': 'Plant', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'plc', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'pending_ccr_qty', 'col_position': 45, 'header': 'Pending CCR Qty', 'visible': True, 'cell_alignment': 'right', 'value': None, 'short_col_code': 'pcq', 'header_grouping_id': 'Order Attributes', 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'Remark History', 'col_position': 48, 'header': 'Remark History', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'Rmk_Hstry', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'LatestRemark', 'col_position': 47, 'header': 'Latest Remark', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'lr', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'DeptWiseReport', 'col_code': 'Remark', 'col_position': 46, 'header': 'Remark', 'visible': True, 'cell_alignment': 'center', 'value': 'Rmk', 'short_col_code': 'r', 'header_grouping_id': 'Default Attribute', 'data_type': 'string', 'is_color': False},
                 ]
                                     
                 # Seed main report configuration data
+                self.seed_header_grouping_master()
                 self.seed_report_configs(report_configs_data)
                 
                 self.stdout.write(
@@ -443,13 +444,16 @@ class Command(BaseCommand):
     def check_seeding_status(self):
         """Check if seeding has already been performed"""
         # Count existing configurations
-        existing_count = UIReportConfigurations.objects.count()
+        total = sum([
+            UIReportConfigurations.objects.count(),
+            HeaderGroupingMaster.objects.count()
+        ])
         
-        if existing_count > 0:
+        if total > 0:
             self.stdout.write(
                 self.style.WARNING(
                     f'Seeding appears to have been performed already. '
-                    f'Found {existing_count} existing configurations.'
+                    f'Found {total} existing configurations.'
                 )
             )
             
@@ -470,6 +474,51 @@ class Command(BaseCommand):
         except (EOFError, KeyboardInterrupt):
             return False
 
+    def seed_header_grouping_master(self):
+        """Seed the Header Grouping Master data - only update when values actually change"""
+        logger.info("Seeding Header Grouping Master...")
+        
+        created_count = 0
+        skipped_count = 0
+        
+        header_data = [
+            {'header_name': "Calculated Attributes"},
+            {'header_name': "Order Attributes"},
+            {'header_name': "Default Attribute"},
+            {'header_name': "Product Attributes"},
+            {'header_name': "Customer Attributes"},
+        ]
+
+        # FETCH KEYS OF EXISTING RECORDS FOR EFFICIENT LOOKUPS 
+        header_master_names = set(HeaderGroupingMaster.objects.values_list('header_name', flat=True))
+        self.stdout.write(f"  Found {len(header_master_names)} existing Header Grouping Master keys.")
+
+        headers_to_create = []
+        for item in header_data:
+            lookup_key = (item['header_name'])
+            # If the master_id already exists in the database, we skip this item.
+            if lookup_key in header_master_names:
+                skipped_count += 1
+                continue
+            # Entry does not exist, so we prepare it for creation
+            headers_to_create.append(HeaderGroupingMaster(**item))
+                    
+        # PERFORM A SINGLE BULK CREATE OPERATION 
+        if headers_to_create:
+            # Create all the new records in one database query.
+            created_objects = HeaderGroupingMaster.objects.bulk_create(headers_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new Header Grouping Masters.")
+        else:
+            self.stdout.write("  No new Header Grouping Masters to create.")
+            
+        # SHOW SUMMARY 
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'Header Grouping Masters: {created_count} created, {skipped_count} skipped (no changes)'
+            )
+        )       
+
     def seed_report_configs(self, report_configs_data):
         """Seed the main report configuration data - only update when values actually change"""
         logger.info('Seeding report configuration data...')
@@ -478,7 +527,7 @@ class Command(BaseCommand):
         skipped_count = 0
 
         # Fetch Header Groupings to resolve foreign keys from their names.
-        header_groupings_map = {hg.id: hg for hg in HeaderGroupingMaster.objects.all()}
+        header_groupings_map = {hg.header_name: hg for hg in HeaderGroupingMaster.objects.all()}
         logger.info(f"  Fetched {len(header_groupings_map)} header groupings.")
         
         # Fetch the composite keys of all existing configs.
@@ -498,13 +547,13 @@ class Command(BaseCommand):
                 continue
             
             # Resolve the Header Grouping foreign key object from its name.
-            hg_id = config_data.get('header_grouping_id')
+            hg_name = config_data.get('header_grouping_id')
             header_grouping_obj = None
-            if isinstance(hg_id, int):
-                header_grouping_obj = header_groupings_map.get(hg_id)
+            if isinstance(hg_name, str):
+                header_grouping_obj = header_groupings_map.get(hg_name)
                 if not header_grouping_obj:
                     raise ValueError(
-                        f'Invalid header_grouping_id: "{hg_id}" not found. Halting process to trigger rollback.'
+                        f'Invalid header_grouping_id: "{hg_name}" not found. Halting process to trigger rollback.'
                     )
             # Create a new model instance (but DON'T save it to the DB yet).
             new_config = UIReportConfigurations(
