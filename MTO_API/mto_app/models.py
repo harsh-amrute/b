@@ -387,6 +387,7 @@ class CCRItemTypeMapping(models.Model):
     ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='ccr_item_type_mapping_master_ccr')
     item_type = models.ForeignKey(ItemTypeMaster, on_delete=models.RESTRICT, related_name='ccr_item_type_mapping_master_item_type')
     touch_time_in_mins = models.DecimalField(max_digits=13, decimal_places=2, null=True)
+    batch_size = models.DecimalField(max_digits=18 ,decimal_places=5,null=True, blank=True)
 
     class Meta:
         db_table = 'Map_CCR_ItemType'
@@ -986,7 +987,6 @@ class FOL_Data(models.Model):
     occupied_qty_in_mins = models.IntegerField(null=True)
     fol_in_days = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
     stpl_in_days = models.DecimalField(max_digits=13, decimal_places=2, default = Decimal('0.00'))
-
     class Meta:
         db_table = 'FOL_Data'  
  
@@ -3105,3 +3105,54 @@ class KitAllocation(models.Model):
     def clean(self):
         if not BatchwiseComponentAllocation.objects.filter(col1=self.order_id, col2=self.line_item, col3=self.plant_code).exists():
             raise ValidationError("This group (order_id, line_item, plant_code) is not registered in BatchwiseComponentAllocation.")
+
+# ========================================================
+# OrderwiseFolGap
+# ========================================================
+class OrderwiseFolGap(models.Model):
+    order_key = models.ForeignKey(OrderData, on_delete=models.CASCADE, related_name='fol_gap_order_key')
+    ccr = models.ForeignKey(CCRMaster, on_delete=models.RESTRICT, related_name='fol_gap_master_ccr')
+    fol_gap = models.DecimalField(max_digits=13, decimal_places=2,default = Decimal('0.00'))
+
+    class Meta:
+        db_table = 'Orderwise_Fol_Gap'
+        constraints = [
+            models.UniqueConstraint(fields=['order_key', 'ccr'], name='master_order_ccr_pkey')
+        ]
+
+
+# ========================================================
+# OrderItemDetails Model
+# ========================================================
+
+class OrderItemDetails(models.Model):
+    order = models.ForeignKey(OrderData , on_delete=models.CASCADE,related_name='order_item_details')
+    item_code = models.ForeignKey(ItemMaster, on_delete=models.CASCADE, related_name='order_item_details_item_code')
+    ccr_group = models.ForeignKey(CCRGroupMaster, on_delete=models.CASCADE, related_name='order_item_details_ccr_group', null=True, blank=True)
+    pending_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+
+    class Meta:
+        db_table = 'Order_Item_Details'
+        constraints = [
+            models.UniqueConstraint(fields=['order', 'item_code','ccr_group'], name='order_item_details_pkey')
+        ]
+    def __str__(self):
+        return f'{self.order} - {self.item_code} - {self.ccr_group}'
+
+# ========================================================
+# IntermediteOrderItemDetails Model
+# ========================================================
+
+class IntermediteOrderItemDetails(models.Model):
+    order = models.ForeignKey(OrderData , on_delete=models.CASCADE,related_name='intermediate_order_item_details')
+    item_code = models.ForeignKey(ItemMaster, on_delete=models.CASCADE, related_name='intermediate_order_item_details_item_code')
+    ccr_group = models.ForeignKey(CCRGroupMaster, on_delete=models.CASCADE, related_name='intermediate_order_item_details_ccr_group', null=True, blank=True)
+    pending_qty = models.DecimalField(max_digits=13, decimal_places=3, null=True, blank=True)
+
+    class Meta:
+        db_table = 'Intermediate_Order_Item_Details'
+        constraints = [
+            models.UniqueConstraint(fields=['order', 'item_code','ccr_group'], name='intermediate_order_item_details_pkey')
+        ]
+    def __str__(self):
+        return f'{self.order} - {self.item_code} - {self.ccr_group}'

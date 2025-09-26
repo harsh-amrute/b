@@ -40,4 +40,7 @@ urlpatterns = [
     path('redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
     path('debuger/', include(debug_toolbar.urls)),
     path('', include("mto_app.urls")),
+    path('',include('production.urls')),
+    path('',include('procurement.urls')),
+    path('',include('poogi.urls')),
 ]
