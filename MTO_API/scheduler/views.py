@@ -1,10 +1,12 @@
 import json
+from urllib import response
 from django.shortcuts import render
+from django.test import Client
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from mto_app.models import RunStatusDetails, SchedulerInputFiles, FileRequirement, SchedulerSettings
+from mto_app.models import ClientProgress, RunStatusDetails, SchedulerInputFiles, FileRequirement, SchedulerSettings, RunStatus
 from .serializers import RunStatusDetailsSerializer, FileDetailSerializer, SchedulerInputFilesSerializer
 import logging
 from django.http import FileResponse
@@ -19,6 +21,7 @@ import secrets
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 import datetime
+from django.db.models import Subquery, OuterRef, Case, When
 
 # Need to store token securely (e.g., in DB or cache)
 EXPECTED_TOKEN = secrets.token_urlsafe(32)
@@ -28,11 +31,38 @@ logger = logging.getLogger(__name__)
 class getLatestRunStatusView(APIView):
     def get(self, request):
         try:
-            latest_run = RunStatusDetails.objects.prefetch_related('script_runs__script').order_by('-started_at').first()
-            if latest_run:
-                serializer = RunStatusDetailsSerializer(latest_run)
-                return api_response(data=serializer.data, msg="latest run status fetched successfully", status_code=status.HTTP_200_OK)
-            return api_response(msg={"detail": "No run data available."}, status_code=status.HTTP_404_NOT_FOUND)
+            client_progress_queryset = ClientProgress.objects.values('last_updated','run_id','run_status','user_name')
+            started_by_sq = Subquery(
+                client_progress_queryset.filter(
+                    run_id=OuterRef('run_id')
+                ).order_by('last_updated').values('user_name')[:1]
+            )
+
+            aborted_by_sq = Subquery(
+                client_progress_queryset.filter(
+                    run_id=OuterRef('run_id'),
+                    run_status=RunStatus.ABORT
+                ).order_by('-last_updated').values('user_name')[:1]
+            )
+
+            last_success_sq = Subquery(
+                client_progress_queryset.filter(
+                    last_updated__lt=OuterRef('started_at'),
+                    run_status= RunStatus.SUCCESS
+                ).order_by('-last_updated').values('last_updated')[:1]
+            )
+
+            latest_run = RunStatusDetails.objects.annotate(
+                started_by_username = started_by_sq,
+                aborted_by_username = Case(When(status=RunStatus.ABORT, then=aborted_by_sq)),
+                last_success_run_datetime = Case(When(status__in=[RunStatus.ABORT,RunStatus.FAILED], then=last_success_sq))
+            ).order_by('-started_at').first()
+
+            if not latest_run :
+                return api_response(msg={"detail": "No run data available."}, status_code=status.HTTP_404_NOT_FOUND)
+
+            serializer = RunStatusDetailsSerializer(latest_run)
+            return api_response(data=serializer.data, msg="latest run status fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.info(f'An Exception has occurred in get latest run status due to {str(e)}')
             return api_response(msg=f'An Exception has occurred in get latest run status API due to {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)

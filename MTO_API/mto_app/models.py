@@ -3180,6 +3180,7 @@ class SchedulerInputFiles(models.Model):
 # Tracks each execution of the run per client
 # ========================================================
 class RunStatus(models.TextChoices):
+    TRIGGER = "TRIGGER", "Trigger"
     PENDING = "PENDING", "Pending"
     RUNNING = "RUNNING", "Running"
     SUCCESS = "SUCCESS", "Success"
@@ -3242,7 +3243,7 @@ class ScriptStatus(models.TextChoices):
 
 class ScriptExecutionStatus(models.Model):
     script = models.ForeignKey(ClientScriptDetails, on_delete=models.DO_NOTHING, related_name='runs')
-    code_module_run = models.ForeignKey(RunStatusDetails, on_delete=models.DO_NOTHING, related_name='script_runs')
+    run_id = models.CharField(max_length=200)
     status = models.CharField(max_length=20, choices=ScriptStatus.choices, default=ScriptStatus.PENDING)
     started_at = models.DateTimeField(null=True, blank=True)  # When script started
     completed_at = models.DateTimeField(null=True, blank=True)  # When script ended
@@ -3261,18 +3262,20 @@ class ScriptExecutionStatus(models.Model):
 # Aggregates progress for a full run
 # ========================================================
 class ClientProgress(models.Model):
-    code_module_run = models.OneToOneField(RunStatusDetails, on_delete=models.DO_NOTHING, related_name='progress')
+    run_id = models.CharField(max_length=200)
     total_scripts = models.PositiveIntegerField()  # Total scripts expected
     completed_scripts = models.PositiveIntegerField(default=0)  # Scripts completed
     failed_scripts = models.PositiveIntegerField(default=0)  # Scripts failed
     progress_percent = models.FloatField(default=0.0)  # Overall progress
     last_updated = models.DateTimeField(auto_now=True)  # Timestamp of last update
+    run_status = models.CharField(max_length=20, choices=RunStatus.choices)
+    user_name = models.CharField(max_length=150)
 
     class Meta:
         db_table = 'Scheduler_ClientProgress'
 
     def __str__(self):
-        return f"Progress for {self.code_module_run.client.name} ({self.progress_percent:.2f}%)"
+        return f"Progress for {self.run_id} ({self.progress_percent:.2f}%)"
         
 
 # ========================================================
