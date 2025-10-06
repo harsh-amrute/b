@@ -6,7 +6,7 @@ from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, ap
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
-from mto_app.models import DBRSettings, ClosedOrders, ProjectionOrder, ProjectionOrderDetails
+from mto_app.models import DBRSettings, ClosedOrders, ProjectionOrder, ProjectionOrderDetails, RunDateTime
 import logging
 from datetime import datetime, timedelta
 from mto_app.utils import OTIFTags, DBR_Settings,  eReportName
@@ -51,7 +51,7 @@ class GetOTIFAnalysisView(APIView):
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
             # Get the current date
-            todays_date = datetime.now().date()
+            todays_date = RunDateTime.objects.latest('run_date_success').run_date_success.date()
 
             # Get the first day of the current month
             # first_day_of_current_month = todays_date.replace(day=1)
