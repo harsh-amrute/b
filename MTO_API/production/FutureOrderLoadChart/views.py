@@ -135,11 +135,13 @@ class FutureOrderLoadChartAPIView(APIView):
             routes_details_list = RouteDetails.objects.filter(ccr=ccr).values_list('route')
             logger.info("Fetched all the route ids where the ccr is used")
 
-            ccr_master_details = CCRMaster.objects.prefetch_related('ccr_group').filter(ccr_id = ccr).values('ccr_id','ccr_group','working_hours_per_day','fol_horizon').first()
+            ccr_master_details = CCRMaster.objects.prefetch_related('ccr_group').filter(ccr_id = ccr).values('ccr_id','ccr_group','working_hours_per_day',
+                                 'fol_horizon','ccr_name').first()
             if not ccr_master_details:
                 return api_response(msg = "No CCR details found for the selected CCR", status_code=status.HTTP_400_BAD_REQUEST)
             ccr_group_id = ccr_master_details.get('ccr_group', None)
             fol_horizon = ccr_master_details.get('fol_horizon', 0)
+            ccr_name = ccr_master_details.get('ccr_name', '')
             working_hours_per_day = ccr_master_details.get('working_hours_per_day', None)
             working_calender_for_ccr = DailyWorkingCalendar.objects.filter(ccr=ccr, working_date__gte = from_date , working_date__lte = to_date).values('lno'
                                         ,'ccr','working_date')
@@ -166,14 +168,14 @@ class FutureOrderLoadChartAPIView(APIView):
             order_item_details_df = pd.DataFrame(order_item_details, columns=['order', 'item_code', 'ccr_group', 'pending_qty','item_code__item_type'])
             order_item_details_df = order_item_details_df.merge(order_data_df , left_on='order', right_on='order_key', how='left', suffixes=('', '_order'))
             date_df  , pastorder_load = self.get_date_wise_load(order_item_details_df , working_calender_for_ccr_df ,touch_time_details_df , from_date , to_date,
-                                        orderOption , type,ccr , horizon_date)
+                                        orderOption , type,ccr , horizon_date , ccr_name)
             if date_df is None:
                 return api_response(msg = "Error in processing the data", status_code=status.HTTP_400_BAD_REQUEST)
             
             past_order_row = {'date': pd.Timestamp(from_date), 'load': pastorder_load, 'is_holiday': False, 'tag': FutureOrderLoadChartEnum.PastScheduling.value,
-                             'ccr': int(ccr),'clr': FutureOrderLoadChartEnum.Red.value}
+                             'ccr': int(ccr),'clr': FutureOrderLoadChartEnum.Red.value , 'ccr_name' : ccr_name}
             date_df = pd.concat([date_df.iloc[:0], pd.DataFrame([past_order_row]), date_df.iloc[0:]]).reset_index(drop=True)
-            date_df = date_df[['tag','date','ccr','load','is_holiday','clr']]
+            date_df = date_df[['tag','date','ccr','load','is_holiday','clr','ccr_name']]
             date_df =  self.generate_view_type(date_df , view)
             if date_df is None:
                 return api_response(msg = "Error in generating the view type", status_code=status.HTTP_400_BAD_REQUEST)
@@ -188,7 +190,7 @@ class FutureOrderLoadChartAPIView(APIView):
             return api_response(msg = f"Some Error has occurred in the Future Order load Chart API View due to {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
     
     def get_date_wise_load(self , order_item_details_df : pd.DataFrame , working_calender_for_ccr_df : pd.DataFrame , touch_time_details_df : pd.DataFrame 
-                           ,from_date , to_date, orderOption , type,ccr, horizon_date):
+                           ,from_date , to_date, orderOption , type,ccr, horizon_date , ccr_name):
         try:
             horizon_date = (pd.to_datetime(horizon_date)
                             if isinstance(horizon_date, str)
@@ -230,6 +232,7 @@ class FutureOrderLoadChartAPIView(APIView):
             date_df['clr'] = np.select(color_conditions, color_values, default=FutureOrderLoadChartEnum.White.value)
             date_df['ccr'] = date_df['ccr'].fillna(ccr)
             date_df['ccr'] = date_df['ccr'].astype(int)
+            date_df['ccr_name'] = ccr_name
             return date_df , pastorder_load
         except Exception as e:
             return None , None
@@ -277,33 +280,33 @@ class FutureOrderLoadChartAPIView(APIView):
             date_df['load'] = date_df['load'].astype(float)
             if view == FutureOrderLoadChartEnum.daily.value:
                 date_df['date'] = date_df['date'].dt.date
-                return date_df
             elif view == FutureOrderLoadChartEnum.weekly.value:
                 df = (
                     date_df
                     .groupby(
                         [
                             "ccr",
-                            pd.Grouper(key="date", freq="W-MON")  
+                            pd.Grouper(key="date", freq="W-SUN") 
                         ],
                         as_index=False
                     ).agg({
-                            "load": "sum",
-                            "tag":  lambda s: list(set(s))      # unique tags as list
-                        })
+                        "load": "sum",
+                        "tag":  lambda s: list(set(s)),   # unique tags as list
+                        'ccr_name': 'first'
+                    })
                 )
-                df.rename(columns={"date": "week_start"}, inplace=True)
-                df["week_end"] = (df["week_start"] + pd.Timedelta(days=6)).dt.date
-                df["week_start"] = df["week_start"].dt.date
-                df['week_start'] = df["week_start"].apply(
-                                        lambda d: f"{self.ordinal(d.day)} {d.strftime('%b')}"
-                                    )
-                df['week_end'] = df["week_end"].apply(
-                                        lambda d: f"{self.ordinal(d.day)} {d.strftime('%b')}"
-                                    )
-                df['date'] = df['week_start'] + ' - ' + df['week_end']
-                df = df[['tag','date','ccr','load']]
-                return df
+                
+                df.rename(columns={"date": "week_end"}, inplace=True)
+                df["week_start"] = (df["week_end"] - pd.Timedelta(days=6)).dt.date
+                df["week_end"] = df["week_end"].dt.date
+
+                df['week_start_str'] = df["week_start"].apply(
+                    lambda d: f"{self.ordinal(d.day)} {d.strftime('%b')}"
+                )
+                df['week_end_str'] = df["week_end"].apply(
+                    lambda d: f"{self.ordinal(d.day)} {d.strftime('%b')}"
+                )
+                df['date'] = df['week_start_str'] + ' - ' + df['week_end_str']
 
             elif view == FutureOrderLoadChartEnum.monthly.value:
                 df = (
@@ -316,16 +319,18 @@ class FutureOrderLoadChartAPIView(APIView):
                         as_index=False
                     ).agg({
                             "load": "sum",
-                            "tag":  lambda s: list(set(s))      # unique tags as list
+                            "tag":  lambda s: list(set(s)),      # unique tags as list
+                            'ccr_name': 'first'
                         })
                 )
                 df.rename(columns={"date": "month_start"}, inplace=True)
                 df["month_end"] = df["month_start"] + pd.offsets.MonthEnd(0)
                 df["month_end"]   = df["month_end"].dt.date
                 df['date'] = df['month_start'].dt.strftime('%b %y')
-                df = df[['tag','date','ccr','load']]
-                return df
-            else:
-                return None
+
+            df = df[['tag','date','ccr','load','ccr_name']]
+            df.drop(columns=['ccr'], inplace=True)
+            df.rename(columns={'ccr_name':'ccr'}, inplace=True)
+            return df            
         except Exception as e:
             return None
