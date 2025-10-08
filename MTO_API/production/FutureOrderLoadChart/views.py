@@ -151,7 +151,7 @@ class FutureOrderLoadChartAPIView(APIView):
             order_data = self.get_order_data(routes_details_list,orderOption,from_date,to_date, filter_data = data)
             order_data = order_data.values('order_key', 'due_date', 'expected_due_date', 'route')
             if not order_data:
-                return api_response(msg = "No order data found for the selected filters", status_code=status.HTTP_400_BAD_REQUEST)
+                return api_response(msg = "No order data found for the selected filters", status_code=status.HTTP_200_OK)
             
             order_keys = order_data.values_list('order_key', flat=True).distinct()
             order_item_details = OrderItemDetails.objects.filter(order__in = order_keys, ccr_group = ccr_group_id).prefetch_related('item_code').values('order'
