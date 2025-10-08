@@ -277,9 +277,11 @@ class FutureOrderLoadChartAPIView(APIView):
 
     def generate_view_type(self , date_df : pd.DataFrame,view):
         try:
+            df = pd.DataFrame()
             date_df['load'] = date_df['load'].astype(float)
             if view == FutureOrderLoadChartEnum.daily.value:
                 date_df['date'] = date_df['date'].dt.date
+                return date_df
             elif view == FutureOrderLoadChartEnum.weekly.value:
                 df = (
                     date_df
@@ -327,10 +329,11 @@ class FutureOrderLoadChartAPIView(APIView):
                 df["month_end"] = df["month_start"] + pd.offsets.MonthEnd(0)
                 df["month_end"]   = df["month_end"].dt.date
                 df['date'] = df['month_start'].dt.strftime('%b %y')
-
-            df = df[['tag','date','ccr','load','ccr_name']]
-            df.drop(columns=['ccr'], inplace=True)
-            df.rename(columns={'ccr_name':'ccr'}, inplace=True)
-            return df            
+            if not df.empty:    
+                df = df[['tag','date','ccr','load','ccr_name']]
+                df.drop(columns=['ccr'], inplace=True)
+                df.rename(columns={'ccr_name':'ccr'}, inplace=True)
+                return df            
+            return None 
         except Exception as e:
             return None
