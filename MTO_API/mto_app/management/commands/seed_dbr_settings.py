@@ -102,6 +102,7 @@ class Command(BaseCommand):
             {"flag": "IsMTACapacityReserved", "value": "0", "description": "0- Consider MTA and MTO load on CCR, 1- Consider only MTO load on CCR"},
             {"flag": "ConsiderCRDDInDDQ", "value": "0", "description": "1 - consider CRDD in DDQ Calculation 0 - do not consider CRDD in DDQ Calculation"},
             {"flag": "AutoRelease", "value": "0", "description": "0-Manual Order Released 1- Automatic Order Release.Used to release orders after scheduling and rescheduling"},
+            {"flag": "IsDDQFromUI","value": "0", "description": "0-DDQ is not from UI  1-DDQ is from UI" }
         ]
 
         created_count = 0

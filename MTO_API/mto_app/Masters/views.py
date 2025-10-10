@@ -412,7 +412,7 @@ class UpdateUserwiseUIReportConfigurationView(APIView):
                 column_setting=item['cs']
             existing_record = UserwiseUIReportConfigurations.objects.filter(user_name = user_name, report_name_id = report_name_id)
             if existing_record:
-                UserwiseUIReportConfigurations.objects.filter(user_name = user_name, report_name_id = report_name_id).update(columns_settings = column_setting)
+                UserwiseUIReportConfigurations.objects.filter(user_name = user_name, report_name_id = report_name_id).update(columns_settings = column_setting, updated_on = datetime.now())
             else:
                 UserwiseUIReportConfigurations.objects.create(user_name = user_name, report_name_id = report_name_id, columns_settings = column_setting, updated_on = datetime.now())
             logger.info('All records updated successfully')
