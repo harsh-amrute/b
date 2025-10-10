@@ -209,7 +209,7 @@ class GetProdDataForRMPMCoverageView(APIView):
                 combined_data['or'] = allocation_data['total_or']
                 combined_data['rm_qty'] = allocation_data['total_qt']
 
-                fka_val = round(((allocation_data['total_soh'] + allocation_data['total_sit']) / allocation_data['total_qt'] ) * combined_data['oq'],0) if combined_data['oq'] else 0
+                fka_val = round(((allocation_data['total_soh'] + allocation_data['total_sit']) / allocation_data['total_qt']) * combined_data['oq'], 0) if allocation_data['total_qt'] > 0 and combined_data.get('oq') else 0
 
                 #calculating the full kit availability percentage
                 if combined_data['oq'] != 0 and combined_data['oq'] is not None:
