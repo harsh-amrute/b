@@ -68,6 +68,8 @@ class OverAllBMReportView(APIView):
             if not bm_report_data:
                 return api_response(msg='No record found for the data', status_code=status.HTTP_200_OK)
             order_keys = [order['ok'] for order in bm_report_data.get('result',[])]
+            if not order_keys:
+                return api_response(msg='No record found for the data', status_code=status.HTTP_200_OK)
 
             dept_wip_view = DepartmentWiseWIPForOrdersView()
             dept_wip_request = request._request
