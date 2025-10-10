@@ -393,3 +393,26 @@ class getSchedulerRunStatusView(APIView):
             }
         )
         return Response({"received": True})
+
+class StopSchedulerRunView(APIView):
+    def post(self, request):
+        callback_url = request.build_absolute_uri('/getSchedulerStatus/')
+        user_id = request.data.get("user_id")
+        user_name = request.data.get("user_name")
+        run_id = request.data.get("run_id")
+
+        response = requests.post(
+            'http://127.0.0.1:5001/stop-scheduler',
+            json={
+                "callback_url": callback_url,
+                "user_id": user_id,
+                "user_name": user_name,
+                "run_id": run_id,
+                "auth_token": EXPECTED_TOKEN
+            }
+        )
+        return Response({
+            "status": "Run termination initiated",
+            "run_id": run_id,
+            "message": "Terminating Scheduler Code Execution"
+        }, status=response.status_code)
