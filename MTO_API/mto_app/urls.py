@@ -19,7 +19,7 @@ from .views import (AddBufferMasterView, AddCCRMasterView, AddCalendarMasterView
  SaveCCRMasterDraftView, SaveCCRMasterTaskView, SaveCalendarMasterDraftView, SaveCalendarTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, 
 UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView,GetAllReportDataView,DownloadReportFileView,GetAllPermission, GetMTOHeadersView, GetMTOPermissionDetailsView, GetMaxFolDateForCcrView)
 
-from scheduler.views import (getSchedulerRunResultJsonView, StartSchedulerRunView, getErrorLogFileView, SaveSchedulerInputFileOnUploadView, getFileConfigurationView, getLatestRunStatusView, getSchedularFileOnDownloadView, getSchedulerRunStatusView)
+from scheduler.views import (StopSchedulerRunView, getSchedulerRunResultJsonView, StartSchedulerRunView, getErrorLogFileView, SaveSchedulerInputFileOnUploadView, getFileConfigurationView, getLatestRunStatusView, getSchedularFileOnDownloadView, getSchedulerRunStatusView)
 
 urlpatterns = [
     path('getUIReportConfiguration/', UIReportConfigurationsView.as_view(), name='Get UIReport Configuration'),
@@ -140,6 +140,7 @@ urlpatterns = [
     path('getErrorLogFile/', getErrorLogFileView.as_view(), name='download error file when run failed'),
     path('startSchedulerRun/', StartSchedulerRunView.as_view(), name='start scheduler run'),
     path('getSchedulerRunResultJson/', getSchedulerRunResultJsonView.as_view(), name='get scheduler run result on successful scheduler run'),
-    path('getSchedulerStatus/', getSchedulerRunStatusView.as_view(), name='get scheduler run status')
+    path('getSchedulerStatus/', getSchedulerRunStatusView.as_view(), name='get scheduler run status'),
+    path('stopSchedulerRun/', StopSchedulerRunView.as_view(), name='stop scheduler run'),
     
 ]
