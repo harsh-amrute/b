@@ -106,7 +106,7 @@ class FutureOrderLoadChartAPIView(APIView):
     def post(self, request):
         try:
             data = request.data
-            type =  data.get('loadWise') if data.get('loadWise') is not None else 0
+            type =  data.get('loadwise') if data.get('loadwise') is not None else 0
             view = data.get('view') if data.get('view') is not None else 'daily'
             filters = data.get('filters', {})
             ccr = None
