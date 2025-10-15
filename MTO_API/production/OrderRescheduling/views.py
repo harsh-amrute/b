@@ -75,6 +75,7 @@ class UpdateOrderDueDateView(APIView):
             orders_to_update = []
             orders_log_instances = []
             order_buffer_date_to_update = []
+            failed_orders = {}
             if isUnScheduled: #Unschedule Orders
                 logger.info('Unscheduling Orders started')               
 
@@ -182,11 +183,18 @@ class UpdateOrderDueDateView(APIView):
                     ccr_with_max_fol = order_ccr_fol_data.filter(fol_in_days=max_fol_in_days).first()
                     logger.info('Get CCR with max FOL')
                     #get DD index considering daily working calendar of Max FOL CCR
-                    daily_working_calendar = DailyWorkingCalendar.objects.filter(ccr_id = ccr_with_max_fol['ccr_id'], working_date__lte = requestData['dd']).values('working_date','ccr_id','lno')
+                    daily_working_calendar = DailyWorkingCalendar.objects.filter(ccr_id = ccr_with_max_fol['ccr_id'], working_date__lte = requestData['dd']).values('working_date'
+                                            ,'ccr_id','lno')
                     logger.info('fetched daily working calendar for Max-FOL CCR for working dates less than or equal to requsted DD')
                     # if DD index not avilable get Index of earlier working date
-                    dd_index = daily_working_calendar.filter(working_date = requestData['dd'])[0]['lno']
-                    order_buffer_data = order_buffer_data_instances.filter(order = order.order_key).prefetch_related('buffer').prefetch_related('buffer__buffer_type').values('order_id','buffer_id','buffer__buffer_size','buffer__buffer_type__buffer_type')
+                    daily_working_calender_instance = daily_working_calendar.filter(working_date = requestData['dd']).first()
+                    if daily_working_calender_instance is None:
+                        failed_orders[order.order_id] = f"Requested Due Date {requestData['dd']} is holiday for CCR {ccr_with_max_fol['ccr_id']}"
+                        continue
+
+                    dd_index = daily_working_calender_instance.get('lno',None) 
+                    order_buffer_data = order_buffer_data_instances.filter(order = order.order_key).prefetch_related('buffer').prefetch_related('buffer__buffer_type').values('order_id'
+                    ,'buffer_id','buffer__buffer_size','buffer__buffer_type__buffer_type')
                     logger.info('Get Oder buffer data from OrderBufferMapping into order_buffer_data')
                     prod_buff_size = 0
                     proc_buff_size = 0
@@ -194,24 +202,25 @@ class UpdateOrderDueDateView(APIView):
                         typeName = order_buffer['buffer__buffer_type__buffer_type'].lower()
                         if 'prod' in typeName:
                             prod_buff_size = order_buffer['buffer__buffer_size']
-                            prod_buff_date_data = daily_working_calendar.filter(lno = (dd_index - prod_buff_size +1))[0]
-                            order_buff_map_instance = order_buffer_data_instances.filter(order = order.order_key, buffer_id = order_buffer['buffer_id'])[0]
+                            prod_buff_date_data = daily_working_calendar.filter(lno = (dd_index - prod_buff_size +1)).first()
+                            order_buff_map_instance = order_buffer_data_instances.filter(order = order.order_key, buffer_id = order_buffer['buffer_id']).first()
                             logger.info('Get OrderBufferMapping instance for ',prod_buff_date_data)
-                            order_buff_map_instance.buffer_date = prod_buff_date_data['working_date']
+                            order_buff_map_instance.buffer_date = prod_buff_date_data.get('working_date',None)
                             order_buffer_date_to_update.append(order_buff_map_instance)
                         elif 'proc' in typeName:
                             proc_buff_size = order_buffer['buffer__buffer_size']
                             if prod_buff_size == 0:
-                                prod_buff_size = order_buffer_data.filter(order_id = order.order_key, buffer__buffer_type__buffer_type__icontains = 'prod')[0]['buffer__buffer_size']
-                            proc_buff_date_data = daily_working_calendar.filter(lno = (dd_index - (proc_buff_size + prod_buff_size) + 1))[0]
-                            order_buff_map_instance = order_buffer_data_instances.filter(order = order.order_key, buffer_id = order_buffer['buffer_id'])[0]
+                                prod_buff_data = order_buffer_data.filter(order_id = order.order_key, buffer__buffer_type__buffer_type__icontains = 'prod').first()
+                                prod_buff_size = prod_buff_data.get('buffer__buffer_size',0)
+                            proc_buff_date_data = daily_working_calendar.filter(lno = (dd_index - (proc_buff_size + prod_buff_size) + 1)).first()
+                            order_buff_map_instance = order_buffer_data_instances.filter(order = order.order_key, buffer_id = order_buffer['buffer_id']).first()
                             logger.info('Get OrderBufferMapping instance for ',proc_buff_date_data)
-                            order_buff_map_instance.buffer_date = proc_buff_date_data['working_date']
+                            order_buff_map_instance.buffer_date = proc_buff_date_data.get('working_date',None)
                             order_buffer_date_to_update.append(order_buff_map_instance)
                     logger.info('Collected Order buffer data to be upadted')
 
                     #re-assign feilds in Order Data and push order to array
-                    order.planned_release_date = prod_buff_date_data['working_date']
+                    order.planned_release_date = prod_buff_date_data.get('working_date',None)
                     order.pre_order_buffer_size = 0
                     order.post_order_buffer_size = 0
                     order.delay_days = 0
@@ -268,7 +277,7 @@ class UpdateOrderDueDateView(APIView):
                         raise Exception("FOl update data failed")
 
             logger.info('Order Rescheduling data updated successfully')
-            return api_response(msg='Order Rescheduling data updated successfully', status_code=status.HTTP_200_OK)
+            return api_response(data = {"failed_orders" : failed_orders},msg='Order Rescheduling data updated successfully', status_code=status.HTTP_200_OK)
 
         except Exception as ex:
             transaction.rollback()

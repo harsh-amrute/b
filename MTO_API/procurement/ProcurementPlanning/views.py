@@ -172,12 +172,14 @@ class ProcurementPlanningView(APIView):
                 logger.info("Fetched Component allocation map details")
 
                 pending_orders_map = {po['item_code']: po['order_qty'] for po in PendingOrder.objects.filter(item_code__in=leaf_item_codes, type="Purchase").values('item_code', 'order_qty')}
-                item_master_map = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=leaf_item_codes).values('item_code', 'item_description')}
+                item_master_map = {item['item_code']: item for item in ItemMaster.objects.filter(item_code__in=leaf_item_codes).values('item_code', 'item_description','attributes')}
                 bomdetail_map = {bd['component_item_code']: bd['component_uom'] for bd in BOMDetail.objects.filter(component_item_code__in=leaf_item_codes).values('component_item_code', 'component_uom')}
                 logger.info("Fetched maps for pending orders, Item master, and BOM details")
 
                 for component_item_code, order_ids in component_to_order_map.items():
-                    description = item_master_map.get(component_item_code)
+                    item_master_instance = item_master_map.get(component_item_code)
+                    description = item_master_instance['item_description'] if item_master_instance else ''
+                    attributes = item_master_instance['attributes'] if item_master_instance else {}
                     component_detail = bomdetail_map.get(component_item_code)
                     total_pending_order_qty = pending_orders_map.get(component_item_code, 0)
                     rm_object = {
@@ -192,6 +194,7 @@ class ProcurementPlanningView(APIView):
                         "eas": 0,
                         "children": []
                     }
+                    rm_object.update(attributes if attributes else {})
 
                     (rm_object, total_oq, total_soh, total_siqc, total_sit, color_count) = self.process_order_data(order_ids, component_item_code, rm_object, mto_orderdata_map, projection_order_map, component_allocation_map)
 
