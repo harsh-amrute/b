@@ -1482,7 +1482,7 @@ def get_OTIF_status_of_order(ot_tag, if_tag):
         tag = OTIFTags.OT_True_IF_True
     elif ot_tag == True and if_tag == False:
         tag = OTIFTags.OT_True_IF_False
-    elif ot_tag == False and if_tag == False:
+    elif ot_tag == False and if_tag == True:
         tag = OTIFTags.OT_False_IF_True
     return tag
 
