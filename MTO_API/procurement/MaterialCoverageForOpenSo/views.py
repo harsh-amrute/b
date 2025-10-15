@@ -200,10 +200,13 @@ class GetOpenSOSummaryDataView(APIView):
         other_orders["S"] = 0
         other_orders["E"] = 0 
         for report in reports:
-            report_condition = [(other_orders['date_difference'] >= report.start) & (other_orders['date_differnece'] <= report.end)]
-            other_orders[report_condition , 'bkt'] = report.flag
-            other_orders[report_condition , 'S'] = report.start
-            other_orders[report_condition , 'E'] = report.end
+            report_condition = (
+                (other_orders['date_difference'] >= report.start) &
+                (other_orders['date_difference'] <= report.end)
+            )
+            other_orders.loc[report_condition, 'bkt'] = report.flag
+            other_orders.loc[report_condition, 'S'] = report.start
+            other_orders.loc[report_condition, 'E'] = report.end
         
         grouped  = other_orders.groupby(['col','kit','bkt','S','E']).agg({
             "on" : "count",

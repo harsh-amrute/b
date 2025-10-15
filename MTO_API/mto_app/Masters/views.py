@@ -330,10 +330,10 @@ class RunDateTimeView(APIView):
 
     def get(self, request):
         try:
-            date = RunDateTime.objects.latest('run_date_success')
+            date = RunDateTime.objects.order_by('-run_date_success').first()
             response_data = None
 
-            if date.run_date_success:
+            if date and date.run_date_success:
                 run_date = date.run_date_success.date() # get only date and remove time stamp
                 response_data = str(run_date)
 
@@ -412,7 +412,7 @@ class UpdateUserwiseUIReportConfigurationView(APIView):
                 column_setting=item['cs']
             existing_record = UserwiseUIReportConfigurations.objects.filter(user_name = user_name, report_name_id = report_name_id)
             if existing_record:
-                UserwiseUIReportConfigurations.objects.filter(user_name = user_name, report_name_id = report_name_id).update(columns_settings = column_setting)
+                UserwiseUIReportConfigurations.objects.filter(user_name = user_name, report_name_id = report_name_id).update(columns_settings = column_setting, updated_on = datetime.now())
             else:
                 UserwiseUIReportConfigurations.objects.create(user_name = user_name, report_name_id = report_name_id, columns_settings = column_setting, updated_on = datetime.now())
             logger.info('All records updated successfully')

@@ -1487,7 +1487,7 @@ def get_OTIF_status_of_order(ot_tag, if_tag):
         tag = OTIFTags.OT_True_IF_True
     elif ot_tag == True and if_tag == False:
         tag = OTIFTags.OT_True_IF_False
-    elif ot_tag == False and if_tag == False:
+    elif ot_tag == False and if_tag == True:
         tag = OTIFTags.OT_False_IF_True
     return tag
 
@@ -2032,7 +2032,7 @@ def adjust_order_loads_and_fol(old_ccrs, new_ccrs):
             continue
 
         ol = ccr.get('ol')
-        whpd = ccr_data.working_hours_per_day
+        whpd = ccr_data.working_hours_per_day * 60
         if ol is not None and whpd not in (None, 0):
             fol_gap = Decimal(str(ol)) / whpd
             old_ccr_fol_gaps.append({
