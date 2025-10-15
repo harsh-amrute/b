@@ -51,8 +51,11 @@ class GetOTIFAnalysisView(APIView):
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
             # Get the current date
-            todays_date = RunDateTime.objects.latest('run_date_success').run_date_success.date() if RunDateTime.objects.exists() else datetime.today().date()
-
+            date = RunDateTime.objects.order_by('-run_date_success').first()
+            if date and date.run_date_success:
+                todays_date = date.run_date_success.date() # get only date and remove time stamp
+            else:
+                todays_date = datetime.today().date()
             # Get the first day of the current month
             # first_day_of_current_month = todays_date.replace(day=1)
             orders = None

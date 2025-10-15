@@ -330,10 +330,11 @@ class RunDateTimeView(APIView):
 
     def get(self, request):
         try:
-            run_date = RunDateTime.objects.latest('run_date_success').run_date_success.date() if RunDateTime.objects.exists() else datetime.today().date()
+            date = RunDateTime.objects.order_by('-run_date_success').first()
             response_data = None
 
-            if date:
+            if date and date.run_date_success:
+                run_date = date.run_date_success.date() # get only date and remove time stamp
                 response_data = str(run_date)
 
             if response_data:
