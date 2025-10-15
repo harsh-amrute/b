@@ -16,7 +16,7 @@ from django.db.models import Prefetch
 import logging
 from django.db.models import Sum, Q 
 from django.db import transaction
-from mto_app.utils import eReportName, eChildName
+from mto_app.utils import eReportName, eChildName , eVFOrderType
 
 
 logger = logging.getLogger(__name__)
@@ -84,23 +84,26 @@ class ProcurementPlanningView(APIView):
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
 
-            if not release_date:
-                logger.error("releaseDate parameter is required")
-                return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
             product_permissions,location_permissions,is_admin = GetUserDetails(data)
             logger.info('Permission data is fetched from the payload')
             # Fetch OrderData for filter
-            orders = OrderData.objects.filter(actual_released_date__lte=release_date).values_list('order_id', 'line_id',
+            orders_data = OrderData.objects.values_list('order_id', 'line_id',
                 'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
-                'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code')
+                'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code','actual_released_date')
             
-            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
+            orders_data = DataPermissionFilterForOrderData(orders_data,product_permissions,location_permissions,is_admin)
             logger.info('Filtered the order data based on the permissions of the user')
 
             if filter_data:
-                orders = filter_order_data_by_params(orders, filter_data)
+                orders_data = filter_order_data_by_params(orders, filter_data)
 
+            mta_orders = orders_data.filter(vf_order_type=eVFOrderType.MTA.value)
+            if release_date:
+                mto_orders = orders_data.filter(vf_order_type=eVFOrderType.MTO.value , actual_released_date__lte=release_date)
+                order = mto_orders.union(mta_orders)
+            else:
+                orders = mta_orders
             query = Q()
             for order in orders:
                 query |= Q(order_id=order[0], line_item=order[1])
@@ -142,7 +145,8 @@ class ProcurementPlanningView(APIView):
                 # unique_order_ids = {order_id for order_id, line_id in all_order_ids}
                 
                 mto_orderdata_map = {(mo['order_id'], mo['line_id']): mo for mo in OrderData.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids],
-                                    line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color', 'due_date', 'actual_released_date', 'bpp' , 'plant__plant_name')}
+                                    line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color',
+                                     'due_date', 'actual_released_date', 'bpp' , 'plant__plant_name','vf_order_type')}
                 
                 # tuple_order_ids, tuple_line_item_ids = zip(*all_order_ids) 
 
@@ -337,7 +341,8 @@ class ProcurementPlanningView(APIView):
                     "aq": soh + siqc + sit,
                     "pend": allocation_data['order_remaining'],
                     "sno": allocation_data['srl_no'],
-                    "pn" : mto_orderdata['plant__plant_name'] if mto_orderdata else ''
+                    "pn" : mto_orderdata['plant__plant_name'] if mto_orderdata else '',
+                    "ot" : mto_orderdata['vf_order_type'] if mto_orderdata else ''
                 })
 
         rm_object["nooi"] = len(unique_order_ids)

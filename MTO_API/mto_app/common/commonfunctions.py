@@ -425,8 +425,13 @@ def get_orders_for_proc_material_requirement_data(release_date):
 # Function to handle "Proc_Procurement_Planning"
 def get_orders_for_proc_procurement_planning_data(release_date):
     result = None
+    order_data   =  OrderData.objects.filter()
+    mta_orders = order_data.filter(vf_order_type=eVFOrderType.MTA.value)
     if release_date:
-        result =  OrderData.objects.filter(actual_released_date__lte=release_date)
+        mto_orders = order_data.filter(actual_released_date__lte = release_date , vf_order_type=eVFOrderType.MTO.value)
+        result = mto_orders.union(mta_orders)
+    else:
+        result = order_data
     return result
 
 # Function to handle "Proc_Material_Coverage_For_OpenSO"
