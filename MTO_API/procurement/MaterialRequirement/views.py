@@ -103,7 +103,7 @@ class GetMaterialRequirementDataView(APIView):
             item_master = ItemMaster.objects.filter(item_code__in=leaf_item_codes)
 
             # Creating the dataframe for item master to directly merge the description based on item code
-            item_master_df = pd.DataFrame(list(item_master.values('item_code', 'item_description')), columns = ['item_code', 'item_description'])
+            item_master_df = pd.DataFrame(list(item_master.values('item_code', 'item_description','attributes')), columns = ['item_code', 'item_description','attributes'])
             logger.info("Fetched ItemMaster descriptions")
 
             order_id_list = orders_df['order_id'].unique().tolist()
@@ -208,8 +208,9 @@ class GetMaterialRequirementDataView(APIView):
             # attaching the item description to the item code in the allocation summary 
             allocation_summary_df = allocation_summary_df.merge(item_master_df , left_on='rmc', right_on='item_code', how='left', suffixes=('', '_eco'))
             allocation_summary_df['rmd'] = allocation_summary_df['item_description'].fillna('')
-            
-            data_df = pd.DataFrame(allocation_summary_df,columns=['cp', 'rmc', 'rmd', 'nooi', 'rmr', 'msrm', 'rd', 'net_r', 'rmh', 'rmt', 'ppo'])
+            data_df = pd.DataFrame(allocation_summary_df,columns=['cp', 'rmc', 'rmd', 'nooi', 'rmr', 'msrm', 'rd', 'net_r', 'rmh', 'rmt', 'ppo','attributes'])
+            attributes_df = pd.json_normalize(data_df['attributes'])
+            data_df = pd.concat([data_df.drop(columns=['attributes']), attributes_df], axis=1)
             data_df = data_df.merge(eco_stock_df , left_on='rmc', right_on='item_code', how='left', suffixes=('', '_eco'))
             data_df['rmh'] = data_df['in_stk'].fillna(0).astype(int)
             data_df['rmt'] = data_df['in_transit'].fillna(0).astype(int)
@@ -467,7 +468,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
             leaf_item_codes = fetch_leaf_nodes()
 
             # Fetch ItemMaster descriptions
-            item_master_map = {item.item_code: item.item_description for item in ItemMaster.objects.filter(item_code__in=leaf_item_codes)}
+            item_master_map = {item.item_code: item for item in ItemMaster.objects.filter(item_code__in=leaf_item_codes)}
             logger.info("Fetched ItemMaster descriptions")
 
             order_id_list = [order['order_id'] for order in orders]
@@ -534,13 +535,14 @@ class GetMaterialRequirementDayWiseDataView(APIView):
             # Create the response data
             data = []
             for item_code, summary in allocation_summary.items():
-                description = item_master_map.get(item_code)
+                item_master_instance = item_master_map.get(item_code)
+                description = item_master_instance.item_description if item_master_instance else None
+                attributes = item_master_instance.attributes if item_master_instance else {}
 
                 #Calculate color percentage for colors 
                 total_orders = summary["nooi"]
                 color_percentages = {color_mapping.get(color, color):round((count / total_orders) * 100, 2) for color, count in summary["colors"].items()}
-
-                data.append({
+                item_data = {
                     "cp": [color_percentages],
                     "rmc": item_code,
                     "rmd": description if description else '',
@@ -552,7 +554,9 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                     "rmh": 0,
                     "rmt": 0,
                     "ppo": 0
-                })
+                }
+                item_data.update(attributes)  # Merge attributes into the main dictionary
+                data.append(item_data)
             data.sort(key=sort_color_priority)   #this is required to be discussed again
             for rm in data:
                 for stock in eco_stock:
