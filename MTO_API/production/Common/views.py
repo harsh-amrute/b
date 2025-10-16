@@ -795,11 +795,17 @@ class AssignRouteView(APIView):
                     if update_order_wip_data_response.status_code != status.HTTP_200_OK:
                         raise Exception("Order WIP Data updation failed") 
 
-                    save_fol_data_view = SaveFolGapAndUpdateFolDataView()
-                    save_fol_data_request = request
-                    save_fol_data_response = save_fol_data_view.put(request=save_fol_data_request)
-                    if save_fol_data_response.status_code != status.HTTP_200_OK:
-                        raise Exception("FOL data updation failed") 
+                    fol_api_view = UpdateFOLandSTPL()
+                    fol_request = request
+                    fol_response = fol_api_view.put(request=fol_request)
+                    if fol_response.status_code != status.HTTP_200_OK:
+                        raise Exception("FOl update data failed")
+
+                    # save_fol_data_view = SaveFolGapAndUpdateFolDataView()
+                    # save_fol_data_request = request
+                    # save_fol_data_response = save_fol_data_view.put(request=save_fol_data_request)
+                    # if save_fol_data_response.status_code != status.HTTP_200_OK:
+                    #     raise Exception("FOL data updation failed") 
 
             return api_response(msg='The Route has been assigned to the orders', status_code=status.HTTP_200_OK)
 
