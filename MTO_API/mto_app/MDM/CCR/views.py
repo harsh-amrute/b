@@ -178,6 +178,7 @@ class SaveCCRMasterTaskView(APIView):
             param_master_id = request.data.get('mid')  # 502
             ccrs_to_be_added = request.data.get('ccrData', [])
             approvers = request.data.get('all_users')
+            action_type = request.data.get('at')
             logger.info('Read parameters for API')
 
             #get comma separated approver id list from approvers
@@ -197,7 +198,7 @@ class SaveCCRMasterTaskView(APIView):
             logger.info('current date time is assigned to a variable')
 
             # get action type instance
-            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc='Add').first()
+            action_type_instance = TaskActionTypeMaster.objects.filter(action_type_desc=action_type).first()
             logger.info('Fetched action type instance')
 
             # create draft buffer data instances
@@ -212,7 +213,7 @@ class SaveCCRMasterTaskView(APIView):
                     TaskInstances.objects.create(
                         task_id=new_task_id,
                         created_on=datetime.now(),
-                        task_name='Add - CCR Master',
+                        task_name=f"{action_type} - CCR Master",
                         approver_ids=approver_id_list,
                         requester_id=user_id,
                         requester_name=user_name,

@@ -3278,3 +3278,22 @@ class MasterDataType(models.Model):
     
     def __str__(self):
         return f'{self.datatype_id} - {self.datatype}'
+
+
+# ========================================================
+# ClosedOrderDDQChangesLog Model
+# ========================================================
+class ClosedOrderDDQChangesLog(models.Model):
+    order_id = models.CharField(max_length=500)
+    org_due_date = models.DateField()
+    is_unscheduled = models.BooleanField(default=False)
+    is_due_date_changed = models.BooleanField(default=False)
+    user_name = models.CharField(max_length=200)
+    updated_on = models.DateTimeField()
+    reason = models.CharField(max_length=1000, null=True, blank=True)
+
+    class Meta:
+        db_table = 'ClosedOrder_DDQChanges_Log'  
+ 
+    def __str__(self):
+        return f'{self.order}'
