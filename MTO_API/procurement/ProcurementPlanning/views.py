@@ -88,22 +88,23 @@ class ProcurementPlanningView(APIView):
             product_permissions,location_permissions,is_admin = GetUserDetails(data)
             logger.info('Permission data is fetched from the payload')
             # Fetch OrderData for filter
-            orders_data = OrderData.objects.values_list('order_id', 'line_id',
+            filters = Q(vf_order_type=eVFOrderType.MTA.value)
+            if release_date:
+                filters |= Q(
+                    vf_order_type=eVFOrderType.MTO.value,
+                    actual_released_date__lte=release_date
+            )
+            orders = OrderData.objects.filter(filters).values_list('order_id', 'line_id',
                 'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
                 'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code','actual_released_date')
             
-            orders_data = DataPermissionFilterForOrderData(orders_data,product_permissions,location_permissions,is_admin)
+            orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
             logger.info('Filtered the order data based on the permissions of the user')
 
             if filter_data:
-                orders_data = filter_order_data_by_params(orders, filter_data)
+                orders = filter_order_data_by_params(orders, filter_data)
 
-            mta_orders = orders_data.filter(vf_order_type=eVFOrderType.MTA.value)
-            if release_date:
-                mto_orders = orders_data.filter(vf_order_type=eVFOrderType.MTO.value , actual_released_date__lte=release_date)
-                order = mto_orders.union(mta_orders)
-            else:
-                orders = mta_orders
+            
             query = Q()
             for order in orders:
                 query |= Q(order_id=order[0], line_item=order[1])
