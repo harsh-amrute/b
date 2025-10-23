@@ -281,6 +281,9 @@ class FutureOrderLoadChartAPIView(APIView):
             date_df['load'] = date_df['load'].astype(float)
             if view == FutureOrderLoadChartEnum.daily.value:
                 date_df['date'] = date_df['date'].dt.date
+                date_df = date_df[['tag','date','ccr','load','ccr_name']]
+                date_df.drop(columns=['ccr'], inplace=True)
+                date_df.rename(columns={'ccr_name':'ccr'}, inplace=True)
                 return date_df
             elif view == FutureOrderLoadChartEnum.weekly.value:
                 df = (
