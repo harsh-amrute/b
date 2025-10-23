@@ -362,6 +362,7 @@ class Command(BaseCommand):
                     {'report_name': 'ProcPlanningReportChildren', 'col_code': 'ord', 'col_position': 7, 'header': 'Order Release Date', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'ord', 'header_grouping_id': None, 'data_type': 'date', 'is_color': False},
                     {'report_name': 'ProcPlanningReportChildren', 'col_code': 'pn', 'col_position': 8, 'header': 'Plant Name', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'pn', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'ProcPlanningReportChildren', 'col_code': 'lid', 'col_position': 9, 'header': 'Line Item', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'lid', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
+                    {'report_name': 'ProcPlanningReportChildren', 'col_code': 'ot', 'col_position': 10, 'header': 'Order Type', 'visible': True, 'cell_alignment': 'left', 'value': None, 'short_col_code': 'ot', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
 
                     # MaterialCoverageforOpenSalesOrder_Child
                     {'report_name': 'MaterialCoverageforOpenSalesOrder_Child', 'col_code': 'clr', 'col_position': 1, 'header': 'FullKit Status', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'clr', 'header_grouping_id': None, 'data_type': 'string', 'is_color': True},
