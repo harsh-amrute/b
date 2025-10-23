@@ -4,7 +4,7 @@ from .Common.views import (CalculateAndUpdateBufferPenetration , AssignRouteView
 CreateOverallBMReportView,UpdateFOLandSTPL,BomLevelExplosionView)
 from .DDQ.views import ( GetOrdersForDDQView , AssignBufferAndEstimatedDueDateView, 
 DDQBufferAndRouteAssignment,AssignDueDateView , ScheduleOrdersView)
-from .OrderRescheduling.views import GetOrderReschedulingDataView , UpdateOrderDueDateView
+from .OrderRescheduling.views import GetOrderReschedulingDataView , UpdateOrderDueDateView , GetHolidaysForMaxFolCCROfOrder
 from .EnquiryResponse.views import EnquiryResponseView
 from .DeptWiseBMReport.views import DeptWiseBMReportView,DepartmentWiseWIPForOrdersView , UpdateBMReportOrdersView ,DeptHighAgeingView
 from .OverallBMReport.views import OverAllBMReportView
@@ -55,5 +55,5 @@ urlpatterns = [
     path('UpdateFullkitOnSimulation/',FullKitOnSimulationView.as_view(),name='Update fullkit data on simulation'),
     path('updateBMReportOrders/',UpdateBMReportOrdersView.as_view(),name='mark BM report orders closed or open'),
     path('GetFOLBasedDueDate/',CalculateFOLBasedDueDateView.as_view(),name='Get FOL based due date'),
-
+    path('getHolidaysForMaxFolCCROfOrder/',GetHolidaysForMaxFolCCROfOrder.as_view(),name='Get holidays for max FOL CCR of order'),
 ]
