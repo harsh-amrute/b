@@ -10,7 +10,7 @@ from mto_app.models import *
 import logging
 import re
 import numpy as np
-from django.db.models import Q, JSONField
+from django.db.models import Q, JSONField, F
 from dateutil.relativedelta import relativedelta
 from django.core.exceptions import FieldError
 import pandas as pd
@@ -22,6 +22,8 @@ from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderTy
 from django.http import JsonResponse
 from rest_framework.utils.urls import remove_query_param,replace_query_param
 import polars as pl
+from collections import defaultdict
+from django.db.models import Sum
 
 logger = logging.getLogger(__name__)
 
@@ -422,9 +424,13 @@ def get_orders_for_proc_material_requirement_data(release_date):
 
 # Function to handle "Proc_Procurement_Planning"
 def get_orders_for_proc_procurement_planning_data(release_date):
-    result = None
+    filters = Q(vf_order_type=eVFOrderType.MTA.value)
     if release_date:
-        result =  OrderData.objects.filter(actual_released_date__lte=release_date)
+        filters |= Q(
+            vf_order_type=eVFOrderType.MTO.value,
+            actual_released_date__lte=release_date
+        )
+    result   =  OrderData.objects.filter(filters)
     return result
 
 # Function to handle "Proc_Material_Coverage_For_OpenSO"
@@ -1480,7 +1486,7 @@ def get_OTIF_status_of_order(ot_tag, if_tag):
         tag = OTIFTags.OT_True_IF_True
     elif ot_tag == True and if_tag == False:
         tag = OTIFTags.OT_True_IF_False
-    elif ot_tag == False and if_tag == False:
+    elif ot_tag == False and if_tag == True:
         tag = OTIFTags.OT_False_IF_True
     return tag
 
@@ -1604,3 +1610,483 @@ def from_queryset_to_polars_df( queryset, fields: list[str]) -> pl.DataFrame:
             normalized.append({field: row.get(field, None) for field in fields})
 
         return pl.DataFrame(normalized, infer_schema_length=len(normalized))
+
+'''   
+
+def validate_ccr_mappings(ccrids, item_id, ccr_details):
+    errors = []
+    valid_ccr_objects = {}
+    # valid_touch_time = {}
+    # Check if item_type exists
+    try:
+        item_type_obj = ItemTypeMaster.objects.get(item_type_id=item_id)
+    except ItemTypeMaster.DoesNotExist:
+        errors.append({'item_id': item_id, 'error': 'ItemTypeMaster not found'})
+        return errors  # Early exit if item_type is missing
+
+    # Loop through each CCR detail
+    for ccrid in ccrids:
+        try:
+            ccr_obj = CCRMaster.objects.get(ccr_id=ccrid)
+        except CCRMaster.DoesNotExist:
+            errors.append({'ccrid': ccrid, 'item_id': item_id, 'error': 'CCR not found in CCRMaster'})
+            continue
+        mapping = CCRItemTypeMapping.objects.filter(ccr=ccr_obj, item_type=item_type_obj).first()
+        if not mapping:
+            errors.append({'ccrid': ccrid, 'item_id': item_id, 'error': 'CCR-ItemType mapping not found'})
+        elif mapping.touch_time_in_mins is None:
+            errors.append({'ccrid': ccrid, 'item_id': item_id, 'error': 'Touch time not defined'})
+        else:
+            valid_ccr_objects[ccrid] = ccr_obj
+            ccr_details[ccrid]['tt'] = mapping.touch_time_in_mins if mapping.touch_time_in_mins is not None else 0
+            ccr_details[ccrid]['working_hrs_per_day'] = ccr_obj.working_hours_per_day
+            ccr_details[ccrid]['ccrn'] = ccr_obj.ccr_name
+            ccr_details[ccrid]['res_buff'] = ccr_obj.residual_buffer
+            ccr_details[ccrid]['folh'] = ccr_obj.fol_horizon
+    return errors, valid_ccr_objects, ccr_details
+
+
+def get_fol_data_by_ccrids(ccrids):
+    fol_data = {}
+    errors = []
+
+    fol_records = FOL_Data.objects.filter(ccr__ccr_id__in=ccrids)
+
+    # Create a lookup map for quick access
+    fol_map = {record.ccr.ccr_id: record for record in fol_records}
+
+    for ccrid in ccrids:
+        record = fol_map.get(ccrid)
+
+        if not record:
+            errors.append({'ccrid': ccrid, 'error': 'FOL_Data not found'})
+            continue
+
+        fol_in_days = record.fol_in_days
+        occupied_qty_in_mins = record.occupied_qty_in_mins
+
+        if fol_in_days is None or occupied_qty_in_mins is None:
+            errors.append({
+                'ccrid': ccrid,
+                'error': 'FOL data incomplete: fol_in_days or occupied_qty_in_mins missing'
+            })
+        else:
+            fol_data[ccrid] = {
+                'fol_in_days': fol_in_days,
+                'occupied_qty_in_mins': occupied_qty_in_mins
+            }
+
+    return errors, fol_data
+
+def ccr_processing_errors(ccr_errors, fol_data_errors):
+    combined_errors = []
+
+    if ccr_errors:
+        combined_errors.extend(ccr_errors)
+
+    if fol_data_errors:
+        combined_errors.extend(fol_data_errors)
+
+    return combined_errors
+
+
+def get_latest_working_day_lno(ccr_id, plant_id):
+    today = date.today()
+    errors = []
+
+    # Lookup DailyWorkingCalendar entry
+    entry = DailyWorkingCalendar.objects.filter(
+        working_date__gte=today,
+        ccr__ccr_id=ccr_id,
+        plant__plant_id=plant_id
+    ).order_by('working_date').first()
+
+    if not entry or entry.lno is None:
+        errors.append({
+            'ccrid': ccr_id,
+            'plant_id': plant_id,
+            'error': 'Missing working day or lno not defined in DailyWorkingCalendar'
+        })
+
+    return errors, entry.lno
+
+def get_order_buffer_data(order_key):
+    buffer_data = OrderBufferMapping.objects.filter(order__order_key=order_key).values(
+        'order__order_key',
+        'buffer__buffer_size',
+        'buffer__buffer_type__buffer_type',
+        'buffer_date'
+    )
+
+    buffer_summary = {'proc': None, 'prod': None, 'bdate':None}
+    errors = []
+
+    for record in buffer_data:
+        buffer_type = record['buffer__buffer_type__buffer_type'].lower()
+        buffer_size = record['buffer__buffer_size']
+        buffer_date = record['buffer_date']
+
+        if buffer_size is None:
+            errors.append({
+                'order_key': order_key,
+                'buffer_type': buffer_type,
+                'error': 'Missing buffer_size value'
+            })
+            continue
+
+        if buffer_type == 'proc':
+            buffer_summary['proc'] = buffer_size
+            buffer_summary['bdate'] = buffer_date
+        elif buffer_type == 'prod':
+            buffer_summary['prod'] = buffer_size
+            buffer_summary['bdate'] = buffer_date
+
+    return errors, buffer_summary
+
+def is_order_eligible_for_FOL(orderwise_mfhd):
+    # MTO orders to be considered for FOL - orders whose release date is within Fol Horizon are to be considered for FOL calculations
+    mto_orders_to_be_considered_for_FOL = []
+    for key,value in orderwise_mfhd.items():
+        if value['mfhd'] and value['pbd']:
+            if value['mfhd'] >= value['pbd']:
+                mto_orders_to_be_considered_for_FOL.append(key)
+    if mto_orders_to_be_considered_for_FOL:
+        eligible = True
+    else:
+        eligible = False
+    return eligible
+
+def get_ccr_order_loads(new_ccr_details):
+    aggregated_load = defaultdict(Decimal)
+    for ccr_id, details in new_ccr_details.items():
+        aggregated_load[ccr_id] += Decimal(details.get('ol', 0))
+    sorted_ccr_load = dict(sorted(aggregated_load.items()))
+
+def get_ccr_wise_working_calendar_data(ccr_ids):
+    #Get today's date
+    todays_date = date.today()
+    logger.info('todays date from date.today()')
+
+    # Daily working calender data
+    working_details = DailyWorkingCalendar.objects.filter(ccr__in = ccr_ids,working_date__gte=todays_date).values('lno','ccr','plant','working_date').order_by('working_date')
+    logger.info('Fetched daily working data for the CCRs')
+
+    #create ccrId - WorkingDate map
+    ccr_next_working_date_map = {}
+    for data in working_details:
+            ccr_id = data['ccr']
+            working_date = data['working_date']
+            if ccr_id not in ccr_next_working_date_map or working_date < ccr_next_working_date_map[ccr_id]['wd']:
+                ccr_next_working_date_map[ccr_id] = {
+                    'lno' : data['lno'],
+                    'wd' : working_date
+                }
+    return working_details, ccr_next_working_date_map
+
+def get_ccr_fol_data(ccr_details, ccr_next_working_date_map, ccr_working_details):
+    ccr_fol_data = {}
+    for ccr_id, ccr_data in ccr_details.items():
+        next_wd_lno = ccr_next_working_date_map.get(ccr_id,{})
+        if ccr_id not in ccr_fol_data:
+            horizon_date_qs = ccr_working_details.filter(lno = (ccr_data['folh']  + next_wd_lno.get('lno',0))).values('working_date')
+            horizon_date = horizon_date_qs[0]['working_date'] if horizon_date_qs else next_wd_lno.get('wd',date.today())
+            ccr_fol_data[ccr_id] = {
+                'fhd' : horizon_date ,
+                'wd' : next_wd_lno.get('wd',None),
+                'cdI' : next_wd_lno.get('lno') if next_wd_lno.get('lno') else 0,
+                'mtofol' : 0,
+                'mtostpl' : 0,
+                'mtafol': 0 ,
+                'mtastpl' : 0
+            }
+    return ccr_fol_data
+
+def get_fol_data(order_data, ccr_details, order_buffer_data, valid_ccrs):
+    ccr_ids = list(ccr_details.keys())
+    ccr_working_details, ccr_next_working_date_map = get_ccr_wise_working_calendar_data(ccr_ids)
+
+    # Assuming ccr_ids is a list of CCR IDs to be filtered
+    # ccr_details = CCRMaster.objects.filter(ccr_id__in=ccr_ids).annotate(capacity=F('working_hours_per_day') * 60).values('ccr_id', 'plant', 'capacity', 'fol_horizon')
+    # logger.info('Fetched CCR master data and capacity for specific CCRs based on working hours per day')
+
+    #create dict of ccrId - CCr_details
+    # ccr_details_mapping = {ccr['ccr_id'] : ccr for ccr in ccr_details}
+    
+    ccr_fol_data = get_ccr_fol_data(ccr_details, ccr_next_working_date_map, ccr_working_details)
+
+    line_ccr_details = LineCCRDetails.objects.filter(ccr__isnull=False,order__in=order_data.order_key).values('order', 'ccr', 'pending_ccr_qty', 'order_load')
+    logger.info('Fetched the Line CCR details for specified orders')
+
+    # max fol horizon for mto orders - get orderwise max FOL horizon date
+    # from multiple ccrs in route get max FOL horizon date by comparing FOlHOrizon date of each ccr in route
+    orderwise_mfhd = defaultdict(lambda: {'mfhd': None, 'pbd': None})
+
+    for ccr_id, data in ccr_details.items():
+        order = order_data.order_key  # Or extract per entry if it's different per CCR
+        fol_data = ccr_fol_data.get(ccr_id, {})
+        prod_buffer_date = order_buffer_data['bdate']
+
+        if orderwise_mfhd[order]['pbd'] is None and prod_buffer_date:
+            orderwise_mfhd[order]['pbd'] = prod_buffer_date
+
+        mfhd = orderwise_mfhd[order].get('mfhd', None)
+        fhd = fol_data.get('fhd', None)
+
+        if mfhd and fhd:
+            max_fol_horizon_date = max(mfhd, fhd)
+        elif fhd and not mfhd:
+            max_fol_horizon_date = fhd
+        else:
+            max_fol_horizon_date = mfhd
+
+        orderwise_mfhd[order]['mfhd'] = max_fol_horizon_date
+
+    mto_fol_in_days = {}
+    mto_stpl_in_days = {}
+
+    if is_order_eligible_for_FOL(orderwise_mfhd):
+        ccr_order_loads = get_ccr_order_loads(ccr_details)
+        for ccr_id, total_order_load in ccr_order_loads.items():
+            if (ccr_id not in mto_fol_in_days) or (ccr_id not in mto_stpl_in_days):
+                ccr_detail = ccr_details.get(ccr_id, {})
+                capacity = Decimal(ccr_detail.get('capacity', 0))
+                mto_fol_in_days[ccr_id] = (total_order_load / capacity) if capacity > 0 else total_order_load
+                mto_stpl_in_days[ccr_id] = (total_order_load / capacity) if capacity > 0 else total_order_load
+
+
+    is_mta_capacity_reserved = DBRSettings.objects.get(flag = 'IsMTACapacityReserved').value
+    logger.info('Fetched DBR setting value for flag IsMTACapacityReserved')
+    mta_fol_in_days = {}
+    mta_stpl_in_days = {}
+
+    if int(is_mta_capacity_reserved) == 0 or is_mta_capacity_reserved == 'False':
+        #MTA orders FOL and STPL
+        if order_data.vf_order_type == 'MTA':
+            ccr_order_loads = defaultdict(Decimal)
+            for ccr_id, detail in ccr_details.items():
+                ccr_order_loads[ccr_id] += Decimal(detail.get('ol', 0))
+            mta_ccr_order_loads = sorted(
+                [{'ccr': ccr_id, 'total_order_load': total_load} for ccr_id, total_load in ccr_order_loads.items()],
+                key=lambda x: x['ccr']
+            )
+
+            if  order_data.bpp >= 0:
+                mta_stpl_ccr_order_load = sorted(
+                [{'ccr': ccr_id, 'total_order_load': total_load} for ccr_id, total_load in ccr_order_loads.items()],
+                key=lambda x: x['ccr']
+                )
+
+            for data in mta_ccr_order_loads:
+                ccr_id = data.get('ccr')
+                if (ccr_id not in mta_fol_in_days) and (ccr_id is not None) or (data['ccr'] not in mta_stpl_in_days):
+                    ccr_detail = ccr_details.get(ccr_id, {})
+                    capacity = Decimal(ccr_detail.get('capacity', 0))
+                    # Ensure total_order_load has a safe fallback
+                    total_order_load = Decimal(data.get('total_order_load') or 0)
+                    mta_fol_in_days[ccr_id] = (total_order_load / capacity if capacity > 0 else total_order_load)
+                    mta_stpl_in_days[ccr_id] = (total_order_load / capacity if capacity > 0 else total_order_load)
+
+    fol_data_instance = FOL_Data.objects.filter(ccr__in = ccr_ids)
+    logger.info('Fetched FOL Data')
+
+    #get ccr ids from FOL Data
+    ccr_ids = [data.ccr for data in fol_data_instance]
+    logger.info('collected ccr ids from FOL data')
+
+    fol_data_instance_mapping = {data.ccr.ccr_id : data for data in fol_data_instance}
+    fol_data_to_be_created = []
+    fol_data_to_be_updated = []
+    for ccr in ccr_ids:
+        mto_fol = mto_fol_in_days.get(ccr,0)
+        mta_fol = mta_fol_in_days.get(ccr,0)
+        mto_stpl = mto_stpl_in_days.get(ccr,0)
+        mta_stpl = mta_stpl_in_days.get(ccr,0)
+        fol_in_days = round((mto_fol + mta_fol) if mto_fol and mta_fol else (mto_fol if  mto_fol else mta_fol),2)
+        fol_in_days_for_fol_end_date = round(fol_in_days,0)
+        stpl_in_days = (mto_stpl + mta_stpl) if mto_stpl and mta_stpl else (mto_stpl if  mto_stpl else mta_stpl)
+        todays_lno = ccr_next_working_date_map.get(ccr,None)
+        todays_lno_date = 0
+        if todays_lno:
+            todays_lno_date = todays_lno.get('lno',0)
+        fol_end_date_qs = ccr_working_details.filter(lno =  todays_lno_date + fol_in_days_for_fol_end_date).values('working_date')
+        fol_end_date =  fol_end_date_qs[0]['working_date'] if fol_end_date_qs else None
+        if fol_end_date is not None:
+            if ccr in fol_data_instance_mapping:
+                fol_instance = fol_data_instance_mapping.get(ccr)
+                fol_instance.fol_in_days = fol_in_days
+                fol_instance.fol_end_date = fol_end_date
+                fol_instance.stpl_in_days = stpl_in_days
+                fol_data_to_be_updated.append(fol_instance)
+            else:
+                fol_data_to_be_created.append(
+                    FOL_Data(
+                    fol_end_date = fol_end_date,
+                    fol_in_days = fol_in_days,
+                    stpl_in_days = stpl_in_days,
+                    ccr = valid_ccrs[ccr],
+                    occupied_qty_in_units = 0,
+                    occupied_qty_in_mins = 0,
+                ))
+    return fol_data_to_be_created
+
+'''
+
+def compare_ccr_routes(prev_details, new_details):
+
+    def normalize(details):
+        normalized = {}
+        for ccr in details:
+            try:
+                pos = int(ccr.get('pos', 0))
+                normalized[pos] = ccr
+            except (TypeError, ValueError):
+                continue
+        return normalized
+
+    prev_map = normalize(prev_details)
+    new_map = normalize(new_details)
+
+    all_positions = sorted(set(prev_map.keys()) | set(new_map.keys()))
+
+    added = []
+    removed = []
+    replaced = []
+    unchanged = []
+
+    for pos in all_positions:
+        old = prev_map.get(pos)
+        new = new_map.get(pos)
+
+        if old is None and new is not None:
+            added.append(new)
+        elif new is None and old is not None:
+            removed.append(old)
+        elif (
+            old.get('ccrid') != new.get('ccrid') or
+            old.get('ccrgrp') != new.get('ccrgrp')
+        ):
+            replaced.append((pos, old, new))
+        else:
+            unchanged.append(new)
+
+
+    return {
+        'added': added,
+        'removed': removed,
+        'replaced': replaced,
+        'unchanged': unchanged,
+    }
+
+def get_ccr_details_for_route(route_id,order_key):
+    # Step 1: Fetch RouteDetails efficiently
+    route_details_qs = RouteDetails.objects.filter(route_id=route_id).values(
+        "ccr_id", "ccr_grp_id", "position"
+    )
+
+    # Step 2: Fetch LineCCRDetails for this route
+    line_ccr_qs = LineCCRDetails.objects.filter(
+        route_id=route_id, order_id=order_key
+    ).values("ccr_id", "pending_ccr_qty", "order_load")
+
+    # Step 3: Build a lookup for LineCCRDetails by CCR ID
+    line_ccr_map = {lcd["ccr_id"]: lcd for lcd in line_ccr_qs}
+
+    # Step 4: Construct the output
+    ccrdetails = []
+    for rd in route_details_qs:
+        lcd = line_ccr_map.get(rd["ccr_id"], {})
+        ccrdetails.append({
+            "ccrid": rd["ccr_id"],
+            "ccrgrp": rd["ccr_grp_id"],
+            "pcQty": float(lcd.get("pending_ccr_qty") or 0),
+            "pos": str(rd["position"]),
+            "ol": float(lcd.get("order_load") or 0)
+        })
+    return ccrdetails
+
+
+def adjust_order_loads_and_fol(old_ccrs, new_ccrs):
+    old_ccr_fol_gaps = []
+    new_ccr_order_load = []
+
+    # Collect all ccr_ids we need
+    old_ccr_ids = [ccr['ccrid'] for ccr in old_ccrs]
+    new_ccr_ids = [ccr['ccrid'] for ccr in new_ccrs]
+    all_ccr_ids = set(old_ccr_ids + new_ccr_ids)
+
+    # Fetch masters and fol_data in bulk
+    ccrs_data = CCRMaster.objects.filter(ccr_id__in=all_ccr_ids)
+    fol_data = FOL_Data.objects.filter(ccr_id__in=all_ccr_ids).select_related("ccr")
+
+    ccrs_map = {ccr.ccr_id: ccr for ccr in ccrs_data}
+    fol_map = {fol.ccr_id: fol for fol in fol_data}
+
+    # Handle old CCRs
+    for ccr in old_ccrs:
+        ccr_id = ccr['ccrid']
+        ccr_data = ccrs_map.get(ccr_id)
+        fol_data = fol_map.get(ccr_id)
+
+        if not ccr_data or not fol_data:
+            continue
+
+        ol = ccr.get('ol')
+        whpd = ccr_data.working_hours_per_day * 60
+        if ol is not None and whpd not in (None, 0):
+            fol_gap = Decimal(str(ol)) / whpd
+            old_ccr_fol_gaps.append({
+                'ccrname': ccr_data.ccr_name,
+                'ccrid': ccr_data.ccr_id,
+                'fol_gap': round(fol_gap, 2)
+            })
+
+    # Handle new CCRs
+    for ccr in new_ccrs:
+        ccr_id = ccr['ccrid']
+        fol_data = fol_map.get(ccr_id)
+
+        if not fol_data:
+            continue
+
+        increase = Decimal(str(ccr.get('ol', 0)))
+        new_ccr_order_load.append({
+            'ccrname' : fol_data.ccr.ccr_name,
+            'ccrid' : fol_data.ccr.ccr_id,
+            'order_load' :  round(increase, 2)
+        }) 
+
+    return old_ccr_fol_gaps, new_ccr_order_load
+
+
+def get_ccr_fol_gap(route_id, new_ccr_details, order_key):
+    prev_ccr_details = get_ccr_details_for_route(route_id,order_key)
+    update_route_ccr_details = compare_ccr_routes(prev_ccr_details, new_ccr_details)
+    replaced_ccr = update_route_ccr_details['replaced']
+    old_ccrs = [old for _, old, _ in replaced_ccr]
+    new_ccrs = [new for _, _, new in replaced_ccr]
+
+    removed_ccr_fol_gap, added_ccr_order_load = adjust_order_loads_and_fol(old_ccrs, new_ccrs)
+    return removed_ccr_fol_gap, added_ccr_order_load
+
+
+def get_ccr_fol_gap_mapping():
+    overall_bm_report_data_ids = (
+        OverallBMReport.objects
+        .filter(close_type_id__isnull=False)
+        .values_list('order_key_id', flat=True)
+    )
+
+    # Get fol_gap summed by CCR 
+    ccr_fol_gap_data = (
+        OrderwiseFolGap.objects
+        .exclude(order_key_id__in=overall_bm_report_data_ids)
+        .values('ccr_id')
+        .annotate(total_fol_gap=Sum('fol_gap'))
+    )
+
+    ccr_fol_gap_mapping = {
+        row['ccr_id']: row['total_fol_gap'] for row in ccr_fol_gap_data
+    }
+
+    return ccr_fol_gap_mapping
+
