@@ -7,7 +7,7 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, filter_order_data_by_params)
 from django.db.models import Max
-from datetime import datetime
+from datetime import datetime , date
 from django.db import transaction
 from mto_app.utils import  eReportName
 from ..Common.views import CreateOverallBMReportView , UpdateOrderWIPDataView , UpdateFOLandSTPL , CalculateAndUpdateBufferPenetration 
@@ -228,10 +228,9 @@ class UpdateOrderDueDateView(APIView):
                     order.is_rm_released = auto_release
                     order.is_line_finished = False
                     order.delay_days = 0
-                    if auto_release :
+                    if auto_release and prod_buff_date_data['working_date']==date.today():
                         order.actual_released_date = prod_buff_date_data['working_date']
-                    else : 
-                        order.actual_released_date = None
+                    
                     orders_to_update.append(order)
 
                 fields_to_update_order_data = {
@@ -321,7 +320,7 @@ class GetOrderReschedulingDataView(APIView):
             filter_data = request.data
 
             # Fetch all schedules orders
-            scheduledOrders = OrderData.objects.filter(due_date__isnull = False).values(
+            scheduledOrders = OrderData.objects.filter(due_date__isnull = False , is_rm_released = False).values(
                 'order_id', 'line_id', 'order_key', 'item__attributes', 'item__item_code',
                 'item__item_description', 'item__item_type__item_type','item__item_type__item_type_id', 'total_qty',
                 'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
