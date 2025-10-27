@@ -42,7 +42,7 @@ class eColors(Enum):
     gray = 'gray'
 
 class eReportName(Enum):
-    proc_planning = 'ProcurementPlanningAvailable'
+    proc_planning = 'ProcurementPlanningShortage'
     proc_planning_child = 'ProcPlanningReportChildren'
     material_so = 'MaterialCoverageforOpenSalesOrder'
     material_so_child = 'MaterialCoverageforOpenSalesOrder_Child'

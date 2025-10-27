@@ -1,103 +1,33 @@
 from django.urls import path
 
-from production.views import (UpdateBMReportOrdersView, EnquiryResponseView, FullKitOnSimulationView, GetOrderReschedulingDataView,BMTrendDataView, StockAllocationOnSimulationView, UpdateOrderDueDateView,
-GetOrdersForDDQView,AssignBufferAndEstimatedDueDateView,AssignRouteView,AssignDueDateView, OrdersAtRiskView,GetBOMLevelWiseAllocationDataView,
-DDQBufferAndRouteAssignment,DynamicReleaseView,CalculateAndUpdateBufferPenetration,UpdateDynamicReleaseOrderView,GetLineCCRDetailsView,ScheduleOrdersView,CreateOverallBMReportView,
-DeptWiseBMReportView,DepartmentWiseWIPForOrdersView,GetOrderBalanceView,UpdateBMReportRemarksView,UpdateFOLandSTPL,GetFullKitAssignmentDataWithGraphView,ResetOrderView,
-ExcludeOrdersForFullkitAssignmentView,STPLandFullkitInDaysView,GetElapsedTimeDataView,ElapsedTimeForPlantAndDeptView,LeadTimeForOrdersView,BomLevelExplosionView,
-OverAllBMReportView,DeptHighAgeingView)
-
-from poogi.views import (GetDelayedOrdersForPoogiReasonAssignmentView,GetBMReportRemarksView,PoogiMajorMinorReasonMasterView,GetPoogiReasonsForDelayedOrdersAnalyticsDataView,
-AssignPoogiReasonForOrdersView, GetOTIFAnalysisView,GetOTandIFAnalysisView, GetResourceUtilizationAndWIPProfileView, TopFailureReasonsView,
-TrendOfFailureReasonsView)
-
-from procurement.views import (BatchwiseComponentAllocationUpdateAtSimulationView, GetMaterialRequirementDayWiseDataView, GetOpenSODetailsView, GetOpenSOSummaryDataView, GetProdDataAfterSimulationView, GetProdDataForRMPMCoverageView, 
-ProcurementPlanningView, GetMaterialRequirementDataView,GetRMPMBufferTrendMTOMTAView , ExpiditingRMAndSupplierView, ProcurementSimulationView,GetDayWiseCoverageView, ProcurementPlanningSimulationView)
-
-from .views import (AddBufferMasterView, AddCCRMasterView, AddCalendarMasterView, AddPOOGIReasonMasterView, BufferMasterView, CloseTypeMasterView, DeleteDraftView, DeptMasterView, GetBufferDraftDataView, GetBufferMasterForMasterMgmtView, GetBufferTypeMasterView, GetCCRDraftDataView, GetCCRMasterForMasterMgmtView, GetCalendarDataForMasterMgmtView, GetCalendarMasterDraftView,
- GetDraftInstancesView, GetMasterManagementDataView, GetPoogiReasonDraftDataView, GetPoogiReasonMasterForMasterMgmtView, GetTaskByIdView, GetTasksView,  OrderTypeMasterView, POOGIMajorMinorReasonView, PlantHolidayListView, RunDateTimeView, SaveBufferMasterDraftView, SaveBufferMasterTaskView, 
- SaveCCRMasterDraftView, SaveCCRMasterTaskView, SaveCalendarMasterDraftView, SaveCalendarTaskView, SavePoogiReasonDraftView, SavePoogiReasonMasterTaskView, UIReportConfigurationsView, CCRMasterView,PlantMasterView, UpdateUserwiseUIReportConfigurationView, 
-UserwiseUIReportConfigurationView,CCRGroupMasterView,MarketOperatingLeadTimeMasterView, CCRItemTypeMapView, DailyWorkingCalendarView, FOLDataView, RouteDetailsView,GetDBRSettingsView,GetFilterDataView,GetAllReportDataView,DownloadReportFileView,GetAllPermission, GetMTOHeadersView, GetMTOPermissionDetailsView, GetMaxFolDateForCcrView)
-
-from scheduler.views import (getSchedulerRunResultJsonView, StartSchedulerRunView, getErrorLogFileView, SaveSchedulerInputFileOnUploadView, getFileConfigurationView, getLatestRunStatusView, getSchedularFileOnDownloadView, getSchedulerRunStatusView)
+from .views import *
+from .Masters.views import *
+from .MDM.views import *
+from .MDM.Buffer.views import *
+from .MDM.CCR.views import *
+from .MDM.Poogi.views import *
+from .MDM.Calendar.views import *
 
 urlpatterns = [
     path('getUIReportConfiguration/', UIReportConfigurationsView.as_view(), name='Get UIReport Configuration'),
     path('getCCRMasterData/', CCRMasterView.as_view(), name='Get CCR Master Data'),
     path('getPlantMasterData/', PlantMasterView.as_view(), name='Get Plant Master Data'),
-    path('getProcPlanningData/', ProcurementPlanningView.as_view(), name='Get Procurement Planning Data'),
     path('getBufferMasterData/', BufferMasterView.as_view(), name='Get Buffer Master Data'),
     path('getPlantHolidayListData/', PlantHolidayListView.as_view(), name='Get PlantHolidayList Data'),
-    path('updateBatchwiseCompAllocAtSimulation/', BatchwiseComponentAllocationUpdateAtSimulationView.as_view(), name='Update simulated quantity in Batchwise Component Allocation'),
-    path('getProdDataAfterSimulation/', GetProdDataAfterSimulationView.as_view(), name='Get Prod Data After Simulation'),
-    path('getOpenSOSummaryData/', GetOpenSOSummaryDataView.as_view(), name='Get Open SO Summary Data'),
-    path('getOpenSODetailsData/', GetOpenSODetailsView.as_view(), name='Get Open SO Details Data'),
-    path('getMaterialRequirementData/', GetMaterialRequirementDataView.as_view(), name='Get Material Requirement Data'),
     path('getPOOGIMajorMinorReason/', POOGIMajorMinorReasonView.as_view(), name='Get POOGI Major Reason'),
     path('getDeptMasterData/', DeptMasterView.as_view(), name='Get Department Master Data'),
     path('getOrderTypeMasterData/', OrderTypeMasterView.as_view(), name='Get Order Type Master Data'),
-    path('getMaterialRequirementDayWiseData/', GetMaterialRequirementDayWiseDataView.as_view(), name='Get Material Requirement day wise Data'),
     path('getRunDate/', RunDateTimeView.as_view(), name='Get run date from RunDateTime'),
-    path('getEnquiryResponseData/', EnquiryResponseView.as_view(), name='Get Enquiry Response Data'),
-    path('getRMPMCoverageData/', GetProdDataForRMPMCoverageView.as_view(), name='RM PM wise coverage'),
     path('getUserwiseUIReportConfigurationData/', UserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
-    path('getRMPMBufferTrendData/',GetRMPMBufferTrendMTOMTAView.as_view(),name = ' Get RM PM buffer trend Data'),
-    path('getExpiditingRMData/',ExpiditingRMAndSupplierView.as_view(),name = ' Get expiditing Rm supplier graph data'),
     path('UpdateUserwiseUIReportConfigurationData/', UpdateUserwiseUIReportConfigurationView.as_view(), name='Get user wise ui report config data from UserwiseUiReportConfiguration'),
-    path('GetOrderReschedulingData/',GetOrderReschedulingDataView.as_view(),name = 'Get Order Rescheduling Data'),
-    path('getBMTrendData/',BMTrendDataView.as_view(),name = 'Get BM trend data '),
-    path('UpdateOrderDueDate/' ,UpdateOrderDueDateView.as_view(),name = 'Update Order Due Date'),
-    path('getOrdersForDDQ/' ,GetOrdersForDDQView.as_view(),name = ' Get orders for Due Date Quotation'),
-    path('updateBufferAssignment/',AssignBufferAndEstimatedDueDateView.as_view(),name='Update buffer for the orders'),
-    path('updateOrderDataRoute/',AssignRouteView.as_view(),name='Update routes for the orders'),
-    path('assignOrderDueDate/',AssignDueDateView.as_view(),name='Update due date for the orders'),
     path('getCCRGroupMasterData/',CCRGroupMasterView.as_view(),name=' Get CCR Group Master Data'),
-    path('getOrdersAtRiskData/',OrdersAtRiskView.as_view(),name='Get top 10 reasons for order at risk'),
     path('getMarketOperatingLeadTimeMasterData/',MarketOperatingLeadTimeMasterView.as_view(),name='Get market operating lead time data'),
     path('getCCRItemTypeMapping/',CCRItemTypeMapView.as_view(),name='Get CCR-ItemType Mapping'),
     path('getDailyWorkingCalendar/',DailyWorkingCalendarView.as_view(),name='Get Daily Working Calendar'),
-    path('getFOLData/',FOLDataView.as_view(),name='Get FOL Data'),
-    path('UpdateOrSimulateStockAllocation/',StockAllocationOnSimulationView.as_view(),name='Update or simulate stock allocation data'),
-    path('UpdateFullkitOnSimulation/',FullKitOnSimulationView.as_view(),name='Update fullkit data on simulation'),
+    path('getFOLData/',FOLDataView.as_view(),name='Get FOL Data'),   
     path('getRouteDetails/',RouteDetailsView.as_view(),name='Get Route Details'),
-    path('getPoogiReasonForDealyedOrdersData/',GetDelayedOrdersForPoogiReasonAssignmentView.as_view(),name='Poogi reasons for delayed orders'),
-    path('getBMReportRemarksData/',GetBMReportRemarksView.as_view(),name='Get remarks for the order'),
-    path('getPoogiReasonMasterData/',PoogiMajorMinorReasonMasterView.as_view(),name='Get poogi reason master view'),
-    path('getPoogiReasonForDelayedOrdersAnalyticsData/',GetPoogiReasonsForDelayedOrdersAnalyticsDataView.as_view(),name='get the analytics data for delayed orders'),
-    path('updatePoogiReasonsforOrders/',AssignPoogiReasonForOrdersView.as_view(),name='Assignment of the poogi reasons for the order'),
-    path('getBOMLevelWiseAllocationData/',GetBOMLevelWiseAllocationDataView.as_view(),name='get the level wise allocation data'),
-    path('UpdateBuffRouteCCREstDate/',DDQBufferAndRouteAssignment.as_view(),name='assing Buffer Route FOL Data and Estimated Due Date in single api'),
-    path('UpdateProcurementSimulationData/',ProcurementSimulationView.as_view(),name='Insert procurement simulation data'),
-    path('getDynamicReleaseData/',DynamicReleaseView.as_view(),name='get dynamic release data view'),
-    path('UpdateBufferPenetrationData/',CalculateAndUpdateBufferPenetration.as_view(),name='update the bpp for the orders'),
-    path('UpdateDynamicReleaseData/',UpdateDynamicReleaseOrderView.as_view(),name='update the orders for dynamic release'),
     path('getDBRsettingsData/',GetDBRSettingsView.as_view(),name='Get DBR Settings'),
-    path('getDayWiseCoverageData/', GetDayWiseCoverageView.as_view(), name='Get day wise coverage data'),
     path('getfilterData/',GetFilterDataView.as_view(),name='get filter data api'),
-    path('getOTIFAnalysisData/', GetOTIFAnalysisView.as_view(), name='Get OTIF analysis data'),
-    path('getOTandIFAnalysisData/', GetOTandIFAnalysisView.as_view(), name='Get OT&IF analysis data'),
-    path('getLineCCRDetailsData/',GetLineCCRDetailsView.as_view(),name='get the line ccr details'),
-    path('updateScheduleOrders/',ScheduleOrdersView.as_view(),name='Schedule orders for DDQ'),
-    path('updateOverallBMReportData/',CreateOverallBMReportView.as_view(),name='create overall bm report data'),
-    path('updateProcurementPlanningSimulatedQty/', ProcurementPlanningSimulationView.as_view(), name='update Procurement planning simulation qty data'),
-    path('getOrderBalanceData/',GetOrderBalanceView.as_view(),name='get balance order for trailing department'),
-    path('getDeptWiseBMReportData/',DeptWiseBMReportView.as_view(),name='get dept wise bm report data'),
-    path('getDeptWiseWipData/',DepartmentWiseWIPForOrdersView.as_view(),name='get dept wise wip data for order'),
-    path('createBMReportRemarksData/',UpdateBMReportRemarksView.as_view(),name='create BM Report Remarks data for order'),
-    path('getFullKitAssignmentDataWithGraphData/',GetFullKitAssignmentDataWithGraphView.as_view(),name='get fullkit assignment data with graph data'),
-    path('updateExcludedOrdersForFullkitAssignment/',ExcludeOrdersForFullkitAssignmentView.as_view(),name='add free RM stock'),
-    path('updateResetOrderData/',ResetOrderView.as_view(),name='update free RM stock and update excluded orders'),
-    path('getSTPLandFullkitInDaysData/' ,STPLandFullkitInDaysView.as_view(),name = 'fetch STPL and Fullkit in days data'),
-    path('getResourceUtilizationAndWIPProfileData/' ,GetResourceUtilizationAndWIPProfileView.as_view(),name = 'fetch STPL and Fullkit in days data'),
-    path('UpdateFolAndStpl/',UpdateFOLandSTPL.as_view(),name='update fol and stpl'),
-    path('getElapsedTimeData/',GetElapsedTimeDataView.as_view(),name='get elapsed time data'),
-    path('getElapsedDaysforDeptPlantData/',ElapsedTimeForPlantAndDeptView.as_view(),name='get elapsed days data for dept and plant'),
-    path('getLeadTimeData/',LeadTimeForOrdersView.as_view(),name='get lead time data for orders'),
-    path('getTopFailureReasonsData/',TopFailureReasonsView.as_view(),name='Get top failure reasons'),
-    path('getBomExplosionData/',BomLevelExplosionView.as_view(),name='bom level explosion'),
-    path('getOverAllBMReportData/',OverAllBMReportView.as_view(),name='get overall bm report data'),
-    path('getTrendOfFailureReasonsData/',TrendOfFailureReasonsView.as_view(),name='Get top failure reasons'),
-    path('getHighAgeingData/',DeptHighAgeingView.as_view(),name='get dept ageing data for the order'),
     path('AddBufferMaster/',AddBufferMasterView.as_view(),name='Add Buffer to Master'),
     path('GetMasterManagementData/',GetMasterManagementDataView.as_view(),name='Get Master Management Data'),
     path('GetBufferMasterForMasterMgmt/',GetBufferMasterForMasterMgmtView.as_view(),name='Get Buffer Master data for Master Management'),
@@ -116,7 +46,6 @@ urlpatterns = [
     path('SaveCCRMasterDraft/',SaveCCRMasterDraftView.as_view(),name='Save CCR Master draft'),
     path('GetCCRDraftData/',GetCCRDraftDataView.as_view(),name='Get CCR Draft data'),
     path('getCloseTypeMasterdata/', CloseTypeMasterView.as_view(),name='Get close type data from close type master'),
-    path('updateBMReportOrders/',UpdateBMReportOrdersView.as_view(),name='mark BM report orders closed or open'),
     path('GetPoogiReasonMasterForMasterMgmt/',GetPoogiReasonMasterForMasterMgmtView.as_view(),name='Get Poogi Reason Master for Master Data Mgmt'),
     path('SavePoogiReasonMasterTask/',SavePoogiReasonMasterTaskView.as_view(),name='Save poogi reason master tasks / master changes for approval'),
     path('AddPOOGIReasonMaster/',AddPOOGIReasonMasterView.as_view(),name='Add Poogi reason to Master'),
@@ -131,15 +60,5 @@ urlpatterns = [
     path('DeleteDraft/',DeleteDraftView.as_view(),name='Delete Draft'),
     path('GetMTOHeaders/',GetMTOHeadersView.as_view(),name='Get MTO Permission Headers'),
     path('GetMTOPermissionDetails/',GetMTOPermissionDetailsView.as_view(),name='Get MTO Permission Details'),
-    path('getMaxFolDateForCcr/',GetMaxFolDateForCcrView.as_view(),name='Get MTO Permission Details'),
-    ########################################### Scheduler's urls ######################################################
-    path('getLatestRunStatus/', getLatestRunStatusView.as_view(), name='latest-run-status'),
-    path('getFileConfiguration/', getFileConfigurationView.as_view(), name='file configuration details'),
-    path('getSchedularFileOnDownload/', getSchedularFileOnDownloadView.as_view(), name='download schedular file on download click'),
-    path('SaveSchedulerInputFileOnUpload/', SaveSchedulerInputFileOnUploadView.as_view(), name='upload schedular file on upload click'),
-    path('getErrorLogFile/', getErrorLogFileView.as_view(), name='download error file when run failed'),
-    path('startSchedulerRun/', StartSchedulerRunView.as_view(), name='start scheduler run'),
-    path('getSchedulerRunResultJson/', getSchedulerRunResultJsonView.as_view(), name='get scheduler run result on successful scheduler run'),
-    path('getSchedulerStatus/', getSchedulerRunStatusView.as_view(), name='get scheduler run status')
-    
+    path('getMaxFolDateForCcr/',GetMaxFolDateForCcrView.as_view(),name='Get MTO Permission Details'),    
 ]
