@@ -79,7 +79,7 @@ class GetOTIFAnalysisView(APIView):
             product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
             logger.info('Permission data is fetched from the payload')
 
-            orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date]).values('bpp', 'ccr', 'dept').annotate(plnt = F('plant__plant_name'),
+            orders = ClosedOrders.objects.filter(closure_date__range=[from_date, to_date], due_date__isnull=False).values('bpp', 'ccr', 'dept').annotate(plnt = F('plant__plant_name'),
                 oid = F('order_id'), ot = F('vf_order_type'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), min_r = F('minor_reason__minor_reason_desc'),
