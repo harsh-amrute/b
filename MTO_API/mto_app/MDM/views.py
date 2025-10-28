@@ -3,7 +3,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 
 from ..serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
-from ..common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data,get_ccr_fol_gap_mapping, ePageName
+from ..common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data,get_ccr_fol_gap_mapping, ePageName, get_task_approver_map
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F, Max
@@ -98,9 +98,23 @@ class GetTasksView(APIView):
 
             task_instances = TaskInstances.objects.prefetch_related('master_mapper').annotate(mmid=F('master_mapper__id'), mid=F('master_mapper__master_id'), mnm=F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('task_status').annotate(
                 tsd=F('task_status__task_status_desc')).values('id', 'task_id', 'task_name', 'approver_ids', 'requester_id', 'requester_name', 'task_status', 'tsd', 'created_on', 'mmid', 'mid', 'mnm', 'dnm')
+            
+            TaskCCRMaster_map = get_task_approver_map(TaskCCRMaster)
+            TaskBufferMaster_map = get_task_approver_map(TaskBufferMaster)
+            TaskPoogiMajorReason_map = get_task_approver_map(TaskPoogiMajorReason)
+            TaskCalendarMaster_map = get_task_approver_map(TaskCalendarMaster)
+
+            combined_approver_map = {
+                 **TaskCCRMaster_map,
+                 **TaskBufferMaster_map,
+                 **TaskPoogiMajorReason_map,
+                 **TaskCalendarMaster_map,
+            }
+
             #create response data
             response_data = []
             for instance in task_instances:
+                approvers = combined_approver_map.get(instance['id'])
                 row =   {  
                             'tid': instance['task_id'],
                             'tnm': instance['task_name'],
@@ -113,7 +127,8 @@ class GetTasksView(APIView):
                             'mm_id': instance['mmid'],
                             'mid': instance['mid'],
                             'mnm': instance['mnm'],
-                            'mdnm': instance['dnm']
+                            'mdnm': instance['dnm'],
+                            'approver_id' : approvers[0] if approvers else None
                         }
                 response_data.append(row)
             logger.info("Response data created")
