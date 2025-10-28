@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     'corsheaders',
     'debug_toolbar',
     'channels',
+    'scheduler'
 ]
 
 MIDDLEWARE = [
@@ -257,7 +258,7 @@ CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
-            "hosts": [("172.27.173.123", 6379)],
+            "hosts": [("172.28.45.138", 6379)],
         },
     },
 }

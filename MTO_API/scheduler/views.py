@@ -6,7 +6,7 @@ from django.test import Client
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from mto_app.models import ClientProgress, RunStatusDetails, SchedulerInputFiles, FileRequirement, SchedulerSettings, RunStatus
+from .models import ClientProgress, RunStatusDetails, SchedulerInputFiles, FileRequirement, SchedulerSettings, RunStatus
 from .serializers import RunStatusDetailsSerializer, FileDetailSerializer, SchedulerInputFilesSerializer
 import logging
 from django.http import FileResponse

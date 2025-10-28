@@ -1,7 +1,7 @@
 from http.client import REQUESTED_RANGE_NOT_SATISFIABLE
 from rest_framework import serializers
 from yaml import serialize_all
-from mto_app.models import RunStatusDetails, ScriptExecutionStatus, FileRequirement, SchedulerInputFiles, ScriptStatus, RunStatus, ClientProgress
+from .models import RunStatusDetails, ScriptExecutionStatus, FileRequirement, SchedulerInputFiles, ScriptStatus, RunStatus, ClientProgress
 class RunStatusDetailsSerializer(serializers.ModelSerializer):
     progress = serializers.SerializerMethodField()
     current_step = serializers.SerializerMethodField()
