@@ -128,7 +128,7 @@ class GetTasksView(APIView):
                             'mid': instance['mid'],
                             'mnm': instance['mnm'],
                             'mdnm': instance['dnm'],
-                            'approver_id' : approvers[0] if approvers else None
+                            'approved_by' : approvers[0] if approvers else None
                         }
                 response_data.append(row)
             logger.info("Response data created")
