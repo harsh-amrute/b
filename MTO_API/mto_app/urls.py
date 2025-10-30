@@ -7,7 +7,6 @@ from .MDM.Buffer.views import *
 from .MDM.CCR.views import *
 from .MDM.Poogi.views import *
 from .MDM.Calendar.views import *
-from scheduler.views import (StopSchedulerRunView, getSchedulerRunResultJsonView, StartSchedulerRunView, getErrorLogFileView, SaveSchedulerInputFileOnUploadView, getFileConfigurationView, getLatestRunStatusView, getSchedularFileOnDownloadView, getSchedulerRunStatusView)
 
 urlpatterns = [
     path('getUIReportConfiguration/', UIReportConfigurationsView.as_view(), name='Get UIReport Configuration'),
@@ -62,15 +61,4 @@ urlpatterns = [
     path('GetMTOHeaders/',GetMTOHeadersView.as_view(),name='Get MTO Permission Headers'),
     path('GetMTOPermissionDetails/',GetMTOPermissionDetailsView.as_view(),name='Get MTO Permission Details'),
     path('getMaxFolDateForCcr/',GetMaxFolDateForCcrView.as_view(),name='Get MTO Permission Details'),
-    ########################################### Scheduler's urls ######################################################
-    path('getLatestRunStatus/', getLatestRunStatusView.as_view(), name='latest-run-status'),
-    path('getFileConfiguration/', getFileConfigurationView.as_view(), name='file configuration details'),
-    path('getSchedularFileOnDownload/', getSchedularFileOnDownloadView.as_view(), name='download schedular file on download click'),
-    path('SaveSchedulerInputFileOnUpload/', SaveSchedulerInputFileOnUploadView.as_view(), name='upload schedular file on upload click'),
-    path('getErrorLogFile/', getErrorLogFileView.as_view(), name='download error file when run failed'),
-    path('startSchedulerRun/', StartSchedulerRunView.as_view(), name='start scheduler run'),
-    path('getSchedulerRunResultJson/', getSchedulerRunResultJsonView.as_view(), name='get scheduler run result on successful scheduler run'),
-    path('getSchedulerStatus/', getSchedulerRunStatusView.as_view(), name='get scheduler run status'),
-    path('stopSchedulerRun/', StopSchedulerRunView.as_view(), name='stop scheduler run'),
-    
 ]

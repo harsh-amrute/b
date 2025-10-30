@@ -1,8 +1,5 @@
 import json
 from urllib import response
-from django.shortcuts import render
-from django.test import Client
-
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -20,15 +17,24 @@ import requests
 import secrets
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
-import datetime
 from django.db.models import Subquery, OuterRef, Case, When
+import dotenv
 
 # Need to store token securely (e.g., in DB or cache)
 EXPECTED_TOKEN = secrets.token_urlsafe(32)
 
 logger = logging.getLogger(__name__)
 
-class getLatestRunStatusView(APIView):
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+dotenv_file = os.path.join(BASE_DIR, '.env')
+dotenv.load_dotenv(dotenv_file)
+
+FASTAPI_PORT = os.environ.get("FASTAPI_PORT")
+FASTAPI_HOST = os.environ.get("FASTAPI_HOST")
+
+
+class GetLatestRunStatusView(APIView):
     def get(self, request):
         try:
             client_progress_queryset = ClientProgress.objects.values('last_updated','run_id','run_status','user_name')
@@ -56,7 +62,7 @@ class getLatestRunStatusView(APIView):
                 started_by_username = started_by_sq,
                 aborted_by_username = Case(When(status=RunStatus.ABORT, then=aborted_by_sq)),
                 last_success_run_datetime = Case(When(status__in=[RunStatus.ABORT,RunStatus.FAILED], then=last_success_sq))
-            ).order_by('-started_at').first()
+            ).first()
 
             if not latest_run :
                 return api_response(msg={"detail": "No run data available."}, status_code=status.HTTP_404_NOT_FOUND)
@@ -67,7 +73,7 @@ class getLatestRunStatusView(APIView):
             logger.info(f'An Exception has occurred in get latest run status due to {str(e)}')
             return api_response(msg=f'An Exception has occurred in get latest run status API due to {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)
 
-class getFileConfigurationView(APIView):
+class GetFileConfigurationView(APIView):
     def get(self, request):
         try:
             client_id = request.query_params.get("client_id")
@@ -99,6 +105,7 @@ class getFileConfigurationView(APIView):
 
             for rec in input_qs:
                 file_name = rec["file_name"]
+                # file_name = file_name.split(".")[0]
                 match = requirement_map.get(file_name)
 
                 if match:
@@ -115,29 +122,35 @@ class getFileConfigurationView(APIView):
                         "reason": "No matching file in FileRequirement for this client"
                     })
 
-            if unmatched:
-                return api_response(
-                    msg={
-                        "detail": "Unmatched files found",
-                        "unmatched": unmatched
-                    },
-                    status_code=status.HTTP_400_BAD_REQUEST
-                )
+            # if unmatched:
+            #     return api_response(
+            #         msg={
+            #             "detail": "Unmatched files found",
+            #             "unmatched": unmatched
+            #         },
+            #         status_code=status.HTTP_400_BAD_REQUEST
+            #     )
 
             if not results:
                 return api_response(
-                    msg={"detail": "No matching file data found for the provided client_id"},
+                    msg={"detail": "No matching file data found for the provided client_id",
+                    "unmatched_files_found": unmatched},
                     status_code=status.HTTP_404_NOT_FOUND
                 )
 
             serializer = FileDetailSerializer(results, many=True)
 
-            msg = "File configuration fetched successfully"
+            
             if unmatched:
-                msg = {
-                    "detail": "File configuration fetched with some unmatched records skipped",
-                    "skipped": unmatched
-                }
+                return api_response(
+                    msg = {
+                        "detail": "File configuration fetched with some unmatched records skipped",
+                        "skipped": unmatched
+                    },
+                    status_code=status.HTTP_404_NOT_FOUND
+                )
+            else:
+                msg = "File configuration fetched successfully"
 
             return api_response(data=serializer.data, msg=msg, status_code=status.HTTP_200_OK)
 
@@ -148,7 +161,7 @@ class getFileConfigurationView(APIView):
                 status_code=status.HTTP_400_BAD_REQUEST
             )
 
-class getSchedularFileOnDownloadView(APIView):
+class GetSchedulerFileOnDownloadView(APIView):
     def get(self, request):
         file_name = request.query_params.get("file_name")
         if not file_name:
@@ -224,7 +237,7 @@ class SaveSchedulerInputFileOnUploadView(APIView):
 
         # Prepare data for DB entry
         data = {
-            'file_name': uploaded_file.name,
+            'file_name': os.path.splitext(uploaded_file.name)[0],
             'input_folder': str(target_folder),
             'file_type': request.data.get('file_type'),
             'day': request.data.get('day', None),
@@ -238,7 +251,7 @@ class SaveSchedulerInputFileOnUploadView(APIView):
 
         # Check for existing record by file_name
         try:
-            existing_record = SchedulerInputFiles.objects.filter(file_name=uploaded_file.name).first()
+            existing_record = SchedulerInputFiles.objects.filter(file_name=os.path.splitext(uploaded_file.name)[0]).first()
             if existing_record:
                 # Update existing record
                 serializer = SchedulerInputFilesSerializer(existing_record, data=data, partial=True)
@@ -256,7 +269,7 @@ class SaveSchedulerInputFileOnUploadView(APIView):
         except Exception as e:
             return Response({'error': f'Database operation failed: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-class getErrorLogFileView(APIView):
+class GetErrorLogFileView(APIView):
     def get(self, request):
         try:
             # Step 1: Fetch file name from SchedulerSettings
@@ -307,11 +320,15 @@ class getErrorLogFileView(APIView):
         except Exception as e:
             return api_response(msg=f"Error in ErrorLog file download API: {str(e)}", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-class getSchedulerRunResultJsonView(APIView):
+class GetSchedulerRunResultJsonView(APIView):
     def get(self, request):
         try:
             # Step 1: Get the file name from SchedulerSettings
-            client_run_file_name = SchedulerSettings.objects.filter(parameter="ClientSchedulerRunFileName").first()
+            settings_queryset = SchedulerSettings.objects.filter(parameter__in=["ClientSchedulerRunFileName", "SchedulerRunResultFolder"])
+            settings_map = {setting.parameter: setting for setting in settings_queryset}
+
+            # client_run_file_name = SchedulerSettings.objects.filter(parameter="ClientSchedulerRunFileName").first()
+            client_run_file_name = settings_map.get("ClientSchedulerRunFileName")
             if not client_run_file_name or not client_run_file_name.value:
                 return api_response(msg="ClientSchedulerRunFileName not configured", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -322,7 +339,8 @@ class getSchedulerRunResultJsonView(APIView):
                 return api_response(msg="Invalid or unsupported file name from settings", status_code=status.HTTP_400_BAD_REQUEST)
 
             # Step 3: Get the folder path from SchedulerSettings
-            folder_setting = SchedulerSettings.objects.filter(parameter="SchedulerRunResultFolder").first()
+            # folder_setting = SchedulerSettings.objects.filter(parameter="SchedulerRunResultFolder").first()
+            folder_setting = settings_map.get("SchedulerRunResultFolder")
             if not folder_setting or not folder_setting.value:
                 return api_response(msg="SchedulerRunResultFolder path not configured", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -356,12 +374,13 @@ class getSchedulerRunResultJsonView(APIView):
 class StartSchedulerRunView(APIView):
     def post(self, request):
         callback_url = request.build_absolute_uri('/getSchedulerStatus/')
+        callback_url = 'http://127.0.0.1:9000/getSchedulerStatus/'
         user_id = request.data.get("user_id")
         user_name = request.data.get("user_name")
         run_id = generate_scheduler_run_id(user_id)
 
         response = requests.post(
-            'http://127.0.0.1:5001/run-scheduler',
+            f'{FASTAPI_HOST}:{FASTAPI_PORT}/run-scheduler',
             json={
                 "callback_url": callback_url,
                 "user_id": user_id,
@@ -376,7 +395,7 @@ class StartSchedulerRunView(APIView):
             "message": "Scheduler triggered"
         }, status=response.status_code)
 
-class getSchedulerRunStatusView(APIView):
+class GetSchedulerRunStatusView(APIView):
     def post(self, request):
         auth_header = request.headers.get("Authorization")
         if auth_header != f"Bearer {EXPECTED_TOKEN}":
@@ -402,7 +421,7 @@ class StopSchedulerRunView(APIView):
         run_id = request.data.get("run_id")
 
         response = requests.post(
-            'http://127.0.0.1:5001/stop-scheduler',
+            f'http://127.0.0.1:{FASTAPI_PORT}/stop-scheduler',
             json={
                 "callback_url": callback_url,
                 "user_id": user_id,

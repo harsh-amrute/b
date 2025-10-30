@@ -140,7 +140,7 @@ class ScriptExecutionStatus(models.Model):
     script = models.ForeignKey(ClientScriptDetails, on_delete=models.DO_NOTHING, related_name='runs')
     run_id = models.CharField(max_length=200)
     status = models.CharField(max_length=20, choices=ScriptStatus.choices, default=ScriptStatus.PENDING)
-    started_at = models.DateTimeField(null=True, blank=True)  # When script started
+    started_at = models.DateTimeField(auto_now_add=True)  # When script started
     completed_at = models.DateTimeField(null=True, blank=True)  # When script ended
     error_message = models.TextField(blank=True, null=True)  # If failed, store error
     progress_percent = models.FloatField(default=0.0)  # Contribution to overall progress
