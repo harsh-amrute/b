@@ -2090,12 +2090,3 @@ def get_ccr_fol_gap_mapping():
 
     return ccr_fol_gap_mapping
 
-
-def get_task_approver_map(model):
-    approver_map = defaultdict(list)
-    data = model.objects.values_list('task_instance_id', 'approver_id')
-
-    for task_instance_id, approver_id in data:
-        approver_map[task_instance_id].append(approver_id)
-
-    return dict(approver_map)

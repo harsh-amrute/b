@@ -99,10 +99,10 @@ class GetTasksView(APIView):
             task_instances = TaskInstances.objects.prefetch_related('master_mapper').annotate(mmid=F('master_mapper__id'), mid=F('master_mapper__master_id'), mnm=F('master_mapper__master_name'), dnm=F('master_mapper__display_name')).prefetch_related('task_status').annotate(
                 tsd=F('task_status__task_status_desc')).values('id', 'task_id', 'task_name', 'approver_ids', 'requester_id', 'requester_name', 'task_status', 'tsd', 'created_on', 'mmid', 'mid', 'mnm', 'dnm')
             
-            TaskCCRMaster_map = get_task_approver_map(TaskCCRMaster)
-            TaskBufferMaster_map = get_task_approver_map(TaskBufferMaster)
-            TaskPoogiMajorReason_map = get_task_approver_map(TaskPoogiMajorReason)
-            TaskCalendarMaster_map = get_task_approver_map(TaskCalendarMaster)
+            TaskCCRMaster_map = self.get_task_approver_map(TaskCCRMaster)
+            TaskBufferMaster_map = self.get_task_approver_map(TaskBufferMaster)
+            TaskPoogiMajorReason_map = self.get_task_approver_map(TaskPoogiMajorReason)
+            TaskCalendarMaster_map = self.get_task_approver_map(TaskCalendarMaster)
 
             combined_approver_map = {
                  **TaskCCRMaster_map,
@@ -138,6 +138,15 @@ class GetTasksView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in GetTasksView: {str(ex)}")
             return api_response(error=f"Object does not exist: {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+            
+    def get_task_approver_map(self,model):
+        approver_map = defaultdict(list)
+        data = model.objects.values_list('task_instance_id', 'approver_id')
+
+        for task_instance_id, approver_id in data:
+            approver_map[task_instance_id].append(approver_id)
+
+        return dict(approver_map)
 
 
 class GetDraftInstancesView(APIView):
