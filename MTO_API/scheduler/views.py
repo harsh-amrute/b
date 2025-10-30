@@ -374,7 +374,6 @@ class GetSchedulerRunResultJsonView(APIView):
 class StartSchedulerRunView(APIView):
     def post(self, request):
         callback_url = request.build_absolute_uri('/getSchedulerStatus/')
-        callback_url = 'http://127.0.0.1:9000/getSchedulerStatus/'
         user_id = request.data.get("user_id")
         user_name = request.data.get("user_name")
         run_id = generate_scheduler_run_id(user_id)
@@ -421,7 +420,7 @@ class StopSchedulerRunView(APIView):
         run_id = request.data.get("run_id")
 
         response = requests.post(
-            f'http://127.0.0.1:{FASTAPI_PORT}/stop-scheduler',
+            f'{FASTAPI_HOST}:{FASTAPI_PORT}/stop-scheduler',
             json={
                 "callback_url": callback_url,
                 "user_id": user_id,
