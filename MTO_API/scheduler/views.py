@@ -1,3 +1,4 @@
+from http import client
 import json
 from urllib import response
 from rest_framework.views import APIView
@@ -273,7 +274,10 @@ class GetErrorLogFileView(APIView):
     def get(self, request):
         try:
             # Step 1: Fetch file name from SchedulerSettings
-            client_error_log_file_name = SchedulerSettings.objects.filter(parameter="ClientErrorLogFileName").first()
+            settings_queryset = SchedulerSettings.objects.filter(parameter__in=["ClientErrorLogFileName", "ErrorLogFolder"])
+            settings_map = {setting.parameter: setting for setting in settings_queryset}
+            client_error_log_file_name = settings_map.get("ClientErrorLogFileName")
+            # client_error_log_file_name = SchedulerSettings.objects.filter(parameter="ClientErrorLogFileName").first()
             if not client_error_log_file_name or not client_error_log_file_name.value:
                 return api_response(msg="ClientErrorLogFileName not configured in Scheduler Settings", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -284,7 +288,8 @@ class GetErrorLogFileView(APIView):
                 return api_response(msg="Invalid file name from settings", status_code=status.HTTP_400_BAD_REQUEST)
 
             # Step 3: Fetch ErrorLogFolder path from SchedulerSettings
-            folder_setting = SchedulerSettings.objects.filter(parameter="ErrorLogFolder").first()
+            # folder_setting = SchedulerSettings.objects.filter(parameter="ErrorLogFolder").first()
+            folder_setting = settings_map.get("ErrorLogFolder")
             if not folder_setting or not folder_setting.value:
                 return api_response(msg="ErrorLogFolder path not configured in Scheduler Settings", status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
