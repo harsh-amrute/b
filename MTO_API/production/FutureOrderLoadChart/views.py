@@ -133,8 +133,7 @@ class FutureOrderLoadChartAPIView(APIView):
             from_date = date.fromisoformat(from_date)
             to_date = date.fromisoformat(to_date)
             horizon_date = date.fromisoformat(horizon_date) if horizon_date != '' else None
-            order_load_operater = DBRSettings.objects.filter(flag =DBR_Settings.order_load_operator.value).values('value').first() 
-            order_load_operation = get_arithmetic_operations(order_load_operater.get('value',''))
+            order_load_operation = get_arithmetic_operations()
             routes_details_list = RouteDetails.objects.filter(ccr=ccr).values_list('route')
             logger.info("Fetched all the route ids where the ccr is used")
 
