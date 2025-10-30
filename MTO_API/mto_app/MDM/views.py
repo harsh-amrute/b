@@ -3,7 +3,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 
 from ..serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
-from ..common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data,get_ccr_fol_gap_mapping, ePageName, get_task_approver_map
+from ..common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data,get_ccr_fol_gap_mapping, ePageName
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F, Max
