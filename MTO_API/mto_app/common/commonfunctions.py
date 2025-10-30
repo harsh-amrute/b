@@ -24,6 +24,8 @@ from rest_framework.utils.urls import remove_query_param,replace_query_param
 import polars as pl
 from collections import defaultdict
 from django.db.models import Sum
+import uuid
+from django.utils.timezone import now
 
 logger = logging.getLogger(__name__)
 
@@ -2090,3 +2092,9 @@ def get_ccr_fol_gap_mapping():
 
     return ccr_fol_gap_mapping
 
+
+
+def generate_scheduler_run_id(user_id):
+    timestamp = now().strftime('%Y%m%d%H%M%S%f')  # precise timestamp
+    unique_part = uuid.uuid4().hex[:6]  # short random string
+    return f"RUN-{user_id}-{timestamp}-{unique_part}"
