@@ -24,6 +24,7 @@ from rest_framework.utils.urls import remove_query_param,replace_query_param
 import polars as pl
 from collections import defaultdict
 from django.db.models import Sum
+import operator
 
 logger = logging.getLogger(__name__)
 
@@ -2113,3 +2114,10 @@ def get_ccr_fol_gap_mapping():
 
     return ccr_fol_gap_mapping
 
+
+def get_arithmetic_operations(op_code):
+    ops = {
+        0: operator.mul,
+        1: operator.truediv,
+    }
+    return ops.get(op_code,operator.mul)

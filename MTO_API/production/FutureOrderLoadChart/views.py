@@ -2,14 +2,16 @@ from rest_framework.views import APIView
 from drf_yasg import openapi
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import status
-from mto_app.common.commonfunctions import api_response, ExcelExportData, filter_order_data_by_params
-from mto_app.models import (RouteDetails,CCRMaster,DailyWorkingCalendar,OrderData, OrderItemDetails,CCRItemTypeMapping)
+from mto_app.common.commonfunctions import api_response, ExcelExportData, filter_order_data_by_params ,get_arithmetic_operations
+from mto_app.models import (RouteDetails,CCRMaster,DailyWorkingCalendar,OrderData, OrderItemDetails,CCRItemTypeMapping, DBRSettings)
 from datetime import date,datetime
 import logging
 from mto_app.utils import FutureOrderLoadChartEnum
 import pandas as pd
 from django.db.models import Q
 import numpy as np
+from mto_app.utils import DBR_Settings
+
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +133,8 @@ class FutureOrderLoadChartAPIView(APIView):
             from_date = date.fromisoformat(from_date)
             to_date = date.fromisoformat(to_date)
             horizon_date = date.fromisoformat(horizon_date) if horizon_date != '' else None
-
+            order_load_operater = DBRSettings.objects.filter(flag =DBR_Settings.order_load_operator.value).values('value').first() 
+            order_load_operation = get_arithmetic_operations(order_load_operater.get('value',''))
             routes_details_list = RouteDetails.objects.filter(ccr=ccr).values_list('route')
             logger.info("Fetched all the route ids where the ccr is used")
 
@@ -168,7 +171,7 @@ class FutureOrderLoadChartAPIView(APIView):
             order_item_details_df = pd.DataFrame(order_item_details, columns=['order', 'item_code', 'ccr_group', 'pending_qty','item_code__item_type'])
             order_item_details_df = order_item_details_df.merge(order_data_df , left_on='order', right_on='order_key', how='left', suffixes=('', '_order'))
             date_df  , pastorder_load = self.get_date_wise_load(order_item_details_df , working_calender_for_ccr_df ,touch_time_details_df , from_date , to_date,
-                                        orderOption , type,ccr , horizon_date , ccr_name)
+                                        orderOption , type,ccr , horizon_date , ccr_name , order_load_operation)
             if date_df is None:
                 return api_response(msg = "Error in processing the data", status_code=status.HTTP_400_BAD_REQUEST)
             
@@ -190,7 +193,7 @@ class FutureOrderLoadChartAPIView(APIView):
             return api_response(msg = f"Some Error has occurred in the Future Order load Chart API View due to {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
     
     def get_date_wise_load(self , order_item_details_df : pd.DataFrame , working_calender_for_ccr_df : pd.DataFrame , touch_time_details_df : pd.DataFrame 
-                           ,from_date , to_date, orderOption , type,ccr, horizon_date , ccr_name):
+                           ,from_date , to_date, orderOption , type,ccr, horizon_date , ccr_name , order_load_operation):
         try:
             horizon_date = (pd.to_datetime(horizon_date)
                             if isinstance(horizon_date, str)
@@ -203,7 +206,7 @@ class FutureOrderLoadChartAPIView(APIView):
                 condition = ((order_item_details_df['touch_time_in_mins'].notnull()) & (order_item_details_df['touch_time_in_mins'] > 0))
                 order_item_details_df = order_item_details_df.loc[condition]
                 order_item_details_df['batch_size'] = order_item_details_df['batch_size'].fillna(1)
-                order_item_details_df['load'] = (((order_item_details_df['pending_qty'] / order_item_details_df['batch_size']) * order_item_details_df['touch_time_in_mins']) / 
+                order_item_details_df['load'] = (order_load_operation((order_item_details_df['pending_qty'] / order_item_details_df['batch_size']) , order_item_details_df['touch_time_in_mins']) / 
                                                 (order_item_details_df['working_hours_per_day'] * 60))
             else:
                 order_item_details_df['load'] = order_item_details_df['pending_qty']
