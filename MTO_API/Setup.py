@@ -6,7 +6,7 @@ from pathlib import Path
 # --- Configuration ---
 VENV_DIR = "venv"
 WHEELS_DIR = "local_wheels"
-REQUIREMENTS_FILE = "..\\requirements.txt"
+REQUIREMENTS_FILE = "requirements.txt"
 MANAGE_PY_FILE = "manage.py"
 # ---------------------
 
