@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 # --- Configuration ---
-REQUIREMENTS_FILE = '..\\requirements.txt'
+REQUIREMENTS_FILE = 'requirements.txt'
 WHEELS_FOLDER = 'local_wheels'
 
 def check_pip():

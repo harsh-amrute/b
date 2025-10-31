@@ -39,9 +39,10 @@ DB_USER = os.environ.get("DB_USER")
 DB_PASSWORD = os.environ.get("DB_PASSWORD")
 DB_PORT = os.environ.get("DB_PORT")
 DB_NAME = os.environ.get("DB_NAME")
-REDIS_PORT = int(os.environ.get("REDIS_PORT"))
-REDIS_HOST = os.environ.get("REDIS_HOST")
-
+REDIS_PORT = int(os.environ.get("REDIS_PORT",6379))
+REDIS_HOST = os.environ.get("REDIS_HOST" , "127.0.0.1")
+LOG_DIR = BASE_DIR / "logs"
+os.makedirs(LOG_DIR, exist_ok=True)
 
 # Application definition
 
@@ -211,7 +212,7 @@ LOGGING = {
         'file': {
             'level': 'DEBUG',
             'class': 'logging.FileHandler',
-            'filename': os.path.join(BASE_DIR,'logs','api.log'),
+            'filename': LOG_DIR/'api.log',
             'formatter': 'verbose',
         },
         'console': {
