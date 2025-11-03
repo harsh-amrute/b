@@ -2117,7 +2117,11 @@ def get_ccr_fol_gap_mapping():
 
 def get_arithmetic_operations():
     order_load_operater = DBRSettings.objects.filter(flag =DBR_Settings.order_load_operator.value).values('value').first()
-    op_code = order_load_operater.get('value','')
+    if order_load_operater:
+        op_code = order_load_operater.get('value','')
+    else:
+        op_code = '0'
+    op_code = int(op_code)
     ops = {
         0: operator.mul,
         1: operator.truediv,
