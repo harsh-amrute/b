@@ -104,7 +104,7 @@ class UpdateOrderDueDateView(APIView):
                     order.bpp = None
                     order.pre_order_buffer_size = None
                     order.post_order_buffer_size = None
-                    order.is_rm_released = auto_release
+                    order.is_rm_released = False
                     order.is_line_finished =  False
                     order.computed_dd = None
                     order.scheduled_on = None
@@ -228,6 +228,7 @@ class UpdateOrderDueDateView(APIView):
                     order.is_line_finished = False
                     order.delay_days = 0
                     if auto_release and prod_buff_date_data['working_date']==date.today():
+                        order.is_rm_released = True
                         order.actual_released_date = prod_buff_date_data['working_date']
                     
                     orders_to_update.append(order)
