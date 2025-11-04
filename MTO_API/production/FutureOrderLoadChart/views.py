@@ -130,13 +130,19 @@ class FutureOrderLoadChartAPIView(APIView):
             if ccr is None or from_date == '' or to_date == '' or orderOption == '' or horizon_date == '':
                 return api_response(msg ="Please provide all required fields", status_code=status.HTTP_400_BAD_REQUEST)
             
+            # converting the date got from the request
             from_date = date.fromisoformat(from_date)
             to_date = date.fromisoformat(to_date)
             horizon_date = date.fromisoformat(horizon_date) if horizon_date != '' else None
+            
+            # getting the order load operation based on dbr settings
             order_load_operation = get_arithmetic_operations()
+
+            # fetched the route details for ccr informations and route information
             routes_details_list = RouteDetails.objects.filter(ccr=ccr).values_list('route')
             logger.info("Fetched all the route ids where the ccr is used")
 
+            #fetching the ccr master details for getting the ccr whose ddata need to be showed
             ccr_master_details = CCRMaster.objects.prefetch_related('ccr_group').filter(ccr_id = ccr).values('ccr_id','ccr_group','working_hours_per_day',
                                  'fol_horizon','ccr_name').first()
             if not ccr_master_details:
@@ -145,17 +151,22 @@ class FutureOrderLoadChartAPIView(APIView):
             fol_horizon = ccr_master_details.get('fol_horizon', 0)
             ccr_name = ccr_master_details.get('ccr_name', '')
             working_hours_per_day = ccr_master_details.get('working_hours_per_day', None)
+            
+            # getting the working calender for the ccr
             working_calender_for_ccr = DailyWorkingCalendar.objects.filter(ccr=ccr, working_date__gte = from_date , working_date__lte = to_date).values('lno'
                                         ,'ccr','working_date')
             logger.info("Fetched the working calendar for the ccr from today onwards")
             working_calender_for_ccr_df = pd.DataFrame(working_calender_for_ccr, columns=['lno', 'ccr', 'working_date'])
 
+            # function call for the order data to be get from the Order Data model for the order load and pending qty calculation
             order_data = self.get_order_data(routes_details_list,orderOption,from_date,to_date, filter_data = data)
             order_data = order_data.values('order_key', 'due_date', 'expected_due_date', 'route')
             if not order_data:
                 return api_response(msg = "No order data found for the selected filters", status_code=status.HTTP_200_OK)
             
             order_keys = order_data.values_list('order_key', flat=True).distinct()
+
+            # getting the order item details on whose pending qty and load need to be calculated
             order_item_details = OrderItemDetails.objects.filter(order__in = order_keys, ccr_group = ccr_group_id).prefetch_related('item_code').values('order'
                                 ,'item_code','ccr_group','pending_qty','item_code__item_type')            
             
@@ -163,21 +174,31 @@ class FutureOrderLoadChartAPIView(APIView):
             for item in order_item_details:
                 touch_time_query |= Q(item_type=item['item_code__item_type'], ccr = ccr)
             
+            # getting the touch time of the ccr and item type
             touch_time_details = CCRItemTypeMapping.objects.filter(touch_time_query).values('item_type','touch_time_in_mins','batch_size')
             touch_time_details_df = pd.DataFrame(touch_time_details, columns=['item_type', 'touch_time_in_mins', 'batch_size'])
             touch_time_details_df['working_hours_per_day'] = working_hours_per_day
             order_data_df = pd.DataFrame(order_data, columns=['order_key', 'due_date', 'expected_due_date', 'route'])
             order_item_details_df = pd.DataFrame(order_item_details, columns=['order', 'item_code', 'ccr_group', 'pending_qty','item_code__item_type'])
+            
+            # merging the order data and item details to get the route for each item
             order_item_details_df = order_item_details_df.merge(order_data_df , left_on='order', right_on='order_key', how='left', suffixes=('', '_order'))
+            
+            # Function to calculate the date wise load based on the type
             date_df  , pastorder_load = self.get_date_wise_load(order_item_details_df , working_calender_for_ccr_df ,touch_time_details_df , from_date , to_date,
                                         orderOption , type,ccr , horizon_date , ccr_name , order_load_operation)
             if date_df is None:
                 return api_response(msg = "Error in processing the data", status_code=status.HTTP_400_BAD_REQUEST)
             
+            # creating a record for past order load 
             past_order_row = {'date': pd.Timestamp(from_date), 'load': pastorder_load, 'is_holiday': False, 'tag': FutureOrderLoadChartEnum.PastScheduling.value,
                              'ccr': int(ccr),'clr': FutureOrderLoadChartEnum.Red.value , 'ccr_name' : ccr_name}
+            
+            # appending the past order record into the date df
             date_df = pd.concat([date_df.iloc[:0], pd.DataFrame([past_order_row]), date_df.iloc[0:]]).reset_index(drop=True)
             date_df = date_df[['tag','date','ccr','load','is_holiday','clr','ccr_name']]
+            
+            # generating the data based on the view type i.e daily , weekly , monthly
             date_df =  self.generate_view_type(date_df , view)
             if date_df is None:
                 return api_response(msg = "Error in generating the view type", status_code=status.HTTP_400_BAD_REQUEST)
@@ -194,12 +215,17 @@ class FutureOrderLoadChartAPIView(APIView):
     def get_date_wise_load(self , order_item_details_df : pd.DataFrame , working_calender_for_ccr_df : pd.DataFrame , touch_time_details_df : pd.DataFrame 
                            ,from_date , to_date, orderOption , type,ccr, horizon_date , ccr_name , order_load_operation):
         try:
+            # converting the horizon date into required format
             horizon_date = (pd.to_datetime(horizon_date)
                             if isinstance(horizon_date, str)
-                            else pd.Timestamp(horizon_date))             
+                            else pd.Timestamp(horizon_date))  
+
+            # creating all the dates from the start to end date           
             date_range = pd.date_range(start=from_date, end=to_date, freq="D")
             today_ts = pd.Timestamp(date.today())
             date_df = pd.DataFrame({"date": date_range})
+
+            # calculating the load wether pending qty wise or order load wise based on order load operation
             if type == FutureOrderLoadChartEnum.LoadWise.value:
                 order_item_details_df = order_item_details_df.merge(touch_time_details_df , left_on='item_code__item_type', right_on='item_type', how='left')
                 condition = ((order_item_details_df['touch_time_in_mins'].notnull()) & (order_item_details_df['touch_time_in_mins'] > 0))
@@ -215,7 +241,10 @@ class FutureOrderLoadChartAPIView(APIView):
                 past_orders = order_item_details_df.loc[order_item_details_df['expected_due_date'] < from_date]
                 pastorder_load = past_orders['load'].sum()
             
+            # separating the data from the past order and current orders
             order_item_details_df = order_item_details_df.loc[order_item_details_df['expected_due_date'] >= from_date]
+            
+            # aggregating the load based on the expected due date of the orders
             order_item_details_df = order_item_details_df.groupby('expected_due_date').agg({'load':'sum'}).reset_index()
             order_item_details_df['expected_due_date'] = pd.to_datetime(order_item_details_df['expected_due_date'])
             date_df = date_df.merge(order_item_details_df , left_on='date', right_on='expected_due_date', how='left')
@@ -223,6 +252,8 @@ class FutureOrderLoadChartAPIView(APIView):
             date_df['load'] = np.round(date_df['load'], 4)
             working_calender_for_ccr_df['working_date'] = pd.to_datetime(working_calender_for_ccr_df['working_date'])
             date_df = date_df.merge(working_calender_for_ccr_df , left_on='date', right_on='working_date', how='left')
+            
+            # adding the is holiday variable wether the particular day is holiday or not
             date_df['is_holiday'] = date_df['working_date'].isna()
             tag_conditions  = [date_df['date'] > horizon_date , (date_df['date'] <= horizon_date) & (date_df['date']>=today_ts)]
             tag_values = [FutureOrderLoadChartEnum.BeyondScheduling.value , FutureOrderLoadChartEnum.WithinScheduling.value]
@@ -231,6 +262,8 @@ class FutureOrderLoadChartAPIView(APIView):
             color_conditions = [date_df['tag'] == FutureOrderLoadChartEnum.PastScheduling.value ,date_df['tag'] == FutureOrderLoadChartEnum.WithinScheduling.value ,
                                 date_df['tag'] == FutureOrderLoadChartEnum.BeyondScheduling.value]
             color_values = [FutureOrderLoadChartEnum.Red.value , FutureOrderLoadChartEnum.Grey.value , FutureOrderLoadChartEnum.White.value]
+            
+            # attaching the tags to the rows that wether the day is within or beyond schedule horizon
             date_df['clr'] = np.select(color_conditions, color_values, default=FutureOrderLoadChartEnum.White.value)
             date_df['ccr'] = date_df['ccr'].fillna(ccr)
             date_df['ccr'] = date_df['ccr'].astype(int)
@@ -241,6 +274,7 @@ class FutureOrderLoadChartAPIView(APIView):
 
     def get_order_data(self,routes_details_list,orderOption,from_date,to_date,filter_data):
         try:
+            # fetching the condition based on the orderOption
             order_condition = self.get_order_condition(orderOption, from_date, to_date )
             if order_condition is None:
                 return None
@@ -260,6 +294,7 @@ class FutureOrderLoadChartAPIView(APIView):
 
     def get_order_condition(self , orderOption, from_date, to_date ):
         try:
+            # condition of the two types of view
             conditional_map={
                 FutureOrderLoadChartEnum.NotScheduleBeyondFOLHorizon.value : {'expected_due_date__gt' : from_date,'expected_due_date__lte': to_date , 
                                                                             'due_date__isnull': True},
@@ -279,6 +314,7 @@ class FutureOrderLoadChartAPIView(APIView):
 
     def generate_view_type(self , date_df : pd.DataFrame,view):
         try:
+            # generation of the data based on the view i.e daily , weekly , monthly
             df = pd.DataFrame()
             date_df['load'] = date_df['load'].astype(float)
             if view == FutureOrderLoadChartEnum.daily.value:
