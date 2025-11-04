@@ -678,13 +678,19 @@ def get_date_range_for_proc_day_wise_coverage(request):
 def get_future_order_load_data(request):
     data = request.data
     filters = data.get('filters', {})
+    ccr = None
+    orderOption = ''
+    from_date = ''
+    to_date = ''
+    horizon_date = ''
     if filters is not None:
         ccr = filters.get('ccr',None)
         orderOption = filters.get('orderOption', '')
         from_date = filters.get('from', '')
         to_date = filters.get('to', '')
         horizon_date = filters.get('horizon_date', '')
-        
+    else:
+        return None
     routes_details_list = RouteDetails.objects.filter(ccr=ccr).values_list('route')
     from_date = date.fromisoformat(from_date)
     to_date = date.fromisoformat(to_date)
