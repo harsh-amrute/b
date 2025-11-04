@@ -16,7 +16,7 @@ from django.db.models import Prefetch
 import logging
 from django.db.models import Sum, Q 
 from django.db import transaction
-from mto_app.utils import eReportName, eChildName
+from mto_app.utils import eReportName, eChildName , eVFOrderType
 
 
 logger = logging.getLogger(__name__)
@@ -84,16 +84,19 @@ class ProcurementPlanningView(APIView):
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
 
-            if not release_date:
-                logger.error("releaseDate parameter is required")
-                return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
 
             product_permissions,location_permissions,is_admin = GetUserDetails(data)
             logger.info('Permission data is fetched from the payload')
             # Fetch OrderData for filter
-            orders = OrderData.objects.filter(actual_released_date__lte=release_date).values_list('order_id', 'line_id',
+            filters = Q(vf_order_type=eVFOrderType.MTA.value)
+            if release_date:
+                filters |= Q(
+                    vf_order_type=eVFOrderType.MTO.value,
+                    actual_released_date__lte=release_date
+            )
+            orders = OrderData.objects.filter(filters).values_list('order_id', 'line_id',
                 'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
-                'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code')
+                'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code','actual_released_date')
             
             orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
             logger.info('Filtered the order data based on the permissions of the user')
@@ -101,6 +104,7 @@ class ProcurementPlanningView(APIView):
             if filter_data:
                 orders = filter_order_data_by_params(orders, filter_data)
 
+            
             query = Q()
             for order in orders:
                 query |= Q(order_id=order[0], line_item=order[1])
@@ -142,7 +146,8 @@ class ProcurementPlanningView(APIView):
                 # unique_order_ids = {order_id for order_id, line_id in all_order_ids}
                 
                 mto_orderdata_map = {(mo['order_id'], mo['line_id']): mo for mo in OrderData.objects.filter(order_id__in=[order_id for order_id, line_id in all_order_ids],
-                                    line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color', 'due_date', 'actual_released_date', 'bpp' , 'plant__plant_name')}
+                                    line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color',
+                                     'due_date', 'actual_released_date', 'bpp' , 'plant__plant_name','vf_order_type')}
                 
                 # tuple_order_ids, tuple_line_item_ids = zip(*all_order_ids) 
 
@@ -172,12 +177,14 @@ class ProcurementPlanningView(APIView):
                 logger.info("Fetched Component allocation map details")
 
                 pending_orders_map = {po['item_code']: po['order_qty'] for po in PendingOrder.objects.filter(item_code__in=leaf_item_codes, type="Purchase").values('item_code', 'order_qty')}
-                item_master_map = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=leaf_item_codes).values('item_code', 'item_description')}
+                item_master_map = {item['item_code']: item for item in ItemMaster.objects.filter(item_code__in=leaf_item_codes).values('item_code', 'item_description','attributes')}
                 bomdetail_map = {bd['component_item_code']: bd['component_uom'] for bd in BOMDetail.objects.filter(component_item_code__in=leaf_item_codes).values('component_item_code', 'component_uom')}
                 logger.info("Fetched maps for pending orders, Item master, and BOM details")
 
                 for component_item_code, order_ids in component_to_order_map.items():
-                    description = item_master_map.get(component_item_code)
+                    item_master_instance = item_master_map.get(component_item_code)
+                    description = item_master_instance['item_description'] if item_master_instance else ''
+                    attributes = item_master_instance['attributes'] if item_master_instance else {}
                     component_detail = bomdetail_map.get(component_item_code)
                     total_pending_order_qty = pending_orders_map.get(component_item_code, 0)
                     rm_object = {
@@ -192,6 +199,7 @@ class ProcurementPlanningView(APIView):
                         "eas": 0,
                         "children": []
                     }
+                    rm_object.update(attributes if attributes else {})
 
                     (rm_object, total_oq, total_soh, total_siqc, total_sit, color_count) = self.process_order_data(order_ids, component_item_code, rm_object, mto_orderdata_map, projection_order_map, component_allocation_map)
 
@@ -334,7 +342,8 @@ class ProcurementPlanningView(APIView):
                     "aq": soh + siqc + sit,
                     "pend": allocation_data['order_remaining'],
                     "sno": allocation_data['srl_no'],
-                    "pn" : mto_orderdata['plant__plant_name'] if mto_orderdata else ''
+                    "pn" : mto_orderdata['plant__plant_name'] if mto_orderdata else '',
+                    "ot" : mto_orderdata['vf_order_type'] if mto_orderdata else ''
                 })
 
         rm_object["nooi"] = len(unique_order_ids)

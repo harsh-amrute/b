@@ -200,10 +200,13 @@ class GetOpenSOSummaryDataView(APIView):
         other_orders["S"] = 0
         other_orders["E"] = 0 
         for report in reports:
-            report_condition = ((other_orders['date_difference'] >= report.start) & (other_orders['date_difference'] <= report.end))
-            other_orders.loc[report_condition , 'bkt'] = report.flag
-            other_orders.loc[report_condition , 'S'] = report.start
-            other_orders.loc[report_condition , 'E'] = report.end
+            report_condition = (
+                (other_orders['date_difference'] >= report.start) &
+                (other_orders['date_difference'] <= report.end)
+            )
+            other_orders.loc[report_condition, 'bkt'] = report.flag
+            other_orders.loc[report_condition, 'S'] = report.start
+            other_orders.loc[report_condition, 'E'] = report.end
         
         grouped  = other_orders.groupby(['col','kit','bkt','S','E']).agg({
             "on" : "count",
@@ -737,13 +740,13 @@ class GetOpenSODetailsView(APIView):
             projection_order_item_codes = projection_order_df['projection_order_code__item_code'].to_list()
             all_item_codes = list(leaf_item_codes) + list(projection_order_item_codes)
 
-            item_descriptions_df = from_queryset_to_polars_df(ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description'), [
-                'item_code', 'item_description'
+            item_descriptions_and_attributes_df = from_queryset_to_polars_df(ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description','attributes'), [
+                'item_code', 'item_description','attributes'
             ])
             logger.info("Fetched Item descriptions from ItemMaster")
             
             # getting the description for each rm 
-            allocation_dict_df = allocation_dict_df.join(item_descriptions_df, left_on='item_code', right_on='item_code', how='left')            
+            allocation_dict_df = allocation_dict_df.join(item_descriptions_and_attributes_df, left_on='item_code', right_on='item_code', how='left')            
 
             # Fetch all necessary BOMDetail objects in a single query
             bom_details = BOMDetail.objects.filter(component_item_code__in=leaf_item_codes).annotate(srl_no = Concat(
@@ -860,12 +863,14 @@ class GetOpenSODetailsView(APIView):
                 'purchase_gap' : 'pg',
             })
             allocations_by_order = allocation_dict_df.group_by(['order_id', 'line_item']).agg([
-            pl.struct(['rm', 'rmd', 'clr', 'rmqty', 'pg', 'rmall']).alias('children')
+            pl.struct(["rm", "rmd", "clr", "rmqty", "pg", "rmall", "attributes"]).alias("children")
             ])
-
+            allocations_by_order = allocations_by_order.with_columns(
+                pl.col("children").map_elements(self.expand_children_with_attributes, return_dtype=pl.Object)
+            )
             orders_df = orders_df.join(allocations_by_order, left_on=['order_id', 'line_id'], right_on=['order_id', 'line_item'], how='left')
             
-            orders_df = orders_df.join(item_descriptions_df , left_on = ['projection_order_code__item_code'] , right_on = ['item_code'], how = 'left')
+            orders_df = orders_df.join(item_descriptions_and_attributes_df , left_on = ['projection_order_code__item_code'] , right_on = ['item_code'], how = 'left')
 
             columns_map = {
                 "color" : "cp",
@@ -922,6 +927,14 @@ class GetOpenSODetailsView(APIView):
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
+    def expand_children_with_attributes(self,children_list):
+        expanded = []
+        for child in children_list:
+            base = dict(child)
+            attrs = base.pop("attributes", {}) or {}
+            base.update(attrs)
+            expanded.append(base)
+        return expanded
 
     # def getOpenSoDetailsData_old(self, request, method = 'GET'):
     #     try:

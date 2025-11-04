@@ -25,6 +25,8 @@ import polars as pl
 from collections import defaultdict
 from django.db.models import Sum
 import operator
+import uuid
+from django.utils.timezone import now
 
 logger = logging.getLogger(__name__)
 
@@ -425,9 +427,13 @@ def get_orders_for_proc_material_requirement_data(release_date):
 
 # Function to handle "Proc_Procurement_Planning"
 def get_orders_for_proc_procurement_planning_data(release_date):
-    result = None
+    filters = Q(vf_order_type=eVFOrderType.MTA.value)
     if release_date:
-        result =  OrderData.objects.filter(actual_released_date__lte=release_date)
+        filters |= Q(
+            vf_order_type=eVFOrderType.MTO.value,
+            actual_released_date__lte=release_date
+        )
+    result   =  OrderData.objects.filter(filters)
     return result
 
 # Function to handle "Proc_Material_Coverage_For_OpenSO"
@@ -2055,7 +2061,7 @@ def adjust_order_loads_and_fol(old_ccrs, new_ccrs):
             continue
 
         ol = ccr.get('ol')
-        whpd = ccr_data.working_hours_per_day
+        whpd = ccr_data.working_hours_per_day * 60
         if ol is not None and whpd not in (None, 0):
             fol_gap = Decimal(str(ol)) / whpd
             old_ccr_fol_gaps.append({
@@ -2127,3 +2133,8 @@ def get_arithmetic_operations():
         1: operator.truediv,
     }
     return ops.get(op_code,operator.mul)
+
+def generate_scheduler_run_id(user_id):
+    timestamp = now().strftime('%Y%m%d%H%M%S%f')  # precise timestamp
+    unique_part = uuid.uuid4().hex[:6]  # short random string
+    return f"RUN-{user_id}-{timestamp}-{unique_part}"

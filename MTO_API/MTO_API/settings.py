@@ -39,7 +39,10 @@ DB_USER = os.environ.get("DB_USER")
 DB_PASSWORD = os.environ.get("DB_PASSWORD")
 DB_PORT = os.environ.get("DB_PORT")
 DB_NAME = os.environ.get("DB_NAME")
-
+REDIS_PORT = int(os.environ.get("REDIS_PORT",6379))
+REDIS_HOST = os.environ.get("REDIS_HOST" , "127.0.0.1")
+LOG_DIR = BASE_DIR / "logs"
+os.makedirs(LOG_DIR, exist_ok=True)
 
 # Application definition
 
@@ -58,6 +61,8 @@ INSTALLED_APPS = [
     'drf_yasg',
     'corsheaders',
     'debug_toolbar',
+    'channels',
+    'scheduler'
 ]
 
 MIDDLEWARE = [
@@ -207,7 +212,7 @@ LOGGING = {
         'file': {
             'level': 'DEBUG',
             'class': 'logging.FileHandler',
-            'filename': os.path.join(BASE_DIR,'logs','api.log'),
+            'filename': LOG_DIR/'api.log',
             'formatter': 'verbose',
         },
         'console': {
@@ -251,3 +256,12 @@ LOGGING = {
 }
 
 ASGI_APPLICATION = 'MTO_API.asgi.application'
+
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [(REDIS_HOST, REDIS_PORT)],
+        },
+    },
+}
