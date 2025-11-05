@@ -18,12 +18,13 @@ from io import BytesIO
 from django.http import FileResponse
 from mto_app.utils import OTIFTags,PermissionLevel, Attribute_types_column_mapping
 from xlsxwriter.utility import xl_rowcol_to_cell
-from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType
+from mto_app.utils import DBR_Settings, OTIFTags, eColors, ePageName, eVFOrderType, FutureOrderLoadChartEnum
 from django.http import JsonResponse
 from rest_framework.utils.urls import remove_query_param,replace_query_param
 import polars as pl
 from collections import defaultdict
 from django.db.models import Sum
+import operator
 import uuid
 from django.utils.timezone import now
 
@@ -674,6 +675,32 @@ def get_date_range_for_proc_day_wise_coverage(request):
     
     return filter_for_daywise_coverage, filter_for_order_data
 
+def get_future_order_load_data(request):
+    data = request.data
+    filters = data.get('filters', {})
+    if filters is not None:
+        ccr = filters.get('ccr',None)
+        orderOption = filters.get('orderOption', '')
+        from_date = filters.get('from', '')
+        to_date = filters.get('to', '')
+        horizon_date = filters.get('horizon_date', '')
+    else:
+        return None
+    routes_details_list = RouteDetails.objects.filter(ccr=ccr).values_list('route')
+    from_date = date.fromisoformat(from_date)
+    to_date = date.fromisoformat(to_date)
+    horizon_date = date.fromisoformat(horizon_date) if horizon_date != '' else None
+    conditional_map={
+                FutureOrderLoadChartEnum.NotScheduleBeyondFOLHorizon.value : {'expected_due_date__gt' : from_date,'expected_due_date__lte': to_date , 
+                                                                            'due_date__isnull': True},
+                FutureOrderLoadChartEnum.AllNotSchedule.value : {'expected_due_date__lte': to_date , 'due_date__isnull': True},
+                }
+    order_condition = conditional_map.get(orderOption)
+    if order_condition is None:
+        return None
+    order_data = OrderData.objects.filter(route__in=routes_details_list, **order_condition)
+    return order_data
+
 
 # Main function to get order data based on page_name
 def get_order_data(page_name, request, release_date=None):
@@ -706,6 +733,7 @@ def get_order_data(page_name, request, release_date=None):
         ePageName.PROD_DEPT_WISE_BM_REPORT.value: get_prod_overall_bm_report,
         ePageName.POOGI_TREND_OF_FAILURE_REASONS.value: get_poogi_trend_of_failure_reasons,
         ePageName.POOGI_TOP_FAILURE_REASONS.value: get_poogi_top_failure_reasons,
+        ePageName.FUTURE_ORDER_LOAD_CHART.value: lambda: get_future_order_load_data(request),
         # ePageName.PROC_DAY_WISE_COVERAGE.value: lambda: get_orders_for_proc_day_wise_coverage_data(filter_for_daywise_coverage, filter_for_order_data)
     }
 
@@ -1053,7 +1081,7 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
         for header in headers:
             scc = header['scc']
             hd = header['hd']
-            df[hd] = [row_data.get(scc, "") for row_data in data]
+            df[hd] = [', '.join(row_data.get(scc,"")) if isinstance(row_data.get(scc),list) else row_data.get(scc, "") for row_data in data]
 
     for hd in color_headers.keys():
         if hd in df.columns:
@@ -1073,7 +1101,8 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
         'B': 'black',
         'Y': 'yellow',
         'W': 'gray',
-        'Bl': 'blue'
+        'Bl': 'blue',
+        "Gr" : 'gray'
     }
 
     for hd, header in color_headers.items():
@@ -1081,7 +1110,7 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
 
         for row_idx, row_data in enumerate(data, start=1):
             color_value = next((row_data.get(key) for key in ['cp', 'cl', 'clr'] if row_data.get(key) is not None), None)
-            display_value = row_data.get(header['scc'], "")
+            display_value = ', '.join(row_data.get(header['scc'],"")) if isinstance(row_data.get(header['scc']),list) else row_data.get(header['scc'], "")
 
             if isinstance(color_value, list) and len(color_value) > 0 and isinstance(color_value[0], dict):
                 color_dict = color_value[0]
@@ -2093,6 +2122,18 @@ def get_ccr_fol_gap_mapping():
     return ccr_fol_gap_mapping
 
 
+def get_arithmetic_operations():
+    order_load_operater = DBRSettings.objects.filter(flag =DBR_Settings.order_load_operator.value).values('value').first()
+    if order_load_operater:
+        op_code = order_load_operater.get('value','')
+    else:
+        op_code = '0'
+    op_code = int(op_code)
+    ops = {
+        0: operator.mul,
+        1: operator.truediv,
+    }
+    return ops.get(op_code,operator.mul)
 
 def generate_scheduler_run_id(user_id):
     timestamp = now().strftime('%Y%m%d%H%M%S%f')  # precise timestamp

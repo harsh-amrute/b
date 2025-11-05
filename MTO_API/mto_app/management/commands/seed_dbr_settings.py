@@ -106,6 +106,7 @@ class Command(BaseCommand):
             {"flag": "BOM_Allocation_Type", "value": "0", "description": "0 : Soft allocation and 1: Hard Allocation"},
             {"flag": "UnresolvedReasonThreshold", "value": "0", "description": ""},
             {"flag": "EmergentReasonThreshold", "value": "0", "description": ""},
+            {"flag" :"OLOperator", "value": "0", "description": "0 - Multiply , 1 - Divide" }
         ]
 
         created_count = 0

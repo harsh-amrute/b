@@ -740,7 +740,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 if cum_ord_qty == 0: 
                     kits_before_simulation = 0  
                 else:
-                    kits_before_simulation = round(order_info.get('total_qty') * (allocation / cum_ord_qty), 0)
+                    kits_before_simulation = round(order_info.get('total_qty') * (allocation / cum_ord_qty), 0) if order_info.get('total_qty') else 0
                 
                 if kits_before_simulation <=0 :
                     continue
@@ -950,7 +950,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
 
                     for ccr_id, data in ccr_data_dict.items():
                         allowed_full_kits = data.get('allowed_full_kits', 0)
-                        cumulative_wip_limit = data.get('cumulative_wip_limit', 0)
+                        cumulative_wip_limit = data.get('cumulative_wip_limit', 0) if data.get('cumulative_wip_limit') is not None else 0
                         stpl_in_days = data.get('stpl_in_days', 0)
                         route = data.get('route',None)
                         data['fol_gap'] = ccr_fol_gap_mapping.get(ccr_id,Decimal('0.00'))
@@ -963,7 +963,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         total_value = allowed_full_kits + stpl_in_days
 
                         # Calculate the deviation range based on the percentage of cumulative_wip_limit
-                        deviation_range = (range_value / 100) * cumulative_wip_limit
+                        deviation_range = (range_value / 100) * cumulative_wip_limit if range_value else 0
                         lower_limit = cumulative_wip_limit - deviation_range
                         upper_limit = cumulative_wip_limit + deviation_range
 
@@ -1033,6 +1033,7 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
         except Exception as e:
             logger.error(f'Error occurred: {e}')
             return api_response(msg=f'Error occurred: {e}', status_code=status.HTTP_400_BAD_REQUEST)
+            
 class ResetOrderView(APIView):
 
     @swagger_auto_schema(
