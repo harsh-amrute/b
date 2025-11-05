@@ -59,7 +59,7 @@ class FutureOrderLoadChartAPIView(APIView):
     request_body=openapi.Schema(
         type=openapi.TYPE_OBJECT,
         properties={
-            'loadWise': openapi.Schema(
+            'loadwise': openapi.Schema(
                 type=openapi.TYPE_INTEGER,
                 description='Load wise flag (e.g. 0 or 1)'
             ),
