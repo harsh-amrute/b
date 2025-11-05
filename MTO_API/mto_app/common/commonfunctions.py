@@ -678,11 +678,6 @@ def get_date_range_for_proc_day_wise_coverage(request):
 def get_future_order_load_data(request):
     data = request.data
     filters = data.get('filters', {})
-    ccr = None
-    orderOption = ''
-    from_date = ''
-    to_date = ''
-    horizon_date = ''
     if filters is not None:
         ccr = filters.get('ccr',None)
         orderOption = filters.get('orderOption', '')

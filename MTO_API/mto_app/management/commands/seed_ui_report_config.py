@@ -434,7 +434,7 @@ class Command(BaseCommand):
                      {'report_name': 'FutureOrderLoadChart', 'col_code': 'PendingCCR', 'col_position': 4, 'header': 'Pending CCR Quantity', 'visible': True, 'cell_alignment': 'left', 'value': 'pend_qty', 'short_col_code': 'load', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
                      {'report_name': 'FutureOrderLoadChart', 'col_code': 'CCR', 'col_position': 3, 'header': 'CCR', 'visible': True, 'cell_alignment': 'left', 'value': 'ccr_name', 'short_col_code': 'ccr', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                      {'report_name': 'FutureOrderLoadChart', 'col_code': 'Tag', 'col_position': 1, 'header': 'Tags', 'visible': True, 'cell_alignment': 'left', 'value': 'tag', 'short_col_code': 'tag', 'header_grouping_id': None, 'data_type': 'string', 'is_color': True},
-                     {'report_name': 'FutureOrderLoadChart', 'col_code': 'Load', 'col_position': 4, 'header': 'Load in Days', 'visible': True, 'cell_alignment': 'left', 'value': 'load_days', 'short_col_code': 'load', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
+                     {'report_name': 'FutureOrderLoadChart', 'col_code': 'Load', 'col_position': 5, 'header': 'Load in Days', 'visible': True, 'cell_alignment': 'left', 'value': 'load_days', 'short_col_code': 'load', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
                 ]
                                     
                 # Seed main report configuration data

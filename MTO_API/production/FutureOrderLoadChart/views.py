@@ -35,10 +35,10 @@ class FutureOrderLoadCCRFOLHorizonDateView(APIView):
             ccr_wise_latest_lno_df = pd.DataFrame(ccr_wise_latest_lno, columns=['lno', 'ccr', 'working_date'])
             logger.info("Fetched the latest lno for all CCRs from working calendar")
 
-            merged_ccr_details_df = pd.merge(ccr_wise_latest_lno_df, ccr_horizon_details_map_df, left_on='ccr', right_on='ccr_id', how='left')
+            merged_ccr_details_df = pd.merge(ccr_wise_latest_lno_df, ccr_horizon_details_map_df, left_on='ccr', right_on='ccr_id', how='inner')
             merged_ccr_details_df['horizon_date_lno'] = merged_ccr_details_df['lno'] + merged_ccr_details_df['fol_horizon'] 
             merged_ccr_details_df = merged_ccr_details_df[['ccr','horizon_date_lno']]
-            merged_ccr_details_df = merged_ccr_details_df.merge(working_calender_for_ccr_df, left_on=['ccr','horizon_date_lno'], right_on=['ccr','lno'], how='left'
+            merged_ccr_details_df = merged_ccr_details_df.merge(working_calender_for_ccr_df, left_on=['ccr','horizon_date_lno'], right_on=['ccr','lno'], how='inner'
                                     , suffixes=('', '_horizon'))
             merged_ccr_details_df = merged_ccr_details_df[['ccr','working_date']]
             merged_ccr_details_df.rename(columns={'working_date': 'horizon_date'}, inplace=True)
@@ -108,8 +108,8 @@ class FutureOrderLoadChartAPIView(APIView):
     def post(self, request):
         try:
             data = request.data
-            type =  data.get('loadwise') if data.get('loadwise') is not None else 0
-            view = data.get('view') if data.get('view') is not None else 'daily'
+            type =  data.get('loadwise',0) 
+            view = data.get('view','daily') 
             filters = data.get('filters', {})
             ccr = None
             orderOption = ''
