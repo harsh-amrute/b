@@ -3,7 +3,7 @@ from drf_yasg import openapi
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import status
 from mto_app.common.commonfunctions import api_response, ExcelExportData, filter_order_data_by_params ,get_arithmetic_operations
-from mto_app.models import (RouteDetails,CCRMaster,DailyWorkingCalendar,OrderData, OrderItemDetails,CCRItemTypeMapping, DBRSettings)
+from mto_app.models import (RouteDetails,CCRMaster,DailyWorkingCalendar,OrderData, OrderItemDetails,CCRItemTypeMapping, ReportConfiguration)
 from datetime import date,datetime
 import logging
 from mto_app.utils import FutureOrderLoadChartEnum
@@ -314,7 +314,11 @@ class FutureOrderLoadChartAPIView(APIView):
 
     def generate_view_type(self , date_df : pd.DataFrame,view):
         try:
-            # generation of the data based on the view i.e daily , weekly , monthly
+            report_configuration = ReportConfiguration.objects.filter(report_name=FutureOrderLoadChartEnum.FutureOrderLoadWeek.value).first()
+            if report_configuration and report_configuration.flag:
+                week_end = report_configuration.flag
+            else:
+                week_end = 'MON'
             df = pd.DataFrame()
             date_df['load'] = date_df['load'].astype(float)
             if view == FutureOrderLoadChartEnum.daily.value:
@@ -329,7 +333,7 @@ class FutureOrderLoadChartAPIView(APIView):
                     .groupby(
                         [
                             "ccr",
-                            pd.Grouper(key="date", freq="W-SUN") 
+                            pd.Grouper(key="date", freq=f"W-{week_end}") 
                         ],
                         as_index=False
                     ).agg({
