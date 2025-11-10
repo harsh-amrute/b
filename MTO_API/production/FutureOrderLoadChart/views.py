@@ -317,7 +317,7 @@ class FutureOrderLoadChartAPIView(APIView):
 
     def generate_view_type(self , date_df : pd.DataFrame,view):
         try:
-            report_configuration = ReportConfiguration.objects.filter(report_name=FutureOrderLoadChartEnum.FutureOrderLoadWeek.value).first()
+            report_configuration = ReportConfiguration.objects.filter(report_name=FutureOrderLoadChartEnum.FutureOrderLoadWeekEndDay.value).first()
             if report_configuration and report_configuration.flag:
                 week_end = report_configuration.flag
             else:
