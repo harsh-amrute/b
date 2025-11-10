@@ -3,7 +3,7 @@ from drf_yasg import openapi
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import status
 from mto_app.common.commonfunctions import api_response, ExcelExportData, filter_order_data_by_params ,get_arithmetic_operations
-from mto_app.models import (RouteDetails,CCRMaster,DailyWorkingCalendar,OrderData, OrderItemDetails,CCRItemTypeMapping, DBRSettings)
+from mto_app.models import (RouteDetails,CCRMaster,DailyWorkingCalendar,OrderData, OrderItemDetails,CCRItemTypeMapping, ReportConfiguration)
 from datetime import date,datetime
 import logging
 from mto_app.utils import FutureOrderLoadChartEnum
@@ -200,6 +200,9 @@ class FutureOrderLoadChartAPIView(APIView):
             
             # generating the data based on the view type i.e daily , weekly , monthly
             date_df =  self.generate_view_type(date_df , view)
+            if isinstance(date_df, str):
+                return api_response(msg = date_df, status_code=status.HTTP_400_BAD_REQUEST)
+
             if date_df is None:
                 return api_response(msg = "Error in generating the view type", status_code=status.HTTP_400_BAD_REQUEST)
             
@@ -314,7 +317,11 @@ class FutureOrderLoadChartAPIView(APIView):
 
     def generate_view_type(self , date_df : pd.DataFrame,view):
         try:
-            # generation of the data based on the view i.e daily , weekly , monthly
+            report_configuration = ReportConfiguration.objects.filter(report_name=FutureOrderLoadChartEnum.FutureOrderLoadWeekEndDay.value).first()
+            if report_configuration and report_configuration.flag:
+                week_end = report_configuration.flag
+            else:
+                return "Please configure the week end day in Report Configuration for Future Order Load Week"
             df = pd.DataFrame()
             date_df['load'] = date_df['load'].astype(float)
             if view == FutureOrderLoadChartEnum.daily.value:
@@ -329,7 +336,7 @@ class FutureOrderLoadChartAPIView(APIView):
                     .groupby(
                         [
                             "ccr",
-                            pd.Grouper(key="date", freq="W-SUN") 
+                            pd.Grouper(key="date", freq=f"W-{week_end}") 
                         ],
                         as_index=False
                     ).agg({

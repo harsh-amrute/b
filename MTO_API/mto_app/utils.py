@@ -126,3 +126,4 @@ class FutureOrderLoadChartEnum(Enum):
     White = "white"
     PendingCCRQty = 1
     LoadWise = 2
+    FutureOrderLoadWeekEndDay = 'FutureOrderLoadWeekEndDay'
