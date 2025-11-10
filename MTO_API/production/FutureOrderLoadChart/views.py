@@ -200,6 +200,9 @@ class FutureOrderLoadChartAPIView(APIView):
             
             # generating the data based on the view type i.e daily , weekly , monthly
             date_df =  self.generate_view_type(date_df , view)
+            if isinstance(date_df, str):
+                return api_response(msg = date_df, status_code=status.HTTP_400_BAD_REQUEST)
+
             if date_df is None:
                 return api_response(msg = "Error in generating the view type", status_code=status.HTTP_400_BAD_REQUEST)
             
@@ -318,7 +321,7 @@ class FutureOrderLoadChartAPIView(APIView):
             if report_configuration and report_configuration.flag:
                 week_end = report_configuration.flag
             else:
-                week_end = 'MON'
+                return "Please configure the week end day in Report Configuration for Future Order Load Week"
             df = pd.DataFrame()
             date_df['load'] = date_df['load'].astype(float)
             if view == FutureOrderLoadChartEnum.daily.value:
