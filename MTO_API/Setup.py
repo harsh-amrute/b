@@ -8,6 +8,7 @@ VENV_DIR = "venv"
 WHEELS_DIR = "local_wheels"
 REQUIREMENTS_FILE = "requirements.txt"
 MANAGE_PY_FILE = "manage.py"
+BUILD_EXE = "build_exe.py"
 # ---------------------
 
 def run_command(command, error_message, capture_output=True):
@@ -114,6 +115,15 @@ def print_completion_message():
     else:
         print(f"To activate the virtual environment, run: source {VENV_DIR}/bin/activate")
 
+def run_build_exe(venv_python, build_exe_path):
+    """Runs the build_exe.py script using the virtual environment's Python."""
+    if not build_exe_path.is_file():
+        print(f"--- WARNING: '{BUILD_EXE}' not found. Skipping EXE build step. ---")
+        return
+    
+    print(f"--- Running '{BUILD_EXE}' to build the executable... ---")
+    build_exe_command = [str(venv_python), str(build_exe_path)]
+    run_command(build_exe_command, f"Failed to run '{BUILD_EXE}'.", capture_output=False)
 
 def main():
     """Main function to orchestrate the setup process."""
@@ -122,6 +132,7 @@ def main():
     wheels_path = current_dir / WHEELS_DIR
     requirements_path = current_dir / REQUIREMENTS_FILE
     manage_py_path = current_dir / MANAGE_PY_FILE
+    build_exe_path = current_dir / BUILD_EXE
 
     # Run setup steps sequentially
     perform_pre_flight_checks(requirements_path, wheels_path)
@@ -131,6 +142,7 @@ def main():
     install_build_dependencies(pip_command_base, wheels_path)
     install_requirements_from_wheels(pip_command_base, wheels_path, requirements_path)
     run_django_migrations(venv_python, manage_py_path)
+    run_build_exe(venv_python, build_exe_path)
     print_completion_message()
 
 if __name__ == "__main__":

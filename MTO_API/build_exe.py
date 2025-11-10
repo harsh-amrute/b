@@ -34,11 +34,15 @@ if shortcut_path.exists():
     shortcut_path.unlink()
 
 # Step 3: Define the PyInstaller command
-pyinstaller_cmd = f'pyinstaller --onefile --windowed --icon=Favicon_White.ico --name={exe_name} {script_name}'
+subprocess.run([
+    sys.executable, "-m", "PyInstaller",
+    "--onefile",
+    "--windowed",
+    "--icon=Favicon_White.ico",
+    f"--name={exe_name}",
+    script_name
+], check=True)
 
-# Step 4: Run the PyInstaller command
-print("Building EXE...")
-subprocess.run(pyinstaller_cmd, shell=True, check=True)
 
 # Step 5: Move the generated EXE to the script's directory
 dist_exe_path = current_dir / "dist" / f"{exe_name}.exe"
