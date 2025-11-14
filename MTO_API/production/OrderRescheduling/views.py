@@ -7,7 +7,7 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, filter_order_data_by_params)
 from django.db.models import Max
-from datetime import datetime , date , date, timedelta
+from datetime import datetime , date , timedelta
 from django.db import transaction
 from mto_app.utils import  eReportName
 from ..Common.views import CreateOverallBMReportView , UpdateOrderWIPDataView , UpdateFOLandSTPL , CalculateAndUpdateBufferPenetration 
