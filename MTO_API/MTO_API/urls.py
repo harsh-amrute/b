@@ -43,4 +43,5 @@ urlpatterns = [
     path('',include('production.urls')),
     path('',include('procurement.urls')),
     path('',include('poogi.urls')),
+    path('',include('scheduler.urls')),
 ]

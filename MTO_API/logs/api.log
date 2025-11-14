@@ -1,9 +1,0 @@
-INFO 2025-06-13 16:32:00 autoreload Watching for file changes with StatReloader
-INFO 2025-06-13 18:40:17 autoreload Watching for file changes with StatReloader
-INFO 2025-06-13 18:41:01 views Fetched MTO Permission Type
-INFO 2025-06-13 18:41:01 views Fetched MTO Permission Details
-INFO 2025-06-13 18:41:02 basehttp "GET /GetMTOPermissionDetails/ HTTP/1.1" 200 29678
-INFO 2025-06-13 18:41:02 views Fetched MTO Permission Type
-INFO 2025-06-13 18:41:02 views Fetched MTO Permission Details
-INFO 2025-06-13 18:41:02 basehttp "GET /GetMTOPermissionDetails/ HTTP/1.1" 200 29678
-INFO 2025-06-13 18:41:03 basehttp "GET /GetAllReportData/ HTTP/1.1" 200 2033

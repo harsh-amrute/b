@@ -7,7 +7,7 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, filter_order_data_by_params)
 from django.db.models import Max
-from datetime import datetime , date, timedelta
+from datetime import datetime , date , date, timedelta
 from django.db import transaction
 from mto_app.utils import  eReportName
 from ..Common.views import CreateOverallBMReportView , UpdateOrderWIPDataView , UpdateFOLandSTPL , CalculateAndUpdateBufferPenetration 
@@ -105,7 +105,7 @@ class UpdateOrderDueDateView(APIView):
                     order.bpp = None
                     order.pre_order_buffer_size = None
                     order.post_order_buffer_size = None
-                    order.is_rm_released = auto_release
+                    order.is_rm_released = False
                     order.is_line_finished =  False
                     order.computed_dd = None
                     order.scheduled_on = None
@@ -226,10 +226,10 @@ class UpdateOrderDueDateView(APIView):
                     order.post_order_buffer_size = 0
                     order.delay_days = 0
                     order.due_date = requestData['dd']
-                    order.is_rm_released = auto_release
                     order.is_line_finished = False
                     order.delay_days = 0
-                    if auto_release and proc_buff_date_data['working_date'] == date.today():
+                    if auto_release and prod_buff_date_data['working_date']==date.today():
+                        order.is_rm_released = True
                         order.actual_released_date = prod_buff_date_data['working_date']
                     
                     orders_to_update.append(order)

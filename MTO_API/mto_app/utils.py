@@ -17,6 +17,7 @@ class DBR_Settings(StrEnum):
     close_orders_from_ui  = 'CloseOrdersFromUI'
     is_data_permission_enabled = 'IsDataPermissionEnabled'
     bom_component_allocation_type = 'BOM_Component_Allocation_Type'
+    order_load_operator = 'OLOperator'
 
 class Report_Configurations(StrEnum):
     OT_failed_difference_range = 'OTFailedDifferenceRange',
@@ -90,6 +91,7 @@ class ePageName(Enum):
     PROD_DEPT_WISE_BM_REPORT = "Prod_Dept_Wise_BM_Report"
     POOGI_TREND_OF_FAILURE_REASONS = "Poogi_Trend_Of_Failure_Reasons"
     POOGI_TOP_FAILURE_REASONS = "Poogi_Top_Failure_Reasons"
+    FUTURE_ORDER_LOAD_CHART = "Future_Order_Load_Chart"
 
 class AttributeTypes(Enum):
     Customer = 'customer'
@@ -109,3 +111,19 @@ class Attribute_types_column_mapping(Enum):
 
 class HorizonEnum(Enum):
     default_horizon = 90
+
+class FutureOrderLoadChartEnum(Enum):
+    daily = 'daily'
+    weekly = 'weekly'
+    monthly = 'monthly'
+    NotScheduleBeyondFOLHorizon = 'BFH'
+    AllNotSchedule = 'ANS'
+    PastScheduling = 'Past Scheduling'
+    WithinScheduling = 'Within Scheduling'
+    BeyondScheduling = 'Beyond Scheduling'
+    Red  = "red"
+    Grey = "gray"
+    White = "white"
+    PendingCCRQty = 1
+    LoadWise = 2
+    FutureOrderLoadWeekEndDay = 'FutureOrderLoadWeekEndDay'

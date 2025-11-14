@@ -163,8 +163,13 @@ class GetFilterDataView(APIView):
         ],
         responses={200: 'Success', 404: 'Not Found'}
     )
-
     def get(self, request, format=None):
+        return self.get_filter_data(request, format=None)
+    
+    def post(self, request, format=None):
+        return self.get_filter_data(request, format=None)
+        
+    def get_filter_data(self, request, format=None):
         try:
             page_name = request.GET.get('page_name')
             release_date = request.GET.get('release_date')

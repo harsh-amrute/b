@@ -102,6 +102,15 @@ class Command(BaseCommand):
                             "range3": {"low": 8, "high": 15},
                             "range4": {"low": 16, "high": 30}
                         }
+                    },
+                    {
+                        "report_name" : "FutureOrderLoadWeekEndDay",
+                        "flag" : "MON",
+                        "start" : 0,
+                        "end" : 0,
+                        "desc" : "Future Order Load flag for configurable week end day and the day should follow the nomenclature MON,TUE,WED,THU,FRI,SAT,SUN",
+                        "colors" : "",
+                        "json_value" : None
                     }
                 ]
 

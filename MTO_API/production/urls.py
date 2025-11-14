@@ -17,6 +17,7 @@ from .OrderBalance.views import GetOrderBalanceView
 from .DRM.views import DynamicReleaseView,UpdateDynamicReleaseOrderView , CalculateFOLBasedDueDateView
 from .FullKitAssignment.views import (FullKitOnSimulationView, StockAllocationOnSimulationView ,GetFullKitAssignmentDataWithGraphView,ResetOrderView,
 ExcludeOrdersForFullkitAssignmentView)
+from .FutureOrderLoadChart.views import (FutureOrderLoadCCRFOLHorizonDateView ,FutureOrderLoadChartAPIView)
 
 urlpatterns = [
     path('getEnquiryResponseData/', EnquiryResponseView.as_view(), name='Get Enquiry Response Data'),
@@ -55,5 +56,7 @@ urlpatterns = [
     path('UpdateFullkitOnSimulation/',FullKitOnSimulationView.as_view(),name='Update fullkit data on simulation'),
     path('updateBMReportOrders/',UpdateBMReportOrdersView.as_view(),name='mark BM report orders closed or open'),
     path('GetFOLBasedDueDate/',CalculateFOLBasedDueDateView.as_view(),name='Get FOL based due date'),
+    path('getFutureOrderLoadCCRFOLHorizonDate/',FutureOrderLoadCCRFOLHorizonDateView.as_view(),name='Get Future Order Load CCR FOL Horizon Date'),
+    path('getFutureOrderLoadChartData/',FutureOrderLoadChartAPIView.as_view(),name='Get Future Order Load Chart Data'),   
     path('getHolidaysForMaxFolCCROfOrder/',GetHolidaysForMaxFolCCROfOrder.as_view(),name='Get holidays for max FOL CCR of order'),
 ]
