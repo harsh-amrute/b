@@ -410,7 +410,7 @@ class GetHolidaysForMaxFolCCROfOrder(APIView):
             if not line_ccr_details:
                 return api_response(error=f"No CCR details found for order {order_key}", status_code=status.HTTP_404_NOT_FOUND)
             order_ccr_fol_data = FOL_Data.objects.filter(ccr_id__in = line_ccr_details).values('ccr_id','fol_in_days')
-            logger.info('Fetched Fetched FOL Data for CCRs of order')
+            logger.info('Fetched FOL Data for CCRs of order')
             max_fol_in_days = order_ccr_fol_data.aggregate(Max('fol_in_days'))['fol_in_days__max']
             logger.info('Max FOL calculated')
             ccr_with_max_fol = order_ccr_fol_data.filter(fol_in_days=max_fol_in_days).first()
