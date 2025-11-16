@@ -7,10 +7,11 @@ from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, filter_order_data_by_params)
 from django.db.models import Max
-from datetime import datetime , date
+from datetime import datetime , date , timedelta
 from django.db import transaction
 from mto_app.utils import  eReportName
 from ..Common.views import CreateOverallBMReportView , UpdateOrderWIPDataView , UpdateFOLandSTPL , CalculateAndUpdateBufferPenetration 
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -383,3 +384,53 @@ class GetOrderReschedulingDataView(APIView):
         except Exception as ex:
             logger.error(f"Exception occurred in Get Order Rescheduling Data Response : {str(ex)}")
             return api_response(error=f"Object does not exist GetOrderReschedulingDataView : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
+
+
+class GetHolidaysForMaxFolCCROfOrder(APIView):
+    @swagger_auto_schema(
+        operation_description="Get holidays for Max FOL CCR of an order",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'ok': openapi.Schema(type=openapi.TYPE_STRING, description='Order Key')
+            },
+            required=['ok']
+        ),
+        responses={
+            200: openapi.Response(description="Successful response"),
+            404: openapi.Response(description="No data Found"),
+            400: openapi.Response(description="Bad Request"),
+        }
+    )
+    def post(self , request):
+        try:
+            order_key = request.data.get('ok')
+            line_ccr_details = LineCCRDetails.objects.filter(order = order_key).values_list('ccr_id')
+            logger.info('Fetched CCR ids for order from LineCCR Details table')
+            if not line_ccr_details:
+                return api_response(error=f"No CCR details found for order {order_key}", status_code=status.HTTP_404_NOT_FOUND)
+            order_ccr_fol_data = FOL_Data.objects.filter(ccr_id__in = line_ccr_details).values('ccr_id','fol_in_days')
+            logger.info('Fetched FOL Data for CCRs of order')
+            max_fol_in_days = order_ccr_fol_data.aggregate(Max('fol_in_days'))['fol_in_days__max']
+            logger.info('Max FOL calculated')
+            ccr_with_max_fol = order_ccr_fol_data.filter(fol_in_days=max_fol_in_days).first()
+            logger.info('Get CCR with max FOL')
+            if not ccr_with_max_fol:
+                return api_response(error=f"No FOL data found for CCRs of order {order_key}", status_code=status.HTTP_404_NOT_FOUND)
+            daily_working_calendar = DailyWorkingCalendar.objects.filter(ccr_id = ccr_with_max_fol['ccr_id'] , working_date__gte = date.today()).values('working_date'
+                                        ,'ccr_id','lno')
+            from_date = date.today()
+            to_date = from_date + timedelta(days=365)
+            date_range = pd.date_range(start=from_date, end=to_date, freq="D")
+            date_df = pd.DataFrame({'date': date_range})
+            working_calendar_df = pd.DataFrame(list(daily_working_calendar))
+            working_calendar_df['working_date'] = pd.to_datetime(working_calendar_df['working_date'])
+            date_df['date'] = pd.to_datetime(date_df['date'])
+            merged_df = pd.merge(date_df, working_calendar_df, left_on='date', right_on='working_date', how='left', indicator=True)
+            holidays_df = merged_df[merged_df['_merge'] == 'left_only']
+            holidays_list = holidays_df['date'].dt.date.tolist()
+            logger.info('Holidays for Max FOL CCR calculated')
+            return api_response(data = {'holidays': holidays_list}, msg='Holidays for Max FOL CCR fetched successfully', status_code=status.HTTP_200_OK)
+        except Exception as ex:
+            logger.error(f"Exception occurred in Get Holidays For Max Fol CCR Of Order : {str(ex)}")
+            return api_response(error=f"Object does not exist GetHolidaysForMaxFolCCROfOrder : {str(ex)}", status_code=status.HTTP_400_BAD_REQUEST)
