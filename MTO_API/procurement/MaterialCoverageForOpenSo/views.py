@@ -4,7 +4,7 @@ from rest_framework import status
 from mto_app.common.commonfunctions import  CustomExcelExport
 from mto_app.models import ( ProjectionOrder, BOMDetail, BatchwiseComponentAllocation , ProjectionOrderDetails, 
  EcoStock, ReportConfiguration , ItemMaster ,OrderData, KitAllocation )
-from mto_app.common.commonfunctions import (api_response , fetch_leaf_nodes,get_item_batchsize,filter_order_data_by_params, 
+from mto_app.common.commonfunctions import (api_response , fetch_leaf_nodes_with_plant, get_item_batchsize,filter_order_data_by_params, 
  GetUserDetails, DataPermissionFilterForOrderData ,
  is_batchwise_allocation,get_order_information , get_pagewise_data , MTOPagination , from_queryset_to_polars_df)
 from drf_yasg.utils import swagger_auto_schema
@@ -88,19 +88,22 @@ class GetOpenSOSummaryDataView(APIView):
                 'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty' , 'projection_order_code__quantity' , 'projection_order_code__dispatch_quantity'
             ])
             # Call the common function to fetch leaf nodes
-            leaf_item_codes = fetch_leaf_nodes()
+            leaf_item_codes = fetch_leaf_nodes_with_plant()
 
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
-                query , item_code__in = leaf_item_codes
-            ).values('order_id', 'line_item', 'item_code','order_remaining','order_qty')
+                query
+            ).values('order_id', 'line_item', 'item_code','order_remaining','order_qty','plant_code')
             logger.info("Fetched Batchwise Component Allocations data")
 
             batchwise_component_allocations_df = pd.DataFrame(list(batchwise_component_allocations), columns = [
-                'order_id', 'line_item', 'item_code','order_remaining','order_qty'
+                'order_id', 'line_item', 'item_code','order_remaining','order_qty','plant_code'
             ])
 
-            batchwise_component_allocations_df = batchwise_component_allocations_df[batchwise_component_allocations_df['item_code'].isin(leaf_item_codes)]
+            # Get orders from batchwise_component_allocation which have leaf_item_codes as components
+            batchwise_component_allocations_df = batchwise_component_allocations_df.merge(leaf_item_codes, left_on=['item_code','plant_code'], right_on=['component_item_code','plant_code'], how='inner').drop(columns=['component_item_code']).reset_index(drop=True)
+
+            # batchwise_component_allocations_df = batchwise_component_allocations_df[batchwise_component_allocations_df['item_code'].isin(leaf_item_codes)]
 
             allocation_data = batchwise_component_allocations_df.groupby(['order_id','line_item']).agg({
                 "order_qty" : "sum",
@@ -123,11 +126,14 @@ class GetOpenSOSummaryDataView(APIView):
 
             kit_choices = ['NK','FK','PK']
 
+            orders_df = orders_df.merge(allocation_data , how = 'inner' , left_on = ['order_id','line_id'] , right_on=['order_id','line_item'] , suffixes=('','_batchwise'))
+            filtered_query = Q()
+            for _ , row in orders_df.iterrows():
+                filtered_query |= Q(order_id = row['order_id'] ,line_item = row['line_id'])
             if batchwise_allocation_flag:
-                orders_df = orders_df.merge(allocation_data , how = 'left' , left_on = ['order_id','line_id'] , right_on=['order_id','line_item'] , suffixes=('','_batchwise'))
                 kit_conditions = [(orders_df['order_qty_sum'] == orders_df['order_remaining_sum']) , (orders_df['order_remaining_sum'] == 0 ), (orders_df['order_qty_sum'] > orders_df['order_remaining_sum']) & (orders_df['order_remaining_sum'] > 0)]
             else:
-                kit_allocation_data = KitAllocation.objects.filter(query).values('order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits')
+                kit_allocation_data = KitAllocation.objects.filter(filtered_query).values('order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits')
                 kit_allocation_data_df = pd.DataFrame(list(kit_allocation_data))
                 orders_df['bom_level'] = 0
                 orders_df = orders_df.merge(kit_allocation_data_df, left_on=['order_id','line_id','plant_code','bom_level'], right_on=['order_id','line_item','plant_code','bom_level'], how = 'left' , suffixes=('','_kit'))
@@ -688,20 +694,22 @@ class GetOpenSODetailsView(APIView):
 
             
             # Call the common function to fetch leaf nodes
-            leaf_item_codes = fetch_leaf_nodes()
+            leaf_item_codes = fetch_leaf_nodes_with_plant(polars=True)
 
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
-                query , item_code__in = leaf_item_codes
-            ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','order_remaining','purchase_gap','item_srl_no')
+                query
+            ).values('order_id', 'line_item', 'item_code','plant_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','order_remaining','purchase_gap','item_srl_no')
             logger.info("Fetched Batchwise Component Allocations data")
             
             # fetched the batchwise data in the dataframe
             allocation_dict_df = from_queryset_to_polars_df(batchwise_component_allocations,[
                 'order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code'
-                ,'order_remaining','purchase_gap','item_srl_no'
+                ,'order_remaining','purchase_gap','item_srl_no','plant_code'
             ])
 
+            # Get all orders from batchwise_component_allocation which have component as leaf nodes
+            allocation_dict_df = allocation_dict_df.join(leaf_item_codes,left_on=['item_code','plant_code'], right_on=['component_item_code','plant_code'], how='inner')
             allocation_dict_df = allocation_dict_df.with_row_count(name="row_nr")
             allocation_dict_df = allocation_dict_df.with_columns(
             (pl.col('stock_on_hand') + pl.col('stock_in_qc') + pl.col('stock_in_transit')).alias('rmall')
@@ -749,16 +757,17 @@ class GetOpenSODetailsView(APIView):
             allocation_dict_df = allocation_dict_df.join(item_descriptions_and_attributes_df, left_on='item_code', right_on='item_code', how='left')            
 
             # Fetch all necessary BOMDetail objects in a single query
-            bom_details = BOMDetail.objects.filter(component_item_code__in=leaf_item_codes).annotate(srl_no = Concat(
+            bom_details = BOMDetail.objects.annotate(srl_no = Concat(
                 Cast('bom_srl_no', CharField()),
                 Value('_'),
                 Cast('item_srl_no', CharField())
             )).values(
-                'component_item_code', 'bom_srl_no__parent_item_code', 'component_qty','srl_no'
+                'component_item_code', 'bom_srl_no__parent_item_code', 'component_qty','srl_no','bom_srl_no__plant_code'
             )
             logger.info("Fetched BOMDetail data")
 
-            bom_detail_dict = from_queryset_to_polars_df(bom_details,['component_item_code', 'bom_srl_no__parent_item_code', 'component_qty','srl_no'])
+            bom_detail_dict = from_queryset_to_polars_df(bom_details,['component_item_code', 'bom_srl_no__parent_item_code', 'component_qty','srl_no','bom_srl_no__plant_code']).rename({'bom_srl_no__plant_code':'plant_code'})
+            bom_detail_dict = bom_detail_dict.join(leaf_item_codes, on=['component_item_code','plant_code'], how='inner')
             
 
             # getting the component qty such that full kit can be calculated
@@ -843,14 +852,13 @@ class GetOpenSODetailsView(APIView):
             if not export_param:
                 record_count , nop = get_order_information(orders_df, page , page_size)
                 orders_df = get_pagewise_data(orders_df , page , page_size)
-            
             eco_stock_data = EcoStock.objects.filter(
-                item_code__in=leaf_item_codes,
                 type__in=['StockInHand', 'StockInQC', 'StockInTransit']
-            ).values('item_code','plant_code').annotate(eco_total_qty=Sum('quantity'))
+            ).prefetch_related('plant_code').values('item_code','plant_code__plant_code','plant_code').annotate(eco_total_qty=Sum('quantity')).values('item_code','plant_code','plant_code__plant_code')
             logger.info("Fetched EcoStock data")
 
-            eco_stock_dict = from_queryset_to_polars_df(eco_stock_data,['item_code','plant_code','eco_total_qty'])
+            eco_stock_dict = from_queryset_to_polars_df(eco_stock_data,['item_code','plant_code','eco_total_qty','plant_code__plant_code'])
+            eco_stock_dict = eco_stock_dict.join(leaf_item_codes, left_on=['item_code','plant_code__plant_code'],right_on=['component_item_code','plant_code'],how='inner')
             allocation_dict_df = allocation_dict_df.join(orders_df , left_on = ['order_id','line_item'], right_on=['order_id','line_id'] , how='left')
             allocation_dict_df = allocation_dict_df.join(eco_stock_dict, left_on = ['item_code','plant__plant_id'],right_on=['item_code','plant_code'],how = 'left')
             allocation_dict_df = allocation_dict_df.with_columns(pl.col('eco_total_qty').fill_null(0).alias('rma'))
