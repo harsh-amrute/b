@@ -27,7 +27,7 @@ from django.db.models import Sum
 import operator
 import uuid
 from django.utils.timezone import now
-
+import polars as pl
 logger = logging.getLogger(__name__)
 
 conditional_operators = {
@@ -72,6 +72,25 @@ def api_response(data=None, msg=None, error=None, status_code=status.HTTP_200_OK
     
     return Response(response_content, status=status_code)
 
+# Temp fetch_leaf_nodes function for testing
+def temp_fetch_leaf_nodes(order_item_code = None, polars=False):
+    bom_header = BOMHeader.objects.values('parent_item_code','plant_code','bom_srl_no')
+    bom_header_df = pd.DataFrame(bom_header)
+    bom_detail = BOMDetail.objects.values('component_item_code','bom_srl_no','bom_srl_no__plant_code')
+    bom_detail_plant_df = pd.DataFrame(bom_detail)
+    filtered_bom_details = pd.merge(bom_detail_plant_df, bom_header_df[['parent_item_code','plant_code']], how='left', left_on=['component_item_code','bom_srl_no__plant_code'], right_on = ['parent_item_code','plant_code'], indicator=True)
+    filtered_bom_details = filtered_bom_details.query('_merge=="left_only"')[['component_item_code','bom_srl_no__plant_code']].rename(columns={'bom_srl_no__plant_code':'plant_code'}).drop_duplicates().reset_index(drop=True)
+    # filtered_bom_details_list = list(filtered_bom_details.values())
+    # component_item_codes = {detail['component_item_code'] for _,detail in filtered_bom_details.iterrows()}
+    logger.info("Fetched leaf nodes from BOMDetail")
+    if not filtered_bom_details.empty:
+        if polars:
+            return pl.from_pandas(filtered_bom_details)
+        return filtered_bom_details
+    if polars:
+        schema = {'component_item_code': pl.String, 'plant_code': pl.String}
+        return pl.DataFrame({}, schema=schema)
+    return pd.DataFrame(columns=['component_item_code','plant_code'])
 
 #common function to fetch leaf nodes from BOMDetail
 def fetch_leaf_nodes(order_item_code = None):
