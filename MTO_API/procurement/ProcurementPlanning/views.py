@@ -92,7 +92,7 @@ class ProcurementPlanningView(APIView):
             if release_date:
                 filters |= Q(
                     vf_order_type=eVFOrderType.MTO.value,
-                    actual_released_date__lte=release_date
+                    planned_release_date__lte=release_date
             )
             orders = OrderData.objects.filter(filters).values_list('order_id', 'line_id',
                 'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
