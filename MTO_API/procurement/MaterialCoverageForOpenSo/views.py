@@ -4,7 +4,7 @@ from rest_framework import status
 from mto_app.common.commonfunctions import  CustomExcelExport
 from mto_app.models import ( ProjectionOrder, BOMDetail, BatchwiseComponentAllocation , ProjectionOrderDetails, 
  EcoStock, ReportConfiguration , ItemMaster ,OrderData, KitAllocation )
-from mto_app.common.commonfunctions import (api_response , temp_fetch_leaf_nodes,get_item_batchsize,filter_order_data_by_params, 
+from mto_app.common.commonfunctions import (api_response , fetch_leaf_nodes_with_plant, get_item_batchsize,filter_order_data_by_params, 
  GetUserDetails, DataPermissionFilterForOrderData ,
  is_batchwise_allocation,get_order_information , get_pagewise_data , MTOPagination , from_queryset_to_polars_df)
 from drf_yasg.utils import swagger_auto_schema
@@ -88,7 +88,7 @@ class GetOpenSOSummaryDataView(APIView):
                 'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty' , 'projection_order_code__quantity' , 'projection_order_code__dispatch_quantity'
             ])
             # Call the common function to fetch leaf nodes
-            leaf_item_codes = temp_fetch_leaf_nodes()
+            leaf_item_codes = fetch_leaf_nodes_with_plant()
 
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
@@ -694,7 +694,7 @@ class GetOpenSODetailsView(APIView):
 
             
             # Call the common function to fetch leaf nodes
-            leaf_item_codes = temp_fetch_leaf_nodes(polars=True)
+            leaf_item_codes = fetch_leaf_nodes_with_plant(polars=True)
 
             # Fetch data from BatchwiseComponentAllocation
             batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
@@ -854,7 +854,7 @@ class GetOpenSODetailsView(APIView):
                 orders_df = get_pagewise_data(orders_df , page , page_size)
             eco_stock_data = EcoStock.objects.filter(
                 type__in=['StockInHand', 'StockInQC', 'StockInTransit']
-            ).prefetch_related('plant_code__plant_code').values('item_code','plant_code__plant_code','plant_code').annotate(eco_total_qty=Sum('quantity')).values('item_code','plant_code','plant_code__plant_code')
+            ).prefetch_related('plant_code').values('item_code','plant_code__plant_code','plant_code').annotate(eco_total_qty=Sum('quantity')).values('item_code','plant_code','plant_code__plant_code')
             logger.info("Fetched EcoStock data")
 
             eco_stock_dict = from_queryset_to_polars_df(eco_stock_data,['item_code','plant_code','eco_total_qty','plant_code__plant_code'])

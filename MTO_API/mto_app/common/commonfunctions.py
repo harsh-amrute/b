@@ -73,15 +73,13 @@ def api_response(data=None, msg=None, error=None, status_code=status.HTTP_200_OK
     return Response(response_content, status=status_code)
 
 # Temp fetch_leaf_nodes function for testing
-def temp_fetch_leaf_nodes(order_item_code = None, polars=False):
+def fetch_leaf_nodes_with_plant(order_item_code = None, polars=False):
     bom_header = BOMHeader.objects.values('parent_item_code','plant_code','bom_srl_no')
     bom_header_df = pd.DataFrame(bom_header)
     bom_detail = BOMDetail.objects.values('component_item_code','bom_srl_no','bom_srl_no__plant_code')
     bom_detail_plant_df = pd.DataFrame(bom_detail)
     filtered_bom_details = pd.merge(bom_detail_plant_df, bom_header_df[['parent_item_code','plant_code']], how='left', left_on=['component_item_code','bom_srl_no__plant_code'], right_on = ['parent_item_code','plant_code'], indicator=True)
     filtered_bom_details = filtered_bom_details.query('_merge=="left_only"')[['component_item_code','bom_srl_no__plant_code']].rename(columns={'bom_srl_no__plant_code':'plant_code'}).drop_duplicates().reset_index(drop=True)
-    # filtered_bom_details_list = list(filtered_bom_details.values())
-    # component_item_codes = {detail['component_item_code'] for _,detail in filtered_bom_details.iterrows()}
     logger.info("Fetched leaf nodes from BOMDetail")
     if not filtered_bom_details.empty:
         if polars:
