@@ -128,7 +128,7 @@ class GetOpenSOSummaryDataView(APIView):
 
             orders_df = orders_df.merge(allocation_data , how = 'inner' , left_on = ['order_id','line_id'] , right_on=['order_id','line_item'] , suffixes=('','_batchwise'))
             filtered_query = Q()
-            for idx , row in orders_df.iterrows():
+            for _ , row in orders_df.iterrows():
                 filtered_query |= Q(order_id = row['order_id'] ,line_item = row['line_id'])
             if batchwise_allocation_flag:
                 kit_conditions = [(orders_df['order_qty_sum'] == orders_df['order_remaining_sum']) , (orders_df['order_remaining_sum'] == 0 ), (orders_df['order_qty_sum'] > orders_df['order_remaining_sum']) & (orders_df['order_remaining_sum'] > 0)]
