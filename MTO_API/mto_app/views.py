@@ -21,6 +21,8 @@ from collections import defaultdict
 from datetime import date
 import bisect
 import math
+import zipfile
+import tempfile
 
 logger = logging.getLogger(__name__)
 
@@ -425,10 +427,9 @@ class GetFilterDataView(APIView):
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST) 
         
         
-
 class GetAllReportDataView(APIView):
     @swagger_auto_schema(
-        operation_description="Get all report details data",
+        operation_description="Get all report file names from Downloads folder",
         responses={
             200: openapi.Response(description="ok"),
             404: openapi.Response(description="No Record Found"),
@@ -437,20 +438,45 @@ class GetAllReportDataView(APIView):
     )
     def get(self, request):
         try:
-            reports_path = "Downloads\ReportPaths.json"
-            with open(reports_path, 'r') as file:
-                json_file = file.read()
-                report_data = json.loads(json_file)
-            if report_data is not None:
-                return api_response(data = report_data,msg="Report data has been fetched successfully",status_code=status.HTTP_200_OK)
+            folder_path = "Downloads"   # Folder location
+
+            if not os.path.exists(folder_path):
+                return api_response(
+                    msg="No files exist",
+                    status_code=status.HTTP_404_NOT_FOUND
+                )
+            files = os.listdir(folder_path)     # Get all files
+            files = [f for f in files if os.path.isfile(os.path.join(folder_path, f))]
+
+            if not files:
+                return api_response(
+                    msg="No files found",
+                    status_code=status.HTTP_404_NOT_FOUND
+                )
+
+            return api_response(
+                data=files,
+                msg="File names fetched successfully",
+                status_code=status.HTTP_200_OK
+            )
+
         except Exception as e:
-            return api_response(msg=f'An exception has occurred in getting all report data due to {str(e)}',status_code=status.HTTP_400_BAD_REQUEST)
+            return api_response(
+                msg=f'Error while listing files: {str(e)}',
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
             
 class DownloadReportFileView(APIView):
+
     @swagger_auto_schema(
-        operation_description="Download report data",
+        operation_description="Download a file from Downloads directory as a ZIP (download name will be basename.zip)",
         manual_parameters=[
-            openapi.Parameter('report_name', openapi.IN_QUERY, description="Report Name to download file", type=openapi.TYPE_STRING)
+            openapi.Parameter(
+                'report_name',
+                openapi.IN_QUERY,
+                description="Name of the file inside Downloads folder (with extension)",
+                type=openapi.TYPE_STRING
+            )
         ],
         responses={
             200: openapi.Response(description="File downloaded successfully"),
@@ -461,40 +487,48 @@ class DownloadReportFileView(APIView):
     def get(self, request):
         try:
             report_name = request.GET.get('report_name')
-
             if not report_name:
                 return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            reports_path = "Downloads/ReportPaths.json"
-            logger.info("Reports path details loaded")
+            downloads_dir = "Downloads"
+            file_path = os.path.join(downloads_dir, report_name)
 
-            with open(reports_path, 'rb') as file:
-                report_data = json.load(file)            
-            if report_data and report_name in report_data:
-                current_report = report_data[report_name]
-                file_name = current_report.get("downloadName")
-                file_path = current_report.get("path")
+            if not os.path.exists(file_path) or not os.path.isfile(file_path):
+                return api_response(msg="File not found with the given report name", status_code=status.HTTP_404_NOT_FOUND)
 
-                if os.path.exists(file_path):
-                    file_bytes = open(file_path, 'rb')
-                    content_type = current_report.get("fileType", 'application/octet-stream')
-                    if file_name.endswith('.zip'):
-                        content_type = 'application/zip'
-                    response = FileResponse(file_bytes, content_type=content_type)
-                    response['Content-Disposition'] = f'attachment; filename="{file_name}"'
-                    logger.info("File has been attached to the headers of the repsonse")
+            base_name = os.path.splitext(report_name)[0]  
+            download_zip_name = f"{base_name}.zip"
 
-                    return response
-                else:
-                    logger.info("File with the given report name is not found")
-                    return api_response(msg="File not found for the given report name", status_code=status.HTTP_404_NOT_FOUND)
-            else:
-                return api_response(msg = "File not found", status_code=status.HTTP_404_NOT_FOUND)
+            temp_zip = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+            zip_path = temp_zip.name
+            temp_zip.close()
+
+            with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                zipf.write(file_path, arcname=report_name)
+
+            zip_file = open(zip_path, 'rb')
+            response = FileResponse(zip_file, content_type="application/zip")
+            response['Content-Disposition'] = f'attachment; filename="{download_zip_name}"'
+
+            original_close = response.close
+
+            def cleanup():
+                try:
+                    zip_file.close()
+                except Exception:
+                    pass
+                try:
+                    os.unlink(zip_path)
+                except Exception:
+                    pass
+                original_close()
+
+            response.close = cleanup
+
+            return response
 
         except Exception as e:
-            logging.error(f"An exception occurred: {str(e)}")
-            return api_response(msg =f'An exception occurred: {str(e)}', status_code=status.HTTP_400_BAD_REQUEST)
-
+            return api_response(msg=f"An exception occurred: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
 class GetAllPermission(APIView):
     def get(self, request):
