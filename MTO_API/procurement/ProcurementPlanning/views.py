@@ -86,7 +86,10 @@ class ProcurementPlanningView(APIView):
             logger.info(f"Received GET request with releaseDate: {release_date}")
 
             show_all_items_flag = DBRSettings.objects.filter(flag='showAllItems').values_list('value', flat=True).first()
-            show_all_items_flag = bool(int(show_all_items_flag))
+            if show_all_items_flag is None:
+                show_all_items_flag = False  
+            else:
+                show_all_items_flag = bool(int(show_all_items_flag))
 
             product_permissions,location_permissions,is_admin = GetUserDetails(data)
             logger.info('Permission data is fetched from the payload')
@@ -207,6 +210,11 @@ class ProcurementPlanningView(APIView):
                     rm_object["sit"] = total_sit if total_sit else 0
                     rm_object["tsfs"] = total_soh if total_soh else 0
                     rm_object['gap'] = rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']
+
+                    # skip those rm's which has total qty zero
+                    if show_all_items_flag is False:
+                        if rm_object["req"] == 0:
+                            continue
 
                     total_orders = sum(color_count.values())
                     if total_orders > 0:
