@@ -122,7 +122,7 @@ class ProcurementPlanningView(APIView):
                 item_codes = list(set(order_related_item_codes))
                 logger.info("Fetched Item codes related to orders")
 
-                leaf_item_codes = fetch_leaf_nodes_with_plant(item_codes)
+                leaf_item_codes = fetch_leaf_nodes_with_plant()
                 logger.info('fetched the leaf item codes for the parent items')
                 # Fetch order_ids from CalculateBOMRequirement table based on final_component_item_codes
                 order_id_mapping = CalculateBOMRequirement.objects.filter(query).values('component_item_code', 'order_id','line_item','plant_code')
