@@ -7,7 +7,7 @@ from mto_app.models import (AdditionalStock, AllocationSequence, BatchwiseProcur
 DBRSettings, MTAStockGITData, MasterItemProductionBatchsize, ProjectionOrder, BOMHeader, BOMDetail, CalculateBOMRequirement, BatchwiseComponentAllocation 
 , ProjectionOrderDetails, PendingOrder, BatchwiseOrderAllocation, EcoStock , ItemMaster ,OrderData, 
 SimulationConfiguration, SimulationHistory)
-from mto_app.common.commonfunctions import (api_response , CustomPagination, fetch_leaf_nodes,get_item_batchsize,filter_order_data_by_params, 
+from mto_app.common.commonfunctions import (api_response , CustomPagination, fetch_leaf_nodes_with_plant, fetch_leaf_nodes,get_item_batchsize,filter_order_data_by_params, 
  sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData )
 from ..serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
@@ -17,6 +17,7 @@ import logging
 from django.db.models import Sum, Q 
 from django.db import transaction
 from mto_app.utils import eReportName, eChildName , eVFOrderType
+import pandas as pd
 
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,11 @@ class ProcurementPlanningView(APIView):
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
 
+            show_all_items_flag = DBRSettings.objects.filter(flag='showAllItems').values_list('value', flat=True).first()
+            if show_all_items_flag is None:
+                show_all_items_flag = False  
+            else:
+                show_all_items_flag = bool(int(show_all_items_flag))
 
             product_permissions,location_permissions,is_admin = GetUserDetails(data)
             logger.info('Permission data is fetched from the payload')
@@ -116,29 +122,18 @@ class ProcurementPlanningView(APIView):
                 item_codes = list(set(order_related_item_codes))
                 logger.info("Fetched Item codes related to orders")
 
-                # Query BOMHeader to find bom_srl_no where parent_item_code matches item_code
-                # bom_entries = BOMHeader.objects.filter(parent_item_code__in=item_codes).values('parent_item_code', 'bom_srl_no')
-                # item_code_to_bom_srl_no = {entry['parent_item_code']: entry['bom_srl_no'] for entry in bom_entries}
-                # logger.info("Fetched BOM entries")
-
-                # # Fetch component_item_code from BOMDetail table based on bom_srl_no
-                # bom_details = BOMDetail.objects.filter(bom_srl_no__in=item_code_to_bom_srl_no.values()).values('bom_srl_no_id', 'component_item_code')
-                # bom_srl_no_to_component_item_code = {}
-                # for detail in bom_details:
-                #     bom_srl_no_to_component_item_code.setdefault(detail['bom_srl_no_id'], []).append(detail['component_item_code'])
-                # logger.info("Fetched BOM details")
-
-                # #Create a list to store component_item_codes not present in BOMHeader table
-                # final_component_item_codes = self.find_component_item_codes(bom_srl_no_to_component_item_code)
-                # logger.info("Fetched Final component item codes")
-                
-                leaf_item_codes = fetch_leaf_nodes(item_codes)
+                leaf_item_codes = fetch_leaf_nodes_with_plant()
                 logger.info('fetched the leaf item codes for the parent items')
                 # Fetch order_ids from CalculateBOMRequirement table based on final_component_item_codes
-                order_id_mapping = CalculateBOMRequirement.objects.filter(query,component_item_code__in=leaf_item_codes).values('component_item_code', 'order_id','line_item')
+                order_id_mapping = CalculateBOMRequirement.objects.filter(query).values('component_item_code', 'order_id','line_item','plant_code')
+                order_id_mapping = pd.DataFrame(order_id_mapping)
+                if show_all_items_flag:
+                    order_id_mapping = leaf_item_codes.merge(order_id_mapping, how='left', on=['component_item_code','plant_code'])
+                else:
+                    order_id_mapping = leaf_item_codes.merge(order_id_mapping, how='inner', on=['component_item_code','plant_code'])
                 component_to_order_map = {}
-                for entry in order_id_mapping:
-                    component_to_order_map.setdefault(entry['component_item_code'], []).append((entry['order_id'], entry['line_item']))
+                for _,entry in order_id_mapping.iterrows():
+                    component_to_order_map.setdefault((entry['component_item_code'], entry['plant_code']), []).append((entry['order_id'], entry['line_item']))
                 logger.info("Fetched Component to order map data")
 
                 # fetch children(order) related details
@@ -149,8 +144,6 @@ class ProcurementPlanningView(APIView):
                                     line_id__in=[line_id for order_id, line_id in all_order_ids]).values('order_id', 'line_id','color',
                                      'due_date', 'actual_released_date', 'bpp' , 'plant__plant_name','vf_order_type')}
                 
-                # tuple_order_ids, tuple_line_item_ids = zip(*all_order_ids) 
-
                 # Step 1 and 2: Fetch projection order IDs associated with the given order ID and line ID directly
                 projection_order_plant_codes = ProjectionOrderDetails.objects.filter(
                     query
@@ -166,22 +159,29 @@ class ProcurementPlanningView(APIView):
                 projection_order_map = {po['order_id']: po for po in ProjectionOrder.objects.filter(order_id__in=projection_order_ids).values('order_id', 'cust_name', 'cust_code')}
                 
                 all_component_allocations = BatchwiseComponentAllocation.objects.filter(
-                    query
-                    ,item_code__in=leaf_item_codes,order_qty__gt = 0).values('order_id', 'item_code', 'line_item', 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining','srl_no','plant_code')
+                    query).values('order_id', 'item_code', 'line_item', 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining','srl_no','plant_code')
                 
                 logger.info("Fetched Batchwise Component Allocations data")
-
+                all_component_allocations_df = pd.DataFrame(all_component_allocations)
+                all_component_allocations_df = all_component_allocations_df.merge(leaf_item_codes,left_on=['item_code','plant_code'], right_on=['component_item_code','plant_code'], how = 'inner').drop(columns=['component_item_code'])
                 component_allocation_map = {}
-                for allocation in all_component_allocations:
-                    component_allocation_map.setdefault((allocation['order_id'], allocation['line_item'], allocation['item_code']), []).append(allocation)
+                for _,allocation in all_component_allocations_df.iterrows() :
+                    component_allocation_map.setdefault((allocation['order_id'], allocation['line_item'], allocation['item_code']), []).append(allocation.to_dict())
                 logger.info("Fetched Component allocation map details")
 
-                pending_orders_map = {po['item_code']: po['order_qty'] for po in PendingOrder.objects.filter(item_code__in=leaf_item_codes, type="Purchase").values('item_code', 'order_qty')}
-                item_master_map = {item['item_code']: item for item in ItemMaster.objects.filter(item_code__in=leaf_item_codes).values('item_code', 'item_description','attributes')}
+                pending_orders = PendingOrder.objects.filter(type="Purchase").values('item_code', 'order_qty', 'plant_code')
+                pending_orders_df = pd.DataFrame(pending_orders, columns = ['item_code', 'order_qty', 'plant_code'])
+                pending_orders_df = pending_orders_df.merge(leaf_item_codes, left_on=['item_code','plant_code'], right_on=['component_item_code','plant_code'], how = 'left').drop(columns=['component_item_code'])
+                pending_orders_map = {}
+                for po in pending_orders_df.itertuples() :
+                    pending_orders_map[po.item_code]= pending_orders_map[po.order_qty]
+                item_master_map = {item['item_code']: item for item in ItemMaster.objects.filter(item_code__in=leaf_item_codes['component_item_code'].drop_duplicates().to_list()).values('item_code', 'item_description','attributes')}
                 bomdetail_map = {bd['component_item_code']: bd['component_uom'] for bd in BOMDetail.objects.filter(component_item_code__in=leaf_item_codes).values('component_item_code', 'component_uom')}
                 logger.info("Fetched maps for pending orders, Item master, and BOM details")
 
-                for component_item_code, order_ids in component_to_order_map.items():
+                for key, order_ids in component_to_order_map.items():
+                    component_item_code = key[0]
+                    plant_code = key[1]
                     item_master_instance = item_master_map.get(component_item_code)
                     description = item_master_instance['item_description'] if item_master_instance else ''
                     attributes = item_master_instance['attributes'] if item_master_instance else {}
@@ -190,6 +190,7 @@ class ProcurementPlanningView(APIView):
                     rm_object = {
                         "cp": [],
                         "rm": component_item_code,
+                        "pl": plant_code,
                         "rmd": description if description else '',
                         "nooi": 0,
                         "uom": component_detail if component_detail else '',
@@ -209,6 +210,11 @@ class ProcurementPlanningView(APIView):
                     rm_object["sit"] = total_sit if total_sit else 0
                     rm_object["tsfs"] = total_soh if total_soh else 0
                     rm_object['gap'] = rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']
+
+                    # skip those rm's which has total qty zero
+                    if show_all_items_flag is False:
+                        if rm_object["req"] == 0:
+                            continue
 
                     total_orders = sum(color_count.values())
                     if total_orders > 0:
@@ -293,6 +299,9 @@ class ProcurementPlanningView(APIView):
         color_count = {"B": 0, "R": 0, "Y": 0, "G": 0, "W": 0, "Bl": 0}
 
         unique_order_ids = set()
+        rm_object['nooi'] = 0
+        if  len(order_ids) == 0:
+            return rm_object, total_oq, total_soh, total_siqc, total_sit, color_count
         for order in order_ids:
             mto_orderdata = mto_orderdata_map.get(order)
             order_details = projection_order_map.get(order[0])

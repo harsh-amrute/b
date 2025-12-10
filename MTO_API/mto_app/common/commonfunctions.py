@@ -73,7 +73,7 @@ def api_response(data=None, msg=None, error=None, status_code=status.HTTP_200_OK
     return Response(response_content, status=status_code)
 
 # Temp fetch_leaf_nodes function for testing
-def fetch_leaf_nodes_with_plant(order_item_code = None, polars=False):
+def fetch_leaf_nodes_with_plant(polars=False):
     bom_header = BOMHeader.objects.values('parent_item_code','plant_code','bom_srl_no')
     bom_header_df = pd.DataFrame(bom_header)
     bom_detail = BOMDetail.objects.values('component_item_code','bom_srl_no','bom_srl_no__plant_code')
