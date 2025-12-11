@@ -709,7 +709,7 @@ class UserwiseUIReportConfigurationUpdatedView(APIView):
                 logger.info("Fetched userwise UI report configuration data from User wise UI Report configuration")
                 return api_response(data=response_data, msg="User wise UI Report configuration data fetched successfully", status_code=status.HTTP_200_OK)
             elif ui_report_data:
-                report_data = {'columns_settings': None, 'default_coldef': report_data.data}
+                report_data = [{'columns_settings': None, 'default_coldef': ui_report_data}]
                 return api_response(data=report_data, msg="User wise UI Report configuration data fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(msg="No records found", status_code=status.HTTP_200_OK)
