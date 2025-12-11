@@ -3,7 +3,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 
 from ..serializers import BufferMasterSerializer, CCRMasterSerializer, DeptMasterSerializer, OrderTypeMasterSerializer, PlantHolidayListSerializer, UIReportConfigurationsSerializer, PlantMasterSerializer,UserwiseUIReportConfigurationsSerializer
-from ..common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data,get_ccr_fol_gap_mapping, ePageName, get_ui_report_config_data
+from ..common.commonfunctions import CustomPagination, api_response, filter_data_by_params, get_order_data,get_ccr_fol_gap_mapping, ePageName
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F, Max
@@ -52,20 +52,60 @@ class UIReportConfigurationsView(APIView):
     )
     
 
+    def get_column_details(self, col_details):
+        return {
+            "cc": col_details['col_code'],
+            "cp": col_details['col_position'],
+            "hd": col_details['header'],
+            "v": col_details['visible'],
+            "cla": col_details['cell_alignment'],
+            "scc": col_details['short_col_code'],
+            "dt": col_details['data_type']
+        }
+
     def get(self, request):
         try:
             report_name = request.GET.get('report_name')
-            is_group = request.GET.get('group') if request.GET.get('group') is not None else False
+            is_group = request.GET.get('group')
 
             if not report_name:
                 return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            result = get_ui_report_config_data(report_name, is_group)
+            is_group_param = bool(int(is_group)) if is_group else False
 
-            if result:
-                return api_response(data=result, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
+            # Fetch report configuration based on report name
+            report_config = UIReportConfigurations.objects.filter(report_name = report_name).values('col_code',
+                'col_position', 'header', 'visible', 'cell_alignment', 'short_col_code', 'header_grouping_id',
+                'header_grouping__header_name', 'data_type').order_by('col_position')
+            logger.info("Fetched report configuration from ui report configurations successfully")
+            if not report_config:
+                return api_response(msg="No records found", status_code=status.HTTP_404_NOT_FOUND)
+
+            report_config_map = {data['col_code']: data for data in report_config}
+
+            if is_group_param:
+                result = {}
+                for data in report_config:   
+                    header_name = None
+                    if data['header_grouping_id']:
+                        header_name = data['header_grouping__header_name']
+                    if header_name not in result and header_name is not None:
+                        result[header_name] = {
+                            "cc": header_name,
+                            "ch": [], 
+                        }
+                    col_details =  None
+                    if data['header_grouping_id']:
+                        col_details = report_config_map.get(data['col_code'])
+                        if col_details:
+                            result[header_name]['ch'].append(self.get_column_details(col_details))
+
+                grouped_attributes = list(result.values())
+                return api_response(data=grouped_attributes, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
             else:
-                return api_response(msg="No records found", status_code=status.HTTP_200_OK)
+                # Return simple report config if group param is False
+                result = [self.get_column_details(item) for item in report_config]
+                return api_response(data=result, msg="Report Configuration fetched successfully", status_code=status.HTTP_200_OK)
             
         except Exception as e:
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
@@ -656,20 +696,19 @@ class UserwiseUIReportConfigurationUpdatedView(APIView):
             user_name = request.GET.get('userName')
             report_name_id = request.GET.get('reportNameId')
             report_name = request.GET.get('report_name')
-            is_group = request.GET.get('group')
             if not report_name:
                 return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            is_group_param = bool(int(is_group)) if is_group else False
             response_data = UserwiseUIReportConfigurations.objects.filter(report_name_id = report_name_id, user_name = user_name).values('columns_settings')
-            report_data = get_ui_report_config_data(report_name, is_group_param)
-            
-            if response_data and report_data:
+            ui_report_config = UIReportConfigurationsView()
+            report_data = ui_report_config.get(request)
+            ui_report_data = report_data.data.get('data')
+            if response_data and ui_report_data:
                 response_data = list(response_data)[0]
-                response_data['default_coldef'] = report_data
+                response_data['default_coldef'] = ui_report_data
                 logger.info("Fetched userwise UI report configuration data from User wise UI Report configuration")
                 return api_response(data=response_data, msg="User wise UI Report configuration data fetched successfully", status_code=status.HTTP_200_OK)
-            elif report_data:
+            elif ui_report_data:
                 report_data = {'columns_settings': None, 'default_coldef': report_data.data}
                 return api_response(data=report_data, msg="User wise UI Report configuration data fetched successfully", status_code=status.HTTP_200_OK)
             else:
