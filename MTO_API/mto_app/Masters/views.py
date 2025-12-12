@@ -688,7 +688,7 @@ class UserwiseUIReportConfigurationUpdatedView(APIView):
             openapi.Parameter('report_name', openapi.IN_QUERY, description="report name to fetch default report configuration", type=openapi.TYPE_STRING),
             openapi.Parameter('group', openapi.IN_QUERY, description="boolean parameter to fetch grouped report configuration", type=openapi.TYPE_STRING)
         ],
-        required=['userName', 'reportNameId', 'report_name']
+        required=['report_name']
     )
 
     def get(self, request):
