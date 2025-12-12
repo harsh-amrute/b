@@ -214,7 +214,7 @@ class GetOpenSOSummaryDataView(APIView):
             other_orders.loc[report_condition, 'S'] = report.start
             other_orders.loc[report_condition, 'E'] = report.end
         
-        grouped  = other_orders.groupby(['col','kit','bkt','S','E']).agg({
+        grouped  = other_orders.groupby(['col','kit','bkt','S','E'], as_index=False).agg({
             "on" : "count",
             "cust_code" : pd.Series.nunique,
             "order_value" : "sum"
@@ -773,7 +773,7 @@ class GetOpenSODetailsView(APIView):
             # getting the component qty such that full kit can be calculated
             minRMData = minRMData.join(bom_detail_dict, left_on=['rm', 'parent_code', 'item_srl_no'],
                                    right_on=['component_item_code', 'bom_srl_no__parent_item_code', 'srl_no'], how='left')
-            
+            minRMData = minRMData.drop(['plant_code_right'])
             kit_allocation_data = None
             kit_allocation_data = {}
 
@@ -794,6 +794,7 @@ class GetOpenSODetailsView(APIView):
             if batchwise_allocation_flag:
                 # merging for calculating the full kit based on the component qty
                 orders_df = orders_df.join(minRMData, left_on = ['order_id','line_id'], right_on = ['order_id','line_item'] , how = 'left' )
+                orders_df = orders_df.drop(['plant_code_right'])
 
                 # conditional statement for the fka calculation
                 orders_df = orders_df.with_columns(

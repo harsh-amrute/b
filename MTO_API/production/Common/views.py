@@ -1002,7 +1002,7 @@ class BomLevelExplosionView(APIView):
                 'srl_no', 'order_id', 'line_item', 'item_code', 'plant_code', 'parent_code', 'bom_level',
                 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining',
                 'identifier', 'simulated_qty', 'open_po', 'item_srl_no'
-            )
+            ).order_by('bom_level')
 
             if not level_wise_component_allocation:
                 return api_response(msg='The explosion data for this order is not available',status_code=status.HTTP_200_OK)
