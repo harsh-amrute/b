@@ -65,7 +65,7 @@ class UIReportConfigurationsView(APIView):
 
     def get(self, request):
         try:
-            report_name = request.GET.get('report_name')
+            report_name = request.GET.get('reportName')
             is_group = request.GET.get('group')
 
             if not report_name:
@@ -685,17 +685,17 @@ class UserwiseUIReportConfigurationUpdatedView(APIView):
         manual_parameters=[
             openapi.Parameter('userName', openapi.IN_QUERY, description="logged in user name", type=openapi.TYPE_STRING),
             openapi.Parameter('reportNameId', openapi.IN_QUERY, description="report for which logged in user have saved the settings", type=openapi.TYPE_STRING),
-            openapi.Parameter('report_name', openapi.IN_QUERY, description="report name to fetch default report configuration", type=openapi.TYPE_STRING),
+            openapi.Parameter('reportName', openapi.IN_QUERY, description="report name to fetch default report configuration", type=openapi.TYPE_STRING),
             openapi.Parameter('group', openapi.IN_QUERY, description="boolean parameter to fetch grouped report configuration", type=openapi.TYPE_STRING)
         ],
-        required=['report_name']
+        required=['reportName']
     )
 
     def get(self, request):
         try:
             user_name = request.GET.get('userName')
             report_name_id = request.GET.get('reportNameId')
-            report_name = request.GET.get('report_name')
+            report_name = request.GET.get('reportName')
             if not report_name:
                 return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
 
