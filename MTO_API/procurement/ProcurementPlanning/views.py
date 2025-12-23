@@ -80,8 +80,14 @@ class ProcurementPlanningView(APIView):
 
             report_name = request.GET.get('report_name')
 
+            export_scope = request.GET.get('export_scope')
             completely_available = request.GET.get('ca')
-            completely_available_param = bool(int(completely_available)) if completely_available else None
+
+            if export_scope == 'all':
+                completely_available_param = None
+            else:
+                completely_available_param = bool(int(completely_available)) if completely_available else None
+            
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
 
@@ -224,11 +230,12 @@ class ProcurementPlanningView(APIView):
 
                     rm_object["cp"] = [color_percentages]
                     
-                    if completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) == 0:
+                    if completely_available_param is None:
                         response_data.append(rm_object)
-                    else:
-                        if not completely_available_param and (rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']) != 0:
-                            response_data.append(rm_object)
+                    elif completely_available_param and rm_object['gap'] == 0:
+                        response_data.append(rm_object)
+                    elif not completely_available_param and rm_object['gap'] != 0:
+                        response_data.append(rm_object)
                 logger.info("Procurement report data prepared successfully")
 
             response_data.sort(key=sort_color_priority)
