@@ -80,10 +80,10 @@ class ProcurementPlanningView(APIView):
 
             report_name = request.GET.get('report_name')
 
-            export_scope = request.GET.get('export_scope')
+            excel_scope = request.GET.get('excel_scope')
             completely_available = request.GET.get('ca')
 
-            if export_scope == 'all':
+            if excel_scope == 'all':
                 completely_available_param = None
             else:
                 completely_available_param = bool(int(completely_available)) if completely_available else None
