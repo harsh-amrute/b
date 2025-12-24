@@ -17,6 +17,7 @@ from django.db import transaction
 from collections import defaultdict
 from django.db.models.functions import Coalesce
 from decimal import Decimal
+import pandas as pd
 #Create your views here.
 
 logger = logging.getLogger(__name__)
@@ -307,6 +308,7 @@ class UpdateFOLandSTPL(APIView):
     )
     def put(self,request):
         try:
+            '''
             # FOL data
             fol_data_instance = FOL_Data.objects.all()
             logger.info('Fetched FOL Data')
@@ -524,7 +526,332 @@ class UpdateFOLandSTPL(APIView):
                             occupied_qty_in_units = 0,
                             occupied_qty_in_mins = 0,
                         ))
+            '''
+
+            # Fetch CCRs involved in this update
+            order_keys = request.data.get('order_keys')
+            old_ccr_ids = request.data.get('old_ccrs')      # old CCRs affected due to route change
+            
+            # Fetch NEW CCRs assigned to the given order_keys
+            new_ccrs = set(LineCCRDetails.objects.filter(order__in=order_keys, ccr__isnull=False).values_list('ccr',flat=True).distinct())
+            logger.info('Fetched the Line ccr details for the orders')
+
+            # final CCR set = new_ccrs XOR old_ccrs (for route change cases)
+            ccr_ids = new_ccrs if new_ccrs else set()
+            ccr_ids = ccr_ids ^ old_ccr_ids if old_ccr_ids else ccr_ids 
+            logger.info('collected ccr ids from FOL data')
+
+            # Line CCR details for these ccrs
+            line_ccr_details = pd.DataFrame(list(LineCCRDetails.objects.filter(ccr__in=ccr_ids).values('order','order_load','ccr')))
+            if line_ccr_details.empty:
+                raise Exception("No Line CCR details found for the given ccr's")
+            
+            # existing FOL data for these CCRs
+            fol_data_instance = FOL_Data.objects.filter(ccr__in=ccr_ids)
+            logger.info('Fetched FOL Data')
+            
+            # Get today's date
+            todays_date = date.today()
+            logger.info('todays date from date.today()')
+
+            # Working Calendar for these CCRs
+            working_details = pd.DataFrame(list(
+                DailyWorkingCalendar.objects.filter(
+                    ccr__in=ccr_ids,
+                    working_date__gte=todays_date
+                ).values('ccr', 'lno', 'plant', 'working_date')
+            ))
+
+            # Ensure date column is datetime
+            working_details['working_date'] = pd.to_datetime(working_details['working_date'])
+
+            # For each CCR, find its earliest next working date (first date >= today)
+            ccr_next_working_date_map = working_details.sort_values('working_date').groupby('ccr', as_index=False).first()
+
+            # Load CCR Master & Compute Capacity
+            ccr_master_data = CCRMaster.objects.filter(ccr_id__in=ccr_ids).annotate(
+                    capacity=F('working_hours_per_day') * 60
+                )
+            ccr_details = pd.DataFrame(list(ccr_master_data.values('ccr_id', 'plant', 'capacity', 'fol_horizon','ccr_name')))
+            ccr_details['capacity'] = ccr_details['capacity'].fillna(0)
+            if (ccr_details['capacity']==0).any():
+                raise Exception(f"Capacity missing for some CCRs: {ccr_details.query('capacity==0')['ccr_name'].tolist()}")
+            
+            # Merge CCR Master + Next Working Date
+            ccr_next_wd = ccr_details.merge(
+                ccr_next_working_date_map, how='left',
+                left_on=['ccr_id','plant'], right_on=['ccr','plant']
+            ).rename(columns={'working_date':'next_wk_dt', 'lno':'next_wk_lno'}).drop(columns=['ccr'])
+            
+             # If any CCR has no next working date entry → error
+            if ccr_next_wd['next_wk_dt'].isna().any():   
+                raise Exception(f"Next working date missing for some CCRs: {ccr_next_wd.query('next_wk_dt.isna()')['ccr_name'].tolist()}")
+
+            # Compute Horizon LNO (lno = next working lno + horizon)
+            ccr_next_wd['horizon_lno'] = ccr_next_wd['fol_horizon'] + ccr_next_wd['next_wk_lno'].fillna(0)
+
+            # table for CCR and LNO → working_date
+            wd_df = working_details[['ccr','lno', 'working_date']]
+
+            # Fetch horizon date from working calendar
+            ccr_next_wd = ccr_next_wd.merge(
+                wd_df,
+                how='left',
+                left_on=['ccr_id','horizon_lno'],
+                right_on=['ccr','lno']
+            ).rename(columns={'working_date': 'horizon_date'}).drop(columns=['ccr','lno'])
+
+            # If horizon date is missing, fill with next working date or today
+            ccr_next_wd['horizon_date'] = ccr_next_wd['horizon_date'].fillna(ccr_next_wd['next_wk_dt'])
+            ccr_next_wd['horizon_date'] = ccr_next_wd['horizon_date'].fillna(pd.Timestamp.today().normalize())
+
+            # CCR FOL Data Table
+            ccr_fol_data = pd.DataFrame({
+                'ccr': ccr_next_wd['ccr_id'],
+                'fhd': ccr_next_wd['horizon_date'],     # Fol Horizon Date
+                'wd': ccr_next_wd['next_wk_dt'],      # Next Working Date
+                'cdI': ccr_next_wd['next_wk_lno'].fillna(0),    # Current Day Index
+                'mtofol': 0,
+                'mtostpl': 0,
+                'mtafol': 0,
+                'mtastpl': 0
+            })
+
+            # Fetch Orders belonging to these CCRs
+            scheduled_orders = pd.DataFrame(list(
+                OrderData.objects.filter(order_key__in = line_ccr_details['order'], is_line_finished=False).values(
+                    'order_key', 'bpp', 'order_id', 'line_id', 'plant',
+                    'ccr', 'due_date', 'is_rm_released', 'vf_order_type',
+                    'actual_released_date'
+                )
+            ))
+            logger.info("Fetched order data for both MTO and MTA orders")
+
+            # MTO order for FOL and STPL
+            mto_scheduled_order_data = scheduled_orders[
+                (scheduled_orders['vf_order_type'] == 'MTO') &
+                (scheduled_orders['due_date'].notna())
+            ]
+            logger.info("Filtered MTO order data from Scheduled orders")
+
+            # line ccr details for mto order
+            mto_scheduled_orders_line_ccr_details = mto_scheduled_order_data.merge(
+                line_ccr_details,
+                how='inner',
+                left_on='order_key',
+                right_on='order',
+            ).drop(columns=['ccr_x', 'order']).rename(columns={'ccr_y':'ccr'})
+
+            # order buffer for mto orders
+            order_buffer_date_map = pd.DataFrame(list(
+                OrderBufferMapping.objects.filter(
+                    order__in=mto_scheduled_orders_line_ccr_details['order_key'], buffer__buffer_type__buffer_type__icontains='prod'
+                ).distinct('order').values('order', 'buffer_date')
+            ))
+            logger.info('Fetched the order buffer data for production buffer date')
+
+            # Add FOL Horizon Date (FHD)
+            mto_ccr_fhd = mto_scheduled_orders_line_ccr_details.merge(
+                ccr_fol_data[['ccr', 'fhd']], 
+                how='left', 
+                left_on='ccr', 
+                right_on='ccr'
+            )
+
+            # Add Production Buffer Date (PBD)
+            mto_ccr_fhd_pbd = mto_ccr_fhd.merge(
+                order_buffer_date_map,
+                how='left',
+                left_on='order_key',
+                right_on='order'
+            ).rename(columns={'buffer_date': 'pbd'}).drop(columns=['order_key'])
+
+            # compute max FHD & single PBD
+            orderwise_mfhd = (
+                mto_ccr_fhd_pbd
+                .groupby('order', as_index=False)
+                .agg({'fhd': 'max', 'pbd': 'first'})
+                .rename(columns={'fhd': 'mfhd'})
+            )
+
+            # Filter orders for FOL computation (mfhd >= pbd)            
+            orderwise_mfhd= orderwise_mfhd[
+                (orderwise_mfhd['mfhd'].notna()) &
+                (orderwise_mfhd['pbd'].notna()) &
+                (orderwise_mfhd['mfhd'] >= orderwise_mfhd['pbd'])
+            ]
+
+            mto_orders_to_be_considered_for_FOL = orderwise_mfhd['order'].tolist()
+
+            # line ccr for filtered MTO FOL orders
+            filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.query('order_key in @mto_orders_to_be_considered_for_FOL')
+            filtered_line_ccr_data['order_load'] = filtered_line_ccr_data['order_load'].fillna(0)
+            ccr_order_loads = filtered_line_ccr_data[['ccr','order_load']].groupby('ccr',as_index=False).agg({'order_load':'sum'}).rename(columns={'order_load':'total_order_load'})
  
+            # FOL data for MTO
+            mto_fol_in_days = ccr_order_loads.merge(
+                ccr_details[['ccr_id','capacity']],
+                how='left',
+                left_on='ccr',
+                right_on='ccr_id'
+            ).drop(columns=['ccr_id'])
+            
+            mto_fol_in_days['mto_fol_in_days'] = pd.to_numeric(mto_fol_in_days['total_order_load'])/ pd.to_numeric(mto_fol_in_days['capacity'])
+
+            # orders for MTO STPL
+            mto_order_for_stpl = mto_scheduled_order_data.query(f'is_rm_released == True and actual_released_date.notna() and actual_released_date <= @todays_date')
+            stpl_mto_orders_to_be_considered = mto_order_for_stpl['order_key'].tolist()
+            
+            # line ccr details for MTO STPL
+            mto_stpl_filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.query('order_key in @stpl_mto_orders_to_be_considered')
+            mto_stpl_filtered_line_ccr_data['order_load'] = mto_stpl_filtered_line_ccr_data['order_load'].fillna(0)
+            mto_stpl_ccr_order_loads = mto_stpl_filtered_line_ccr_data[['ccr','order_load']].groupby('ccr',as_index=False).agg({'order_load':'sum'}).rename(columns={'order_load':'total_order_load'})
+
+            # STPL data for MTO
+            mto_stpl_in_days = mto_stpl_ccr_order_loads.merge(
+                ccr_details[['ccr_id','capacity']],
+                how='left',
+                left_on='ccr',
+                right_on='ccr_id'
+            ).drop(columns=['ccr_id'])
+            
+            mto_stpl_in_days['mto_stpl_in_days'] = pd.to_numeric(mto_stpl_in_days['total_order_load'])/ pd.to_numeric(mto_stpl_in_days['capacity'])
+            
+            # Compute MTA FOL & STPL (only if capacity is not reserved)
+            is_mta_capacity_reserved = DBRSettings.objects.get(flag = 'IsMTACapacityReserved').value
+            logger.info('Fetched DBR setting value for flag IsMTACapacityReserved')
+            
+            if int(is_mta_capacity_reserved) == 0 or is_mta_capacity_reserved == 'False':
+                
+                # MTA orders FOL and STPL
+                mta_order_data = scheduled_orders[(scheduled_orders['vf_order_type'] == 'MTA')]
+                logger.info('Filtered MTA order data from scheduled_Orders')
+                
+                if not mta_order_data.empty:
+                    
+                    # MTA orders line ccr details
+                    mta_line_ccr_details = mta_order_data.merge(
+                        line_ccr_details,
+                        how='inner',
+                        left_on='order_key',
+                        right_on='order',
+                    ).drop(columns=['ccr_x', 'order']).rename(columns={'ccr_y':'ccr'})
+
+                    mta_line_ccr_details['order_load'] = mta_line_ccr_details['order_load'].fillna(0)
+                    mta_ccr_order_loads = mta_line_ccr_details[['ccr','order_load']].groupby('ccr',as_index=False).agg({'order_load':'sum'}).rename(columns={'order_load':'total_order_load'})
+
+                    # FOL data for MTA
+                    mta_fol_in_days = mta_ccr_order_loads.merge(
+                        ccr_details[['ccr_id','capacity']],
+                        how='left',
+                        left_on='ccr',
+                        right_on='ccr_id'
+                    ).drop(columns=['ccr_id'])
+                    
+                    mta_fol_in_days['mta_fol_in_days'] = pd.to_numeric(mta_fol_in_days['total_order_load'])/ pd.to_numeric(mta_fol_in_days['capacity'])
+
+                    # orders for MTA STPL
+                    mta_order_for_stpl = mta_order_data.query("bpp > 0")
+                    order_key_for_mta_stpl = mta_order_for_stpl['order_key'].tolist()
+
+                    mta_stpl_filtered_line_ccr_data = mta_line_ccr_details.query('order_key in @order_key_for_mta_stpl')
+                    mta_stpl_filtered_line_ccr_data['order_load'] = mta_stpl_filtered_line_ccr_data['order_load'].fillna(0)
+                    mta_stpl_ccr_order_loads = mta_stpl_filtered_line_ccr_data[['ccr','order_load']].groupby('ccr',as_index=False).agg({'order_load':'sum'}).rename(columns={'order_load':'total_order_load'})
+
+                    # STPL data for MTA
+                    mta_stpl_in_days = mta_stpl_ccr_order_loads.merge(
+                        ccr_details[['ccr_id','capacity']],
+                        how='left',
+                        left_on='ccr',
+                        right_on='ccr_id'
+                    ).drop(columns=['ccr_id'])
+                    
+                    mta_stpl_in_days['mta_stpl_in_days'] = pd.to_numeric(mta_stpl_in_days['total_order_load'])/ pd.to_numeric(mta_stpl_in_days['capacity'])
+                else:
+                    # No MTA orders -> empty dataframes
+                    mta_fol_in_days = pd.DataFrame({'ccr':[], 'mta_fol_in_days':[]})
+                    mta_stpl_in_days = pd.DataFrame({'ccr':[], 'mta_stpl_in_days':[]})
+            else:
+                # MTA capacity reserved -> empty dataframes
+                mta_fol_in_days = pd.DataFrame({'ccr':[], 'mta_fol_in_days':[]})
+                mta_stpl_in_days = pd.DataFrame({'ccr':[], 'mta_stpl_in_days':[]})
+            
+            # unique ccrs from line ccr details
+            unique_ccrs_in_line_ccr_details = pd.DataFrame({'ccr' : list(set(line_ccr_details['ccr']))})
+
+            fol_data_instance_mapping = (
+                unique_ccrs_in_line_ccr_details
+                .merge(mto_fol_in_days[['ccr', 'mto_fol_in_days']], on='ccr', how='left')
+                .merge(mta_fol_in_days[['ccr', 'mta_fol_in_days']], on='ccr', how='left')
+                .merge(mto_stpl_in_days[['ccr', 'mto_stpl_in_days']], on='ccr', how='left')
+                .merge(mta_stpl_in_days[['ccr', 'mta_stpl_in_days']], on='ccr', how='left')
+                .merge(ccr_fol_data[['ccr','cdI','wd']], on='ccr', how='left')  # next working date info
+            )
+            fol_data_instance_mapping = fol_data_instance_mapping.fillna(0)
+
+            # Compute total fol_in_days
+            fol_data_instance_mapping['fol_in_days'] = (
+                fol_data_instance_mapping[['mto_fol_in_days', 'mta_fol_in_days']]
+                .sum(axis=1, skipna=True)
+                .round(2)
+            )
+            fol_data_instance_mapping['fol_in_days_for_fol_end_date'] = fol_data_instance_mapping['fol_in_days'].round()
+
+            # Compute total stpl_in_days
+            fol_data_instance_mapping['stpl_in_days'] = (
+                fol_data_instance_mapping[['mto_stpl_in_days', 'mta_stpl_in_days']]
+                .sum(axis=1, skipna=True)
+                .round(2)
+            )
+
+            # Compute LNO for fol_end_date
+            fol_data_instance_mapping['fol_end_date_lno'] = fol_data_instance_mapping['cdI'] + fol_data_instance_mapping['fol_in_days_for_fol_end_date']
+            fol_data_instance_mapping = fol_data_instance_mapping.merge(
+                working_details[['ccr','lno', 'working_date']], 
+                how='left', 
+                left_on=['ccr', 'fol_end_date_lno'], 
+                right_on=['ccr', 'lno']
+            ).rename(columns={'working_date':'fol_end_date'}).drop(columns=['lno'])
+
+            fol_data_instance_mapping = fol_data_instance_mapping[fol_data_instance_mapping['fol_end_date'].notna()]
+            
+            # Separate data to be created vs updated
+            fol_existing_ccrs = fol_data_instance.values_list('ccr__ccr_id', flat=True)
+            fol_data_to_be_updated_df = fol_data_instance_mapping[fol_data_instance_mapping['ccr'].isin(fol_existing_ccrs)]
+            fol_data_to_be_created_df = fol_data_instance_mapping.loc[~(fol_data_instance_mapping['ccr'].isin(fol_existing_ccrs))]
+
+            # Create model instance maps
+            fol_model_instance = {
+                data.ccr.ccr_id: data 
+                    for data in fol_data_instance
+            }
+            ccr_model_instance = {
+                data.ccr_id: data 
+                for data in ccr_master_data
+            }
+
+            # Prepare update instances
+            fol_data_to_be_updated = []
+            for index, row in fol_data_to_be_updated_df.iterrows():
+                instance = fol_model_instance.get(row['ccr'])
+                instance.fol_in_days = row['fol_in_days']
+                instance.stpl_in_days = row['stpl_in_days']
+                instance.fol_end_date = row['fol_end_date']
+                fol_data_to_be_updated.append(instance)
+
+            # Prepare create instances
+            fol_data_to_be_created = [
+                FOL_Data(
+                    ccr = ccr_model_instance.get(row['ccr']),
+                    fol_in_days = row['fol_in_days'],
+                    stpl_in_days = row['stpl_in_days'],
+                    fol_end_date = row['fol_end_date'],
+                    occupied_qty_in_units = 0,
+                    occupied_qty_in_mins = 0,
+                )
+                for _, row in fol_data_to_be_created_df.iterrows()
+            ]
+
             fol_data_fields = {
                 'fol_end_date',
                 'fol_in_days',
@@ -739,6 +1066,7 @@ class AssignRouteView(APIView):
                 orders_to_be_updated = []
                 new_route_details = []
                 new_ccr_details_records = []
+                old_ccrs_set = set()
                 for order in order_data:
                     route_name = order['route']
                     route_master_instance, route_master_created = RouteMaster.objects.get_or_create(
@@ -764,8 +1092,10 @@ class AssignRouteView(APIView):
                                     position = data['pos']
                                 )
                             )
-
-                    LineCCRDetails.objects.filter(order = order_instance).delete()
+                    # Storing old ccrs to update FOL/STPL of the removed ccrs
+                    old_ccrs = LineCCRDetails.objects.filter(order=order_instance)  
+                    old_ccrs_set.update(old_ccrs.values_list('ccr__ccr_id', flat=True))
+                    old_ccrs.delete()
                     order_ccr_detail = order['ccrdetails']
                     for ccr in order_ccr_detail:
                         new_ccr_details_records.append(
@@ -797,6 +1127,7 @@ class AssignRouteView(APIView):
 
                     fol_api_view = UpdateFOLandSTPL()
                     fol_request = request
+                    fol_request.data['old_ccrs'] = old_ccrs_set   
                     fol_response = fol_api_view.put(request=fol_request)
                     if fol_response.status_code != status.HTTP_200_OK:
                         raise Exception("FOl update data failed")
