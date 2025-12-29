@@ -543,9 +543,10 @@ class UpdateFOLandSTPL(APIView):
 
             # Line CCR details for these ccrs
             line_ccr_details = pd.DataFrame(list(LineCCRDetails.objects.filter(ccr__in=ccr_ids).values('order','order_load','ccr')))
+            line_ccr_details['order_load'] = line_ccr_details['order_load'].fillna(0)
             if line_ccr_details.empty:
                 raise Exception("No Line CCR details found for the given ccr's")
-            
+
             # existing FOL data for these CCRs
             fol_data_instance = FOL_Data.objects.filter(ccr__in=ccr_ids)
             logger.info('Fetched FOL Data')
@@ -573,8 +574,7 @@ class UpdateFOLandSTPL(APIView):
                     capacity=F('working_hours_per_day') * 60
                 )
             ccr_details = pd.DataFrame(list(ccr_master_data.values('ccr_id', 'plant', 'capacity', 'fol_horizon','ccr_name')))
-            ccr_details['capacity'] = ccr_details['capacity'].fillna(0)
-            if (ccr_details['capacity']==0).any():
+            if ((ccr_details['capacity']<=0).any()) or ((ccr_details['fol_horizon']<0).any()):
                 raise Exception(f"Capacity missing for some CCRs: {ccr_details.query('capacity==0')['ccr_name'].tolist()}")
             
             # Merge CCR Master + Next Working Date
@@ -588,29 +588,26 @@ class UpdateFOLandSTPL(APIView):
                 raise Exception(f"Next working date missing for some CCRs: {ccr_next_wd.query('next_wk_dt.isna()')['ccr_name'].tolist()}")
 
             # Compute Horizon LNO (lno = next working lno + horizon)
-            ccr_next_wd['horizon_lno'] = ccr_next_wd['fol_horizon'] + ccr_next_wd['next_wk_lno'].fillna(0)
-
-            # table for CCR and LNO → working_date
-            wd_df = working_details[['ccr','lno', 'working_date']]
+            ccr_next_wd['horizon_lno'] = ccr_next_wd['fol_horizon'] + ccr_next_wd['next_wk_lno']
 
             # Fetch horizon date from working calendar
             ccr_next_wd = ccr_next_wd.merge(
-                wd_df,
+                working_details[['ccr','lno', 'working_date']] ,
                 how='left',
                 left_on=['ccr_id','horizon_lno'],
                 right_on=['ccr','lno']
             ).rename(columns={'working_date': 'horizon_date'}).drop(columns=['ccr','lno'])
-
-            # If horizon date is missing, fill with next working date or today
-            ccr_next_wd['horizon_date'] = ccr_next_wd['horizon_date'].fillna(ccr_next_wd['next_wk_dt'])
-            ccr_next_wd['horizon_date'] = ccr_next_wd['horizon_date'].fillna(pd.Timestamp.today().normalize())
+            
+            # If any CCR has no horizon date entry → error
+            if ccr_next_wd['horizon_date'].isna().any():   
+                raise Exception(f"Next working date missing for some CCRs: {ccr_next_wd.query('horizon_date.isna()')['ccr_name'].tolist()}")
 
             # CCR FOL Data Table
             ccr_fol_data = pd.DataFrame({
                 'ccr': ccr_next_wd['ccr_id'],
                 'fhd': ccr_next_wd['horizon_date'],     # Fol Horizon Date
                 'wd': ccr_next_wd['next_wk_dt'],      # Next Working Date
-                'cdI': ccr_next_wd['next_wk_lno'].fillna(0),    # Current Day Index
+                'cdI': ccr_next_wd['next_wk_lno'],    # Current Day Index
                 'mtofol': 0,
                 'mtostpl': 0,
                 'mtafol': 0,
