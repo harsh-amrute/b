@@ -545,7 +545,7 @@ class UpdateFOLandSTPL(APIView):
             line_ccr_details = pd.DataFrame(list(LineCCRDetails.objects.filter(ccr__in=ccr_ids).values('order','order_load','ccr')))
             line_ccr_details['order_load'] = line_ccr_details['order_load'].fillna(0)
             if line_ccr_details.empty:
-                raise Exception("No Line CCR details found for the given ccr's")
+                raise Exception(f"No Line CCR details found for the given ccr's: {ccr_ids}")
 
             # existing FOL data for these CCRs
             fol_data_instance = FOL_Data.objects.filter(ccr__in=ccr_ids)
@@ -574,8 +574,11 @@ class UpdateFOLandSTPL(APIView):
                     capacity=F('working_hours_per_day') * 60
                 )
             ccr_details = pd.DataFrame(list(ccr_master_data.values('ccr_id', 'plant', 'capacity', 'fol_horizon','ccr_name')))
-            if ((ccr_details['capacity']<=0).any()) or ((ccr_details['fol_horizon']<0).any()):
-                raise Exception(f"Capacity missing for some CCRs: {ccr_details.query('capacity==0')['ccr_name'].tolist()}")
+            if (ccr_details['capacity']<=0).any():
+                raise Exception(f"Capacity missing for some CCRs: {ccr_details.query('capacity<=0')['ccr_name'].tolist()}")
+            
+            if (ccr_details['fol_horizon']<0).any():
+                raise Exception(f"FOL Horizon missing for some CCRs: {ccr_details.query('fol_horizon<0')['ccr_name'].tolist()}")
             
             # Merge CCR Master + Next Working Date
             ccr_next_wd = ccr_details.merge(
@@ -810,12 +813,15 @@ class UpdateFOLandSTPL(APIView):
                 right_on=['ccr', 'lno']
             ).rename(columns={'working_date':'fol_end_date'}).drop(columns=['lno'])
 
-            fol_data_instance_mapping = fol_data_instance_mapping[fol_data_instance_mapping['fol_end_date'].notna()]
+            # fol_data_instance_mapping = fol_data_instance_mapping[fol_data_instance_mapping['fol_end_date'].notna()]
+            if fol_data_instance_mapping['fol_end_date'].isna().any():
+                raise Exception(f"FOL End Date could not be computed for some CCRs: {fol_data_instance_mapping.query('fol_end_date.isna()')['ccr'].tolist()}")
             
             # Separate data to be created vs updated
             fol_existing_ccrs = fol_data_instance.values_list('ccr__ccr_id', flat=True)
-            fol_data_to_be_updated_df = fol_data_instance_mapping[fol_data_instance_mapping['ccr'].isin(fol_existing_ccrs)]
-            fol_data_to_be_created_df = fol_data_instance_mapping.loc[~(fol_data_instance_mapping['ccr'].isin(fol_existing_ccrs))]
+            fol_data_condition = fol_data_instance_mapping['ccr'].isin(fol_existing_ccrs)
+            fol_data_to_be_updated_df = fol_data_instance_mapping[fol_data_condition]
+            fol_data_to_be_created_df = fol_data_instance_mapping.loc[~fol_data_condition]
 
             # Create model instance maps
             fol_model_instance = {
