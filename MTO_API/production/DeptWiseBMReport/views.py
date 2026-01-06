@@ -104,8 +104,8 @@ class DeptWiseBMReportView(APIView):
             if analytics_param:
                 return self.getAnalyticsData(request)
             
-            page_number = int(request.GET.get('page'))
-            page_size = int(request.GET.get('page_size'))
+            page_number = int(request.GET.get('page')) if request.GET.get('page') else 0
+            page_size = int(request.GET.get('page_size')) if request.GET.get('page_size') else 0
 
             if method == 'PUT':
                 filter_data = request.data

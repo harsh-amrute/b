@@ -56,7 +56,7 @@ class eReportName(Enum):
     reasonForDelayedOrder = 'ReasonForDelayedOrders'
     materialRequirement = 'MaterialRequirement'
     dayWiseCoverage = 'DayWiseCoverage'
-    RMPMOrderWiseCoverage = 'GetProdDataForRMPMCoverageView'
+    RMPMOrderWiseCoverage = 'RMPMOrderWiseCoverage'
     OrderRescheduling = 'OrderRescheduling'
     OrdersAtRisk = 'OrdersAtRisk'
     DynamicReleaseManagement = 'DynamicReleaseManagement'
