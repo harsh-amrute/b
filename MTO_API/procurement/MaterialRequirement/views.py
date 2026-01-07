@@ -97,129 +97,133 @@ class GetMaterialRequirementDataView(APIView):
 
             # Call the common function to fetch leaf nodes (RM present at leaf node)
             leaf_item_codes = fetch_leaf_nodes()
-            
-            orders_df = pd.DataFrame(list(orders))
-            # Fetch ItemMaster descriptions
-            item_master = ItemMaster.objects.filter(item_code__in=leaf_item_codes)
+            if not orders:
+                data = []
+                record_count, nop = 0, 0
+                logger.info("No orders found after applying filters")
+            else:
+                orders_df = pd.DataFrame(list(orders))
+                # Fetch ItemMaster descriptions
+                item_master = ItemMaster.objects.filter(item_code__in=leaf_item_codes)
 
-            # Creating the dataframe for item master to directly merge the description based on item code
-            item_master_df = pd.DataFrame(list(item_master.values('item_code', 'item_description','attributes')), columns = ['item_code', 'item_description','attributes'])
-            logger.info("Fetched ItemMaster descriptions")
+                # Creating the dataframe for item master to directly merge the description based on item code
+                item_master_df = pd.DataFrame(list(item_master.values('item_code', 'item_description','attributes')), columns = ['item_code', 'item_description','attributes'])
+                logger.info("Fetched ItemMaster descriptions")
 
-            order_id_list = orders_df['order_id'].unique().tolist()
-            line_id_list = orders_df['line_id'].unique().tolist()
+                order_id_list = orders_df['order_id'].unique().tolist() if orders_df is not None and not orders_df.empty else []
+                line_id_list = orders_df['line_id'].unique().tolist() if orders_df is not None and not orders_df.empty else []
 
-            eco_stock = EcoStock.objects.filter(item_code__in=leaf_item_codes,).values('item_code').annotate(
-                in_stk=Case(
-                    When(type='StockInHand', then=Sum('quantity')),
-                    default=Value(0),
-                    output_field=IntegerField(),
-                ),
-                in_transit=Case(
-                    When(type__in=['StockInQC', 'StockInTransit'], then=Sum('quantity')),
-                    default=Value(0),
-                    output_field=IntegerField(),
+                eco_stock = EcoStock.objects.filter(item_code__in=leaf_item_codes,).values('item_code').annotate(
+                    in_stk=Case(
+                        When(type='StockInHand', then=Sum('quantity')),
+                        default=Value(0),
+                        output_field=IntegerField(),
+                    ),
+                    in_transit=Case(
+                        When(type__in=['StockInQC', 'StockInTransit'], then=Sum('quantity')),
+                        default=Value(0),
+                        output_field=IntegerField(),
+                    )
                 )
-            )
-            eco_stock_df = pd.DataFrame(list(eco_stock))
+                eco_stock_df = pd.DataFrame(list(eco_stock))
 
-            # aggregating based on the item code and adding the stock and transit
-            eco_stock_df = eco_stock_df.groupby('item_code').agg(in_stk = ('in_stk','sum') , in_transit = ('in_transit','sum'))
+                # aggregating based on the item code and adding the stock and transit
+                eco_stock_df = eco_stock_df.groupby('item_code').agg(in_stk = ('in_stk','sum') , in_transit = ('in_transit','sum'))
 
-            pending_po = PendingOrder.objects.filter(item_code__in = leaf_item_codes, type__in = 'Pending_PO' ).values('item_code', 'type', 'order_qty')
-            
-            # creating the dataframe for pending po if there else use the column name
-            pending_po_df = pd.DataFrame(list(pending_po),columns=['item_code', 'type', 'order_qty'])
-            logger.info("Fetched EcoStock and PendingOrder data")
+                pending_po = PendingOrder.objects.filter(item_code__in = leaf_item_codes, type__in = 'Pending_PO' ).values('item_code', 'type', 'order_qty')
+                
+                # creating the dataframe for pending po if there else use the column name
+                pending_po_df = pd.DataFrame(list(pending_po),columns=['item_code', 'type', 'order_qty'])
+                logger.info("Fetched EcoStock and PendingOrder data")
 
-            # if not pending_po_df.empty:
-            #merging the qty based on the item code in the eco stock 
-            eco_stock_df = eco_stock_df.merge(pending_po_df, on='item_code', how='left', suffixes=('', '_po'))
-            if 'order_qty_po' not in eco_stock_df.columns:
-                eco_stock_df['order_qty_po'] = 0
-            eco_stock_df['ppo'] = eco_stock_df['order_qty_po'].fillna(0).astype(int)
+                # if not pending_po_df.empty:
+                #merging the qty based on the item code in the eco stock 
+                eco_stock_df = eco_stock_df.merge(pending_po_df, on='item_code', how='left', suffixes=('', '_po'))
+                if 'order_qty_po' not in eco_stock_df.columns:
+                    eco_stock_df['order_qty_po'] = 0
+                eco_stock_df['ppo'] = eco_stock_df['order_qty_po'].fillna(0).astype(int)
 
-            batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
-                order_id__in=order_id_list,
-                line_item__in=line_id_list,
-                item_code__in=leaf_item_codes
-            ).values('order_id', 'line_item', 'item_code','order_remaining')
-            logger.info("Fetched Batchwise Component Allocations data")
+                batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
+                    order_id__in=order_id_list,
+                    line_item__in=line_id_list,
+                    item_code__in=leaf_item_codes
+                ).values('order_id', 'line_item', 'item_code','order_remaining')
+                logger.info("Fetched Batchwise Component Allocations data")
 
-            #converting the batchwise component into df 
-            batchwise_component_allocations_df = pd.DataFrame(list(batchwise_component_allocations),columns=['order_id', 'line_item', 'item_code', 'order_remaining'])
-            
-            # attaching the colors such that in one iteration i can get the color and count the orders
-            batchwise_component_allocations_df = batchwise_component_allocations_df.merge(orders_df[['order_id', 'line_id', 'color']], left_on=['order_id', 'line_item'],  
-            right_on=['order_id','line_id'],how='left')
-            
-            # grouping the batchwise data based on item code and counting the number of orders impacted and sum of order remaining
-            allocation_summary_df = batchwise_component_allocations_df.groupby('item_code').agg(
-                nooi=('order_id', 'count'),  # Count of unique order IDs
-                rmr=('order_remaining', 'sum')  # Sum of order_remaining
-            ).reset_index()
-            
-            color_mapping = get_color_mapping()
-            
-            # attaching the colors as default for all the order which will be having the item code in allocation summary
-            allocation_summary_df['colors'] = allocation_summary_df['item_code'].apply(lambda x: defaultdict(int))
-            allocation_summary_df['colors'] = allocation_summary_df['colors'].apply(lambda x: {color: 0 for color in color_mapping.values()})
-            logger.info("Created allocation summary DataFrame")
+                #converting the batchwise component into df 
+                batchwise_component_allocations_df = pd.DataFrame(list(batchwise_component_allocations),columns=['order_id', 'line_item', 'item_code', 'order_remaining'])
+                
+                # attaching the colors such that in one iteration i can get the color and count the orders
+                batchwise_component_allocations_df = batchwise_component_allocations_df.merge(orders_df[['order_id', 'line_id', 'color']], left_on=['order_id', 'line_item'],  
+                right_on=['order_id','line_id'],how='left')
+                
+                # grouping the batchwise data based on item code and counting the number of orders impacted and sum of order remaining
+                allocation_summary_df = batchwise_component_allocations_df.groupby('item_code').agg(
+                    nooi=('order_id', 'count'),  # Count of unique order IDs
+                    rmr=('order_remaining', 'sum')  # Sum of order_remaining
+                ).reset_index()
+                
+                color_mapping = get_color_mapping()
+                
+                # attaching the colors as default for all the order which will be having the item code in allocation summary
+                allocation_summary_df['colors'] = allocation_summary_df['item_code'].apply(lambda x: defaultdict(int))
+                allocation_summary_df['colors'] = allocation_summary_df['colors'].apply(lambda x: {color: 0 for color in color_mapping.values()})
+                logger.info("Created allocation summary DataFrame")
 
 
-            color_counts = {key : value for key , value in batchwise_component_allocations_df.groupby('item_code')}
-            # counting the item code and the order with the specific color in this section of the code
-            for item_code , row_group in color_counts.items():
-                for index, row in row_group.iterrows():
-                    if item_code in  allocation_summary_df['item_code'].values:
-                        color = row['color']
-                        if color in color_mapping:
-                            mapped_color = color_mapping[color]
-                            idx = allocation_summary_df.index[allocation_summary_df['item_code'] == item_code][0]
-                            allocation_summary_df.at[idx, 'colors'][mapped_color] += 1
+                color_counts = {key : value for key , value in batchwise_component_allocations_df.groupby('item_code')}
+                # counting the item code and the order with the specific color in this section of the code
+                for item_code , row_group in color_counts.items():
+                    for index, row in row_group.iterrows():
+                        if item_code in  allocation_summary_df['item_code'].values:
+                            color = row['color']
+                            if color in color_mapping:
+                                mapped_color = color_mapping[color]
+                                idx = allocation_summary_df.index[allocation_summary_df['item_code'] == item_code][0]
+                                allocation_summary_df.at[idx, 'colors'][mapped_color] += 1
 
-            logger.info("Defined color mapping dictionary")
-            
-            allocation_summary_df['cp'] = [[] for _ in range(len(allocation_summary_df))]  # Initialize 'cp' column with empty lists
-            
-            # attaching the color percentages or the number of order contributing towards the color priority of the item code 
-            for index , row in allocation_summary_df.iterrows():
-                color_percentages = self.getColorPercentages(row)
-                allocation_summary_df.at[index, 'cp'] = [color_percentages]            
-            logger.info("Created color percentages for each item code")
+                logger.info("Defined color mapping dictionary")
+                
+                allocation_summary_df['cp'] = [[] for _ in range(len(allocation_summary_df))]  # Initialize 'cp' column with empty lists
+                
+                # attaching the color percentages or the number of order contributing towards the color priority of the item code 
+                for index , row in allocation_summary_df.iterrows():
+                    color_percentages = self.getColorPercentages(row)
+                    allocation_summary_df.at[index, 'cp'] = [color_percentages]            
+                logger.info("Created color percentages for each item code")
 
-            data = allocation_summary_df.to_dict(orient='records')
-            data.sort(key=sort_color_priority)
-            allocation_summary_df  = pd.DataFrame(list(data))
+                data = allocation_summary_df.to_dict(orient='records')
+                data.sort(key=sort_color_priority)
+                allocation_summary_df  = pd.DataFrame(list(data))
 
-            # applying the pagination on the generated data because the color priority based sorting is required 
-            record_count  , nop = get_order_information(allocation_summary_df , page , page_size) 
-            allocation_summary_df = get_pagewise_data(allocation_summary_df , page , page_size)
+                # applying the pagination on the generated data because the color priority based sorting is required 
+                record_count  , nop = get_order_information(allocation_summary_df , page , page_size) 
+                allocation_summary_df = get_pagewise_data(allocation_summary_df , page , page_size)
 
-            # renaming the column to be send in the response 
-            allocation_summary_df.rename(columns = {'item_code': 'rmc', 'nooi': 'nooi', 'rmr': 'rmr'}, inplace=True)
-            allocation_summary_df['msrm'] = allocation_summary_df['rmr']
-            allocation_summary_df['rd'] = release_date
-            allocation_summary_df['net_r'] = 0
-            allocation_summary_df['rmh'] = 0
-            allocation_summary_df['rmt'] = 0
-            allocation_summary_df['ppo'] = 0
+                # renaming the column to be send in the response 
+                allocation_summary_df.rename(columns = {'item_code': 'rmc', 'nooi': 'nooi', 'rmr': 'rmr'}, inplace=True)
+                allocation_summary_df['msrm'] = allocation_summary_df['rmr']
+                allocation_summary_df['rd'] = release_date
+                allocation_summary_df['net_r'] = 0
+                allocation_summary_df['rmh'] = 0
+                allocation_summary_df['rmt'] = 0
+                allocation_summary_df['ppo'] = 0
 
-            # attaching the item description to the item code in the allocation summary 
-            allocation_summary_df = allocation_summary_df.merge(item_master_df , left_on='rmc', right_on='item_code', how='left', suffixes=('', '_eco'))
-            allocation_summary_df['rmd'] = allocation_summary_df['item_description'].fillna('')
-            data_df = pd.DataFrame(allocation_summary_df,columns=['cp', 'rmc', 'rmd', 'nooi', 'rmr', 'msrm', 'rd', 'net_r', 'rmh', 'rmt', 'ppo','attributes'])
-            attributes_df = pd.json_normalize(data_df['attributes'])
-            data_df = pd.concat([data_df.drop(columns=['attributes']), attributes_df], axis=1)
-            data_df = data_df.merge(eco_stock_df , left_on='rmc', right_on='item_code', how='left', suffixes=('', '_eco'))
-            data_df['rmh'] = data_df['in_stk'].fillna(0).astype(int)
-            data_df['rmt'] = data_df['in_transit'].fillna(0).astype(int)
-            data_df['ppo'] = data_df['ppo'].fillna(0).astype(int)
-            data_df['net_r'] = np.maximum(data_df['rmr'] - data_df['rmh'] - data_df['ppo'],0)
-            data_df = data_df.astype(object).where(pd.notna(data_df), None)
-            logger.info("merged additional attributes in data")
+                # attaching the item description to the item code in the allocation summary 
+                allocation_summary_df = allocation_summary_df.merge(item_master_df , left_on='rmc', right_on='item_code', how='left', suffixes=('', '_eco'))
+                allocation_summary_df['rmd'] = allocation_summary_df['item_description'].fillna('')
+                data_df = pd.DataFrame(allocation_summary_df,columns=['cp', 'rmc', 'rmd', 'nooi', 'rmr', 'msrm', 'rd', 'net_r', 'rmh', 'rmt', 'ppo','attributes'])
+                attributes_df = pd.json_normalize(data_df['attributes'])
+                data_df = pd.concat([data_df.drop(columns=['attributes']), attributes_df], axis=1)
+                data_df = data_df.merge(eco_stock_df , left_on='rmc', right_on='item_code', how='left', suffixes=('', '_eco'))
+                data_df['rmh'] = data_df['in_stk'].fillna(0).astype(int)
+                data_df['rmt'] = data_df['in_transit'].fillna(0).astype(int)
+                data_df['ppo'] = data_df['ppo'].fillna(0).astype(int)
+                data_df['net_r'] = np.maximum(data_df['rmr'] - data_df['rmh'] - data_df['ppo'],0)
+                data_df = data_df.astype(object).where(pd.notna(data_df), None)
+                logger.info("merged additional attributes in data")
 
-            data = data_df.to_dict(orient='records')
+                data = data_df.to_dict(orient='records')
 
             if export_param:
                 if report_name and headers:
