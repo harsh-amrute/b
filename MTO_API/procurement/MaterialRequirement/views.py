@@ -74,12 +74,12 @@ class GetMaterialRequirementDataView(APIView):
 
             release_date = request.GET.get('releaseDate')
             logger.info(f"Received GET request with releaseDate: {release_date}")
-            data = request.data
+            request_data = request.data
             if not release_date:
                 logger.error("releaseDate parameter is required")
                 return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
             
-            product_permissions,location_permissions,is_admin = GetUserDetails(data)
+            product_permissions,location_permissions,is_admin = GetUserDetails(request_data)
             logger.info('Permission data is fetched from the payload')  
 
             # from ccr_id field all are required for filter api
@@ -97,11 +97,7 @@ class GetMaterialRequirementDataView(APIView):
 
             # Call the common function to fetch leaf nodes (RM present at leaf node)
             leaf_item_codes = fetch_leaf_nodes()
-            if not orders:
-                data = []
-                record_count, nop = 0, 0
-                logger.info("No orders found after applying filters")
-            else:
+            if orders:
                 orders_df = pd.DataFrame(list(orders))
                 # Fetch ItemMaster descriptions
                 item_master = ItemMaster.objects.filter(item_code__in=leaf_item_codes)
@@ -110,8 +106,8 @@ class GetMaterialRequirementDataView(APIView):
                 item_master_df = pd.DataFrame(list(item_master.values('item_code', 'item_description','attributes')), columns = ['item_code', 'item_description','attributes'])
                 logger.info("Fetched ItemMaster descriptions")
 
-                order_id_list = orders_df['order_id'].unique().tolist() if orders_df is not None and not orders_df.empty else []
-                line_id_list = orders_df['line_id'].unique().tolist() if orders_df is not None and not orders_df.empty else []
+                order_id_list = orders_df['order_id'].unique().tolist()
+                line_id_list = orders_df['line_id'].unique().tolist()
 
                 eco_stock = EcoStock.objects.filter(item_code__in=leaf_item_codes,).values('item_code').annotate(
                     in_stk=Case(
@@ -224,6 +220,10 @@ class GetMaterialRequirementDataView(APIView):
                 logger.info("merged additional attributes in data")
 
                 data = data_df.to_dict(orient='records')
+            else:
+                data = []
+                record_count, nop = 0, 0
+                logger.info("No orders found after applying filters")
 
             if export_param:
                 if report_name and headers:
