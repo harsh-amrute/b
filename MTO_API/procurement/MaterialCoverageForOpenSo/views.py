@@ -13,7 +13,7 @@ import logging
 from django.db.models import Sum, Q ,CharField, Value
 from django.utils import timezone
 import pandas as pd
-from mto_app.utils import  eReportName, eChildName
+from mto_app.utils import  eReportName, eChildName, DefaultPageConfig
 import numpy as np
 import itertools
 from django.db.models.functions import Concat, Cast
@@ -549,8 +549,8 @@ class GetOpenSODetailsView(APIView):
             allColors = ['Black', 'Red', 'Yellow', 'Green', 'White', 'Blue','']  # All colors for MTO orders
             all_kit_status = ['PK', 'NK', 'FK']  # All kit status
             colors = None
-            page = int(request.GET.get('page', 1))
-            page_size = int(request.GET.get('page_size', 15))
+            page = int(request.GET.get('page', DefaultPageConfig.page_number.value))
+            page_size = int(request.GET.get('page_size', DefaultPageConfig.page_size.value))
             kit_status = None
             if (not all_orders_flag): 
                 colors=request.GET.get('Color').split(',')
