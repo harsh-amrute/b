@@ -1151,7 +1151,7 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
             elif isinstance(color_value, str):
                 try:
                     bg_color = color_value.lower()
-                    if bg_color == 'w' or bg_color == 'white':
+                    if bg_color in ['w','white']:#
                         bg_color = 'gray'
                     font_color = 'white' if bg_color in ['black', 'blue', 'red'] else 'black'
                     cell_format = workbook.add_format({

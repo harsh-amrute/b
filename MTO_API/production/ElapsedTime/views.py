@@ -4,7 +4,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, filter_order_data_by_params,filer_order_wip_by_params,GetUserDetails,DataPermissionFilterForOrderData )
+from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, filter_order_data_by_params,filer_order_wip_by_params,GetUserDetails,DataPermissionFilterForOrderData, getOTIFStatusValue)
 from datetime import date,timedelta
 from mto_app.common.commonfunctions import calculate_quartiles_and_whiskers 
 from dateutil.relativedelta import relativedelta
@@ -113,6 +113,9 @@ class GetElapsedTimeDataView(APIView):
                     tags = OTIFTags.OT_False_IF_True
                 else:
                     tags = OTIFTags.OT_True_IF_False
+                if export_params:
+                    OTIF_tag_value = getOTIFStatusValue(tags)
+
                 combined_data = {
                     'oid' : order['order_id'],
                     'lid' : order['line_id'],
@@ -129,7 +132,7 @@ class GetElapsedTimeDataView(APIView):
                     'dd' : order['due_date'],
                     'ddtl' : dept_details,
                     'lt' : lead_time_in_days,
-                    'tg' : tags
+                    'tg' : OTIF_tag_value if export_params else tags 
                 }
                 data_for_grid.append(combined_data)
             logger.info('Data for grid has been generated')
