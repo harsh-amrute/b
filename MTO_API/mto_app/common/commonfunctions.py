@@ -1098,7 +1098,7 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
         for header in headers:
             scc = header['scc']
             hd = header['hd']
-            df[hd] = [', '.join(row_data.get(scc,"")) if isinstance(row_data.get(scc),list) else row_data.get(scc, "") for row_data in data]
+            df[hd] = [', '.join(row_data.get(scc,"")) if isinstance(row_data.get(scc),list) and not isinstance(row_data.get(scc)[0], dict) else row_data.get(scc, "") for row_data in data]
 
     for hd in color_headers.keys():
         if hd in df.columns:
@@ -1127,7 +1127,7 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
 
         for row_idx, row_data in enumerate(data, start=1):
             color_value = next((row_data.get(key) for key in ['cp', 'cl', 'clr'] if row_data.get(key) is not None), None)
-            display_value = ', '.join(row_data.get(header['scc'],"")) if isinstance(row_data.get(header['scc']),list) else row_data.get(header['scc'], "")
+            display_value = ', '.join(row_data.get(header['scc'],"")) if isinstance(row_data.get(header['scc']),list) and not isinstance(row_data.get(header['scc'])[0], dict) else row_data.get(header['scc'], "")
 
             if isinstance(color_value, list) and len(color_value) > 0 and isinstance(color_value[0], dict):
                 color_dict = color_value[0]
@@ -1151,7 +1151,7 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
             elif isinstance(color_value, str):
                 try:
                     bg_color = color_value.lower()
-                    if bg_color == 'w':
+                    if bg_color in ['w','white']:
                         bg_color = 'gray'
                     font_color = 'white' if bg_color in ['black', 'blue', 'red'] else 'black'
                     cell_format = workbook.add_format({
