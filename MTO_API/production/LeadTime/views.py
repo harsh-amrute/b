@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
 from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination,  filter_order_data_by_params ,
-getOTIFStatusValue,GetUserDetails,DataPermissionFilterForOrderData )
+getOTIFStatusValue,GetUserDetails,DataPermissionFilterForOrderData, get_last_successful_run_date)
 from django.db.models import  F, ExpressionWrapper, DurationField
 from datetime import date,timedelta
 from mto_app.common.commonfunctions import calculate_quartiles_and_whiskers
@@ -51,6 +51,15 @@ class LeadTimeForOrdersView(APIView):
                 'lw': weekly_data[3],
                 'uw': weekly_data[4],
             }
+        else:
+            week_key = f"{month_name} - Week {((start_date.day - 1) // 7) + 1}"
+            graph_data[week_key] = {
+                'q1': 0.0,
+                'q2': 0.0,
+                'q3': 0.0,
+                'lw': 0,
+                'uw': 0,
+            }
 
         # Check if the third week is past
         third_week_end = start_date + timedelta(days=21)
@@ -94,9 +103,10 @@ class LeadTimeForOrdersView(APIView):
             report_name = request.GET.get('report_name')
             graphflag = request.GET.get('graphflag')
             graph_param = bool(int(graphflag)) if graphflag else False
-            today = date.today()
-            three_months_ago_date = today - relativedelta(months=3)
-            three_months_ago_date = three_months_ago_date.replace(day=1)
+            today = get_last_successful_run_date()
+            current_month_first_day = today.replace(day=1)
+            three_months_ago_date = today - relativedelta(days=90)
+            three_months_ago_first_date = three_months_ago_date.replace(day=1)
             filter_data = request.data
             product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
             logger.info('Permission data is fetched from the payload')
@@ -193,6 +203,43 @@ class LeadTimeForOrdersView(APIView):
                 return paginator.get_paginated_response(paginated_response_data, msg="Lead time data fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 graph_data = {}
+                # Iterate through months covering the 90-day range
+                current_month = three_months_ago_first_date
+                while current_month < current_month_first_day:
+                    month_start = max(current_month, three_months_ago_date)
+                    next_month_start = current_month + relativedelta(months=1)
+                    if next_month_start == today:
+                        break
+                    month_end = next_month_start - timedelta(days=1)
+
+                    data = self.process_month_data(month_start, month_end, closed_orders)
+                    if data:
+                        graph_data[month_start.strftime("%b %Y")] = {
+                            'q1': data[0],
+                            'q2': data[1],
+                            'q3': data[2],
+                            'lw': data[3],
+                            'uw': data[4],
+                        }
+                    else:
+                        graph_data[month_start.strftime("%b %Y")] = {
+                            'q1': 0.0,
+                            'q2': 0.0,
+                            'q3': 0.0,
+                            'lw': 0,
+                            'uw': 0,
+                        }
+
+                    current_month = next_month_start
+                # Process last month's data by week
+                for week_num in range(1, 6):
+                    week_start = current_month + timedelta(days=(week_num - 1) * 7)
+                    week_end = min(current_month + timedelta(days=week_num * 7 - 1), today)
+                    if week_start > today:
+                        break
+                    self.process_weekly_data(week_start, week_end, closed_orders, graph_data, current_month.strftime('%b %Y'))
+                logger.info('Process the data for the last 3 months if today is not the first day of the month')
+                '''
                 if today.day == 1:
                     three_months_ago = today - relativedelta(months=3)
                     three_months_ago = three_months_ago.replace(day=1)
@@ -233,7 +280,7 @@ class LeadTimeForOrdersView(APIView):
                             break
                         self.process_weekly_data(week_start, week_end, closed_orders, graph_data, one_month_ago.strftime('%b %Y'))
 
-                    logger.info('Proess the data for the last 3 months if today is the first day of the month')
+                    logger.info('Process the data for the last 3 months if today is the first day of the month')
                 # Handle case when today is not the first day of the month
                 else:
                     two_months_ago = today - relativedelta(months=2)
@@ -273,7 +320,8 @@ class LeadTimeForOrdersView(APIView):
                         if week_start > today:
                             break
                         self.process_weekly_data(week_start, week_end, closed_orders, graph_data, current_month_start.strftime('%b %Y'))
-                    logger.info('Proess the data for the last 3 months if today is not the first day of the month')
+                    logger.info('Process the data for the last 3 months if today is not the first day of the month')
+                '''
                 return api_response(data=graph_data, msg='Lead time data fetched successfully', status_code=status.HTTP_200_OK)
         except Exception as ex:
             logger.info(f'An exception occurred while fetching the data for the lead time API due to {str(ex)}')

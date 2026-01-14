@@ -15,7 +15,7 @@ SimulationConfiguration, SimulationHistory, KitAllocation , PlantMaster)
 from mto_app.common.commonfunctions import (api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, 
 get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData ,
 get_color_mapping, is_batchwise_allocation, get_kit_allocation_data, get_order_fullkit_value , filter_order_history_data_by_params ,
- get_order_information , get_pagewise_data , MTOPagination , from_queryset_to_polars_df)
+ get_order_information , get_pagewise_data , MTOPagination , from_queryset_to_polars_df, get_last_successful_run_date)
 from ..serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -77,7 +77,8 @@ class GetProdDataForRMPMCoverageView(APIView):
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
-            ninety_days_from_today = date.today() + timedelta(days=90)
+            run_date = get_last_successful_run_date()
+            ninety_days_from_today = run_date + timedelta(days=90)
             product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
             logger.info('Permission data is fetched from the payload')
 
@@ -221,7 +222,7 @@ class GetProdDataForRMPMCoverageView(APIView):
             if graph_data_param:
                 # Aggregate data by week
                 weekly_data = []
-                start_date = date.today()
+                start_date = run_date
                 end_date = ninety_days_from_today
                 num_days = (end_date - start_date).days
                 week_number_start_range = -1

@@ -2,7 +2,7 @@ import calendar
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.common.commonfunctions import (CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order,
-getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_range_index)
+getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_range_index, get_last_successful_run_date)
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
@@ -51,13 +51,14 @@ class OldGetOTandIFAnalysisView(APIView):
             headers =  filter_data.get('headers',{}) if filter_data else None
             data_permission_data = request.data
             # Get the current date
-            todays_date = datetime.now().date()
+            todays_date = get_last_successful_run_date()
 
             # Get the first day of the current month
             first_day_of_current_month = todays_date.replace(day=1)
 
             from_date = ''
             to_date = ''
+            '''
             # calculate from which month to which month data need to be collected
             if first_day_of_current_month == todays_date:
                 from_month = todays_date - relativedelta(months=3)
@@ -66,6 +67,12 @@ class OldGetOTandIFAnalysisView(APIView):
             elif todays_date > first_day_of_current_month:
                 from_month = todays_date - relativedelta(months=2)
                 from_date = from_month.replace(day=1)
+                to_date = todays_date
+            '''
+            from_date = todays_date - relativedelta(days=90)    # 90 days before the today's date.
+            if todays_date.day == 1:                            # If today's date is 1st day of month don't include it.
+                to_date = todays_date - relativedelta(days=1)
+            else:
                 to_date = todays_date
             product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
             logger.info('Permission data is fetched from the payload')
@@ -168,7 +175,7 @@ class OldGetOTandIFAnalysisView(APIView):
             # Generate all days between start_date and end_date
             all_days = [from_date + timedelta(days=i) for i in range((to_date - from_date).days + 1)]
             # Filter for first days of each month
-            first_day_of_all_month = [day for day in all_days if day.day == 1] # this is list of months, for which otif is calculated
+            first_day_of_all_month = [day for day in all_days if day.day == 1 or day == from_date] # this is list of months, for which otif is calculated
             del first_day_of_all_month[-1]
 
             if graph_data_param:
@@ -494,13 +501,14 @@ class GetOTandIFAnalysisView(APIView):
             headers =  filter_data.get('headers',{}) if filter_data else None
             data_permission_data = request.data
             # Get the current date
-            todays_date = datetime.now().date()
+            todays_date = get_last_successful_run_date()
 
             # Get the first day of the current month
-            first_day_of_current_month = todays_date.replace(day=1)
+            # first_day_of_current_month = todays_date.replace(day=1)
 
             from_date = ''
             to_date = ''
+            '''
             # calculate from which month to which month data need to be collected
             if first_day_of_current_month == todays_date:
                 from_month = todays_date - relativedelta(months=3)
@@ -509,6 +517,12 @@ class GetOTandIFAnalysisView(APIView):
             elif todays_date > first_day_of_current_month:
                 from_month = todays_date - relativedelta(months=2)
                 from_date = from_month.replace(day=1)
+                to_date = todays_date
+            '''
+            from_date = todays_date - relativedelta(days=90)    # 90 days before the today's date.
+            if todays_date.day == 1:                            # If today's date is 1st day of month don't include it.
+                to_date = todays_date - relativedelta(days=1)
+            else:
                 to_date = todays_date
             product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
             logger.info('Permission data is fetched from the payload')
@@ -639,7 +653,7 @@ class GetOTandIFAnalysisView(APIView):
             # Generate all days between start_date and end_date
             all_days = [from_date + timedelta(days=i) for i in range((to_date - from_date).days + 1)]
             # Filter for first days of each month
-            first_day_of_all_month = [day for day in all_days if day.day == 1] # this is list of months, for which otif is calculated
+            first_day_of_all_month = [day for day in all_days if day.day == 1 or day == from_date] # this is list of months, for which otif is calculated
             del first_day_of_all_month[-1]
 
             if graph_data_param:

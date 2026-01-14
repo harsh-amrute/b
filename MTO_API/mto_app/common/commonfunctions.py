@@ -2156,3 +2156,10 @@ def generate_scheduler_run_id(user_id):
     timestamp = now().strftime('%Y%m%d%H%M%S%f')  # precise timestamp
     unique_part = uuid.uuid4().hex[:6]  # short random string
     return f"RUN-{user_id}-{timestamp}-{unique_part}"
+
+def get_last_successful_run_date():
+    date = RunDateTime.objects.order_by('-run_date_success').first()
+    if date and date.run_date_success:
+        return date.run_date_success.date() # get only date and remove time stamp
+    else:
+        return datetime.today().date()

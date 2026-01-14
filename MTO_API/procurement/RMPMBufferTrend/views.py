@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import ( OrderHistory )
-from mto_app.common.commonfunctions import (api_response , filter_order_history_data_by_params )
+from mto_app.common.commonfunctions import (api_response , filter_order_history_data_by_params, get_last_successful_run_date)
 import logging
 from django.db.models import Count
 from mto_app.utils import  HorizonEnum
@@ -21,7 +21,8 @@ class GetRMPMBufferTrendMTOMTAView(APIView):
         default_horizon = HorizonEnum.default_horizon.value
         try:
             filter_data = request.data
-            ninety_days_back_date = date.today() - timedelta(days=default_horizon)
+            run_date = get_last_successful_run_date()
+            ninety_days_back_date = run_date - timedelta(days=default_horizon)
             run_dates = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values()
             logger.info("Order History fetched forprevious 90 days in GetRmPmBufferTrendMTOView")
             if filter_data:

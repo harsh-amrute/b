@@ -2,7 +2,7 @@ import calendar
 import decimal
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order,  getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData
+from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order,  getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_last_successful_run_date
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
@@ -51,11 +51,8 @@ class GetOTIFAnalysisView(APIView):
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
             # Get the current date
-            date = RunDateTime.objects.order_by('-run_date_success').first()
-            if date and date.run_date_success:
-                todays_date = date.run_date_success.date() # get only date and remove time stamp
-            else:
-                todays_date = datetime.today().date()
+            todays_date = get_last_successful_run_date()
+
             # Get the first day of the current month
             # first_day_of_current_month = todays_date.replace(day=1)
             orders = None
