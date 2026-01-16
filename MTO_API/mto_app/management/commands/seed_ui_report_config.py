@@ -436,7 +436,7 @@ class Command(BaseCommand):
                      {'report_name': 'FutureOrderLoadChart', 'col_code': 'Tag', 'col_position': 1, 'header': 'Tags', 'visible': True, 'cell_alignment': 'left', 'value': 'tag', 'short_col_code': 'tag', 'header_grouping_id': None, 'data_type': 'string', 'is_color': True},
                      {'report_name': 'FutureOrderLoadChart', 'col_code': 'Load', 'col_position': 5, 'header': 'Load in Days', 'visible': True, 'cell_alignment': 'left', 'value': 'load_days', 'short_col_code': 'load', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
 
-                     # Material Coverage for Open Sales Order Page All Orders (Procurement)
+                    # Material Coverage for Open Sales Order Page All Orders (Procurement)
                     {'report_name': 'MaterialCoverageforOpenSalesAllOrders', 'col_code': 'ColorPriority', 'col_position': 1, 'header': 'Color Priority', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cp', 'header_grouping_id': None, 'data_type': 'string', 'is_color': True},
                     {'report_name': 'MaterialCoverageforOpenSalesAllOrders', 'col_code': 'OrderLineItem', 'col_position': 2, 'header': 'Order Line Item', 'visible': False, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'oli', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'MaterialCoverageforOpenSalesAllOrders', 'col_code': 'OrderNo', 'col_position': 3, 'header': 'Order No', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'on', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
