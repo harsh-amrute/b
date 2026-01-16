@@ -61,4 +61,5 @@ urlpatterns = [
     path('GetMTOHeaders/',GetMTOHeadersView.as_view(),name='Get MTO Permission Headers'),
     path('GetMTOPermissionDetails/',GetMTOPermissionDetailsView.as_view(),name='Get MTO Permission Details'),
     path('getMaxFolDateForCcr/',GetMaxFolDateForCcrView.as_view(),name='Get MTO Permission Details'),
+    path('getUpdatedUserwiseUIReportConfigurationData/',UserwiseUIReportConfigurationUpdatedView.as_view(),name='Get updated user wise ui report config data'),
 ]
