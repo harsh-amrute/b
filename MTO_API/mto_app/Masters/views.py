@@ -676,7 +676,7 @@ class CloseTypeMasterView(APIView):
 class UserwiseUIReportConfigurationUpdatedView(APIView):
 
     @swagger_auto_schema(
-        operation_description="Get records from UserwiseUiReportConfiguration table",
+        operation_description="Get records from UserwiseUiReportConfiguration table and UIReportConfiguration table",
         responses={
             200: openapi.Response(description="Successful response"),
             404: openapi.Response(description="No Record Found"),
@@ -699,20 +699,22 @@ class UserwiseUIReportConfigurationUpdatedView(APIView):
             if not report_name:
                 return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            response_data = UserwiseUIReportConfigurations.objects.filter(report_name_id = report_name_id, user_name = user_name).values('columns_settings')
+            userwise_response_data = UserwiseUIReportConfigurations.objects.filter(report_name_id = report_name_id, user_name = user_name).values('columns_settings')
             ui_report_config = UIReportConfigurationsView()
             report_data = ui_report_config.get(request)
+            if report_data.status_code != status.HTTP_200_OK:
+                return report_data
             ui_report_data = report_data.data.get('data')
-            if response_data and ui_report_data:
-                response_data = list(response_data)[0]
-                response_data['default_coldef'] = ui_report_data
+            if userwise_response_data and ui_report_data:
+                userwise_response_data = list(userwise_response_data)[0]
+                userwise_response_data['default_coldef'] = ui_report_data
                 logger.info("Fetched userwise UI report configuration data from User wise UI Report configuration")
-                return api_response(data=response_data, msg="User wise UI Report configuration data fetched successfully", status_code=status.HTTP_200_OK)
+                return api_response(data=userwise_response_data, msg="User wise UI Report configuration data fetched successfully", status_code=status.HTTP_200_OK)
             elif ui_report_data:
                 report_data = {'columns_settings': None, 'default_coldef': ui_report_data}
                 return api_response(data=report_data, msg="User wise UI Report configuration data fetched successfully", status_code=status.HTTP_200_OK)
             else:
                 return api_response(msg="No records found", status_code=status.HTTP_200_OK)
         except Exception as e:
-            logger.error(f"Exception occurred at UserwiseUiReportConfiguration: {str(e)}")
+            logger.error(f"Exception occurred at UserwiseUIReportConfigurationUpdatedView: {str(e)}")
             return api_response(error=str(e), status_code=status.HTTP_400_BAD_REQUEST)
