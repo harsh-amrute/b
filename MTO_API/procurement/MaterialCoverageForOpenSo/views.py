@@ -549,8 +549,8 @@ class GetOpenSODetailsView(APIView):
             allColors = ['Black', 'Red', 'Yellow', 'Green', 'White', 'Blue','']  # All colors for MTO orders
             all_kit_status = ['PK', 'NK', 'FK']  # All kit status
             colors = None
-            page = int(request.GET.get('page', DefaultPageConfig.page_number.value))
-            page_size = int(request.GET.get('page_size', DefaultPageConfig.page_size.value))
+            page = int(request.GET.get('page', DefaultPageConfig.default_page_number.value))
+            page_size = int(request.GET.get('page_size', DefaultPageConfig.default_page_size.value))
             kit_status = None
             if (not all_orders_flag): 
                 colors=request.GET.get('Color').split(',')

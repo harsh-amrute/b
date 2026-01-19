@@ -6,11 +6,12 @@ getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_range
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
-from mto_app.models import ClosedOrders, ProjectionOrder, ReportConfiguration,  ProjectionOrderDetails
+from mto_app.models import ClosedOrders, ProjectionOrder, ReportConfiguration,  ProjectionOrderDetails, DBRSettings
 import logging
 from datetime import  datetime, timedelta
-from mto_app.utils import  Report_Configurations, eReportName
+from mto_app.utils import  Report_Configurations, eReportName, DBR_Settings
 from dateutil.relativedelta import relativedelta
+import decimal
 
 # Create your views here.
 
@@ -561,6 +562,18 @@ class GetOTandIFAnalysisView(APIView):
             projection_orders = ProjectionOrder.objects.filter(order_id__in = projection_order_ids).values('order_id', 'customer_expected_date')
             logger.info('projection orders data fetched successfully')
 
+            flags = [DBR_Settings.delivery_tolerance, DBR_Settings.mfg_tolerance]
+            dbr_settings = DBRSettings.objects.filter(flag__in = flags).values('flag', 'value')
+
+            delivery_tolerance = 0
+            mfg_tolerance = 0
+
+            for dbr_setting in dbr_settings:
+                if dbr_setting['flag'] == DBR_Settings.delivery_tolerance:
+                    delivery_tolerance = int(dbr_setting['value'])
+                elif dbr_setting['flag'] == DBR_Settings.mfg_tolerance:
+                    mfg_tolerance = int(dbr_setting['value'])
+
             grid_orders = {}
             crdd = 0
             extend_of_delay = 0
@@ -684,15 +697,16 @@ class GetOTandIFAnalysisView(APIView):
                     for _, orders in grid_orders.items():
                         for order in orders:
                             if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
-                                ot_days_diff = (order['cdt'] - order['dd']).days
+                                ot_days_diff = (order['cdt'] - (order['dd']+ timedelta(days=delivery_tolerance))).days
                                 
                                 if ot_days_diff > 0:
                                     key = get_range_index(ot_days_diff, OT_failed_difference_range)
                                     if key:
                                         ot_failed_counts[key] += 1
-                                
-                                if order['pqty'] > 0:
-                                    if_percent_diff = (order['pqty'] / order['oqty']) * 100
+                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                if order['pqty'] > pending_qty_as_per_mfg_tolerance:
+                                    order_qty_as_per_mfg_tolerance = order['oqty']-pending_qty_as_per_mfg_tolerance
+                                    if_percent_diff = (order['pqty'] / order_qty_as_per_mfg_tolerance) * 100
                                     key = get_range_index(if_percent_diff, IF_failed_difference_range_in_percent)
                                     if key:
                                         if_failed_counts[key] += 1
@@ -719,14 +733,16 @@ class GetOTandIFAnalysisView(APIView):
                     for _, orders in grid_orders.items():
                         for order in orders:
                             if week_start.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= week_end.strftime('%Y-%m-%d'):
-                                ot_days_diff = (order['cdt'] - order['dd']).days
+                                ot_days_diff = (order['cdt'] - (order['dd']+timedelta(days=delivery_tolerance))).days
                                 if ot_days_diff > 0:
                                     key = get_range_index(ot_days_diff, OT_failed_difference_range)
                                     if key:
                                         ot_failed_counts[key] += 1
 
-                                if order['pqty'] > 0:
-                                    if_percent_diff = (order['pqty'] / order['oqty']) * 100
+                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                if order['pqty'] > pending_qty_as_per_mfg_tolerance:
+                                    order_qty_as_per_mfg_tolerance = order['oqty']-pending_qty_as_per_mfg_tolerance
+                                    if_percent_diff = (order['pqty']/ order_qty_as_per_mfg_tolerance) * 100
                                     key = get_range_index(if_percent_diff, IF_failed_difference_range_in_percent)
                                     if key:
                                         if_failed_counts[key] += 1
