@@ -12,7 +12,7 @@ from mto_app.common.commonfunctions import calculate_quartiles_and_whiskers
 
 from dateutil.relativedelta import relativedelta
 
-from mto_app.utils import  OTIFTags, eReportName
+from mto_app.utils import  OTIFTags, eReportName, HorizonEnum
 
 
 logger = logging.getLogger(__name__)
@@ -103,9 +103,11 @@ class LeadTimeForOrdersView(APIView):
             report_name = request.GET.get('report_name')
             graphflag = request.GET.get('graphflag')
             graph_param = bool(int(graphflag)) if graphflag else False
+
+            default_horizon = HorizonEnum.default_horizon.value
             today = get_last_successful_run_date()
             current_month_first_day = today.replace(day=1)
-            three_months_ago_date = today - relativedelta(days=90)
+            three_months_ago_date = today - relativedelta(days=default_horizon)
             three_months_ago_first_date = three_months_ago_date.replace(day=1)
             filter_data = request.data
             product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)

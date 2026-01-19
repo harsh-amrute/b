@@ -22,8 +22,8 @@ class GetRMPMBufferTrendMTOMTAView(APIView):
         try:
             filter_data = request.data
             run_date = get_last_successful_run_date()
-            ninety_days_back_date = run_date - timedelta(days=default_horizon)
-            run_dates = OrderHistory.objects.filter(run_date__gte = ninety_days_back_date).values()
+            horizon_start_date = run_date - timedelta(days=default_horizon)
+            run_dates = OrderHistory.objects.filter(run_date__gte = horizon_start_date).values()
             logger.info("Order History fetched forprevious 90 days in GetRmPmBufferTrendMTOView")
             if filter_data:
                 run_dates = filter_order_history_data_by_params(run_dates,filter_data)

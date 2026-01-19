@@ -77,12 +77,14 @@ class GetProdDataForRMPMCoverageView(APIView):
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
+            default_horizon = HorizonEnum.default_horizon.value
+
             run_date = get_last_successful_run_date()
-            ninety_days_from_today = run_date + timedelta(days=90)
+            horizon_start_date = run_date + timedelta(days=default_horizon)
             product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
             logger.info('Permission data is fetched from the payload')
 
-            orders = OrderData.objects.filter(is_rm_released = False,planned_release_date__lte = ninety_days_from_today).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
+            orders = OrderData.objects.filter(is_rm_released = False,planned_release_date__lte = horizon_start_date).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
             'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name','order_value','dept__dept_id','dept__dept_name',
             'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_code','item__item_description','line_id','total_qty').order_by('-bpp')
             logger.info('Orders fetched from the orderData')
@@ -223,7 +225,7 @@ class GetProdDataForRMPMCoverageView(APIView):
                 # Aggregate data by week
                 weekly_data = []
                 start_date = run_date
-                end_date = ninety_days_from_today
+                end_date = horizon_start_date
                 num_days = (end_date - start_date).days
                 week_number_start_range = -1
 

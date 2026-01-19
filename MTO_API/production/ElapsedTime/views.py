@@ -9,7 +9,7 @@ from datetime import date,timedelta
 from mto_app.common.commonfunctions import calculate_quartiles_and_whiskers 
 from dateutil.relativedelta import relativedelta
 import numpy as np
-from mto_app.utils import  OTIFTags,  eReportName
+from mto_app.utils import HorizonEnum, OTIFTags,  eReportName
 logger = logging.getLogger(__name__)
 
 class GetElapsedTimeDataView(APIView):
@@ -306,10 +306,11 @@ class ElapsedTimeForPlantAndDeptView(APIView):
             if dept is None or plant is None:
                 return api_response(msg='dept or plant cannot be null', status_code=status.HTTP_400_BAD_REQUEST)
             
+            default_horizon = HorizonEnum.default_horizon.value
             run_date = get_last_successful_run_date()
             graph_data = {}
             current_month_first_day = run_date.replace(day=1)
-            three_months_ago_date = run_date - timedelta(days=90)
+            three_months_ago_date = run_date - timedelta(days=default_horizon)
 
             # Determine the first month that starts within this 90-day window
             three_months_ago_first_date = three_months_ago_date.replace(day=1)

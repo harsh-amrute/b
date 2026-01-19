@@ -12,6 +12,7 @@ from datetime import  datetime, timedelta
 from mto_app.utils import  Report_Configurations, eReportName, DBR_Settings
 from dateutil.relativedelta import relativedelta
 import decimal
+from mto_app.utils import  HorizonEnum
 
 # Create your views here.
 
@@ -51,6 +52,8 @@ class OldGetOTandIFAnalysisView(APIView):
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
             data_permission_data = request.data
+            default_horizon = HorizonEnum.default_horizon.value
+            
             # Get the current date
             todays_date = get_last_successful_run_date()
 
@@ -70,7 +73,7 @@ class OldGetOTandIFAnalysisView(APIView):
                 from_date = from_month.replace(day=1)
                 to_date = todays_date
             '''
-            from_date = todays_date - relativedelta(days=90)    # 90 days before the today's date.
+            from_date = todays_date - relativedelta(days=default_horizon)    # 90 days before the today's date.
             if todays_date.day == 1:                            # If today's date is 1st day of month don't include it.
                 to_date = todays_date - relativedelta(days=1)
             else:
@@ -501,6 +504,8 @@ class GetOTandIFAnalysisView(APIView):
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
             data_permission_data = request.data
+            default_horizon = HorizonEnum.default_horizon.value
+
             # Get the current date
             todays_date = get_last_successful_run_date()
 
@@ -520,7 +525,7 @@ class GetOTandIFAnalysisView(APIView):
                 from_date = from_month.replace(day=1)
                 to_date = todays_date
             '''
-            from_date = todays_date - relativedelta(days=90)    # 90 days before the today's date.
+            from_date = todays_date - relativedelta(days=default_horizon)    # 90 days before the today's date.
             if todays_date.day == 1:                            # If today's date is 1st day of month don't include it.
                 to_date = todays_date - relativedelta(days=1)
             else:
