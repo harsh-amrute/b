@@ -15,7 +15,7 @@ SimulationConfiguration, SimulationHistory, KitAllocation , PlantMaster)
 from mto_app.common.commonfunctions import (api_response , CustomPagination, fetch_leaf_nodes, sort_key,get_item_batchsize,filter_order_data_by_params, 
 get_daywise_coverage_history_orders_details,ExcelExportData , sort_color_priority , GetUserDetails, DataPermissionFilterForOrderData ,
 get_color_mapping, is_batchwise_allocation, get_kit_allocation_data, get_order_fullkit_value , filter_order_history_data_by_params ,
- get_order_information , get_pagewise_data , MTOPagination , from_queryset_to_polars_df)
+ get_order_information , get_pagewise_data , MTOPagination , from_queryset_to_polars_df, get_last_successful_run_date)
 from ..serializers import BatchwiseComponentAllocationSerializer
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
@@ -77,11 +77,14 @@ class GetProdDataForRMPMCoverageView(APIView):
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
-            ninety_days_from_today = date.today() + timedelta(days=90)
+            default_horizon = HorizonEnum.default_horizon.value
+
+            run_date = get_last_successful_run_date()
+            horizon_start_date = run_date + timedelta(days=default_horizon)
             product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
             logger.info('Permission data is fetched from the payload')
 
-            orders = OrderData.objects.filter(is_rm_released = False,planned_release_date__lte = ninety_days_from_today).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
+            orders = OrderData.objects.filter(is_rm_released = False,planned_release_date__lte = horizon_start_date).values('order_id','color', 'due_date', 'bpp', 'customer__cust_code',
             'customer__cust_name','planned_release_date','plant','plant__plant_name','ccr__ccr_id','ccr__ccr_name','ccr__ccr_name','order_value','dept__dept_id','dept__dept_name',
             'ccr__ccr_group__ccr_group_id','ccr__ccr_group__ccr_group_name','ccr__ccr_group__ccr_group_code','item','item__item_code','item__item_description','line_id','total_qty').order_by('-bpp')
             logger.info('Orders fetched from the orderData')
@@ -221,8 +224,8 @@ class GetProdDataForRMPMCoverageView(APIView):
             if graph_data_param:
                 # Aggregate data by week
                 weekly_data = []
-                start_date = date.today()
-                end_date = ninety_days_from_today
+                start_date = run_date
+                end_date = horizon_start_date
                 num_days = (end_date - start_date).days
                 week_number_start_range = -1
 

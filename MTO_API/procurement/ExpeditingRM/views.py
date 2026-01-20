@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import (BatchwiseComponentAllocation ,  ReportConfiguration , ItemMaster ,OrderData,ItemSupplierMapping)
-from mto_app.common.commonfunctions import (api_response , fetch_leaf_nodes,filter_order_data_by_params , GetUserDetails, DataPermissionFilterForOrderData)
+from mto_app.common.commonfunctions import (api_response , fetch_leaf_nodes,filter_order_data_by_params , GetUserDetails, DataPermissionFilterForOrderData, get_last_successful_run_date)
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 import logging
@@ -54,11 +54,12 @@ class ExpiditingRMAndSupplierView(APIView):
             if int(rm_horizon)>maxAllowedHorizon or int(sup_horizon)>maxAllowedHorizon:
                     return api_response(msg="Data beyond 90 days cannot be shown",status_code=status.HTTP_400_BAD_REQUEST)
 
-            horizon_date = date.today() + timedelta(days=int(rm_horizon if rm_flag else sup_horizon))
+            run_date = get_last_successful_run_date()
+            horizon_date = run_date + timedelta(days=int(rm_horizon if rm_flag else sup_horizon))
             product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)   
             logger.info('Permission data is fetched from the payload')
 
-            orders = OrderData.objects.filter(planned_release_date__lte = horizon_date,planned_release_date__gte = date.today(),is_rm_released = False).values('order_id','item','line_id','ccr__ccr_id',
+            orders = OrderData.objects.filter(planned_release_date__lte = horizon_date,planned_release_date__gte = run_date,is_rm_released = False).values('order_id','item','line_id','ccr__ccr_id',
             'customer__cust_code','customer__cust_name','plant__plant_name','item__item_description',
             'dept__dept_id','order_value','vf_order_type','item__item_code') 
             logger.info('Order data is fetched from the order data model')
