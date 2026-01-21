@@ -860,14 +860,13 @@ class GetOpenSODetailsView(APIView):
             orders_df = orders_df.with_columns(
                     pl.when(pl.col("actual_order_quantity") > 0.00)
                         .then(
-                            pl.when((pl.col("fka") / pl.col("actual_order_quantity") * 100) <= 100.00)
-                            .then((pl.col("fka") / pl.col("actual_order_quantity") * 100).round(2))
-                            .otherwise(100.00)
+                            pl.min_horizontal(pl.col("fka") / pl.col("actual_order_quantity") * 100,pl.lit(100.0)).round(2)
                             )
                         .otherwise(0.00)
                     .alias("full_kit_availibility_percentage"))
             
             logger.info('calculated full kit availibility percentage')
+            #fetching eco stock data
             logger.info("fetching eco stock data")
             eco_stock_data = EcoStock.objects.filter(
                 type__in=['StockInHand', 'StockInQC', 'StockInTransit']
