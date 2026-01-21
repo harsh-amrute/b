@@ -853,6 +853,22 @@ class GetOpenSODetailsView(APIView):
             if not export_param:
                 record_count , nop = get_order_information(orders_df, page , page_size)
                 orders_df = get_pagewise_data(orders_df , page , page_size)
+
+            
+            #calculating full kit availibility percentage using formula (fka/oq)*100
+            logger.info('calculating full kit availibility percentage')
+            orders_df = orders_df.with_columns(
+                    pl.when(pl.col("actual_order_quantity") > 0.00)
+                        .then(
+                            pl.when((pl.col("fka") / pl.col("actual_order_quantity") * 100) <= 100.00)
+                            .then((pl.col("fka") / pl.col("actual_order_quantity") * 100).round(2))
+                            .otherwise(100.00)
+                            )
+                        .otherwise(0.00)
+                    .alias("full_kit_availibility_percentage"))
+            
+            logger.info('calculated full kit availibility percentage')
+            logger.info("fetching eco stock data")
             eco_stock_data = EcoStock.objects.filter(
                 type__in=['StockInHand', 'StockInQC', 'StockInTransit']
             ).prefetch_related('plant_code').values('item_code','plant_code__plant_code','plant_code').annotate(eco_total_qty=Sum('quantity')).values('item_code','plant_code','plant_code__plant_code')
@@ -880,7 +896,6 @@ class GetOpenSODetailsView(APIView):
             orders_df = orders_df.join(allocations_by_order, left_on=['order_id', 'line_id'], right_on=['order_id', 'line_item'], how='left')
             
             orders_df = orders_df.join(item_descriptions_and_attributes_df , left_on = ['projection_order_code__item_code'] , right_on = ['item_code'], how = 'left')
-
             columns_map = {
                 "color" : "cp",
                 "projection_order_code__line_item" : "oli",
@@ -899,7 +914,8 @@ class GetOpenSODetailsView(APIView):
                 "fk_status" : "fk_status",
                 "item__item_description" : "fgd",
                 "item__item_code" : "fgc",
-                "actual_released_date" : "ordRD"
+                "actual_released_date" : "ordRD",
+                "full_kit_availibility_percentage":"fkapr"
 
             }
 
