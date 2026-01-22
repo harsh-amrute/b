@@ -12,7 +12,7 @@ from datetime import date,datetime
 from django.db import transaction
 from mto_app.common.commonfunctions import  MTOPagination
 from collections import defaultdict
-from mto_app.utils import   DBR_Settings, eReportName, eChildName
+from mto_app.utils import DBR_Settings, eReportName, eChildName, DefaultPageConfig
 from django.db.models.functions import Coalesce
 import pandas as pd
 from ..Common.views import  BomLevelExplosionForExcelExportView
@@ -104,8 +104,8 @@ class DeptWiseBMReportView(APIView):
             if analytics_param:
                 return self.getAnalyticsData(request)
             
-            page_number = int(request.GET.get('page'))
-            page_size = int(request.GET.get('page_size'))
+            page_number = int(request.GET.get('page', DefaultPageConfig.default_page_number.value))
+            page_size = int(request.GET.get('page_size', DefaultPageConfig.default_page_size.value))
 
             if method == 'PUT':
                 filter_data = request.data

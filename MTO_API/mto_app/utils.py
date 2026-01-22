@@ -56,7 +56,7 @@ class eReportName(Enum):
     reasonForDelayedOrder = 'ReasonForDelayedOrders'
     materialRequirement = 'MaterialRequirement'
     dayWiseCoverage = 'DayWiseCoverage'
-    RMPMOrderWiseCoverage = 'GetProdDataForRMPMCoverageView'
+    RMPMOrderWiseCoverage = 'RMPMOrderWiseCoverage'
     OrderRescheduling = 'OrderRescheduling'
     OrdersAtRisk = 'OrdersAtRisk'
     DynamicReleaseManagement = 'DynamicReleaseManagement'
@@ -127,3 +127,7 @@ class FutureOrderLoadChartEnum(Enum):
     PendingCCRQty = 1
     LoadWise = 2
     FutureOrderLoadWeekEndDay = 'FutureOrderLoadWeekEndDay'
+
+class DefaultPageConfig(Enum):
+    default_page_number = 1
+    default_page_size = 15
