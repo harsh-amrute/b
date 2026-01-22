@@ -4,12 +4,12 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, filter_order_data_by_params,filer_order_wip_by_params,GetUserDetails,DataPermissionFilterForOrderData, getOTIFStatusValue)
+from mto_app.common.commonfunctions import (ExcelExportData, api_response, CustomPagination, filter_order_data_by_params,filer_order_wip_by_params,GetUserDetails,DataPermissionFilterForOrderData, getOTIFStatusValue, get_last_successful_run_date)
 from datetime import date,timedelta
 from mto_app.common.commonfunctions import calculate_quartiles_and_whiskers 
 from dateutil.relativedelta import relativedelta
 import numpy as np
-from mto_app.utils import  OTIFTags,  eReportName
+from mto_app.utils import HorizonEnum, OTIFTags,  eReportName
 logger = logging.getLogger(__name__)
 
 class GetElapsedTimeDataView(APIView):
@@ -40,8 +40,8 @@ class GetElapsedTimeDataView(APIView):
 
             horizon_date = 7  #configurable quantity
             percentage_of_buffer = 0.15
-            todays_date = date.today()
-            new_horizon_date = todays_date - timedelta(days=horizon_date)  #first day in past, except current week
+            run_date = get_last_successful_run_date()
+            new_horizon_date = run_date - timedelta(days=horizon_date)  #first day in past, except current week
 
             filter_data = request.data
             export = request.GET.get('export')
@@ -58,7 +58,7 @@ class GetElapsedTimeDataView(APIView):
             #applying thr
             order_wip_details = filer_order_wip_by_params(order_wip_details,filter_data)
 
-            order_wip_details_of_past_week = order_wip_details.filter(exited_on__range = [new_horizon_date,todays_date])
+            order_wip_details_of_past_week = order_wip_details.filter(exited_on__range = [new_horizon_date,run_date])
             order_id_set = set(data['order_key'] for data in order_wip_details_of_past_week)
             elapsed_days_details_for_dept = order_wip_details.filter(order_key__in = order_id_set)
             logger.info('Fetched the data for last 7 days for grid')
@@ -173,7 +173,7 @@ class GetElapsedTimeDataView(APIView):
                 logger.info('Quartile division for current week generated successfully')
 
                 data_for_four_weeks_from_last_week = {}
-                last_week_last_day = date.today() - timedelta(days=7)
+                last_week_last_day = run_date - timedelta(days=7)
                 day_in_last_month =  last_week_last_day - relativedelta(months=1)
                 elapsed_days_data_for_dept_for_last_four_weeks = order_wip_details.filter(exited_on__range = [day_in_last_month,last_week_last_day],dept__in = dept_set).values(
                     'order_key','wip_on_hand','elapsed_days','entered_on','exited_on','dept','mfg_balance','item_code','dept__dept_name'
@@ -288,7 +288,16 @@ class ElapsedTimeForPlantAndDeptView(APIView):
                     'uw': data[4],
                 }
             }
-        return {}
+        else:
+            return {
+                label: {
+                    'q1': 0.0,    
+                    'q2': 0.0,
+                    'q3': 0.0,
+                    'lw': 0,
+                    'uw': 0,
+                }
+            }
 
     def get(self, request):
         try:
@@ -297,8 +306,37 @@ class ElapsedTimeForPlantAndDeptView(APIView):
             if dept is None or plant is None:
                 return api_response(msg='dept or plant cannot be null', status_code=status.HTTP_400_BAD_REQUEST)
             
-            todays_date = date.today()
+            default_horizon = HorizonEnum.default_horizon.value
+            run_date = get_last_successful_run_date()
             graph_data = {}
+            current_month_first_day = run_date.replace(day=1)
+            three_months_ago_date = run_date - timedelta(days=default_horizon)
+
+            # Determine the first month that starts within this 90-day window
+            three_months_ago_first_date = three_months_ago_date.replace(day=1)
+
+            order_wip_details, order_plant_map = self.get_order_wip_details(dept, plant, three_months_ago_date, run_date)
+            
+            # Iterate through months covering the 90-day range
+            current_month = three_months_ago_first_date
+            while current_month < current_month_first_day:
+                month_start = max(current_month, three_months_ago_date)
+                next_month_start = current_month + relativedelta(months=1)
+                if next_month_start == run_date:
+                    break
+                month_end = next_month_start - timedelta(days=1)
+                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, month_start, month_end, month_start.strftime("%b %Y")))
+                current_month = next_month_start
+            # Process last month's data by week
+            for week_num in range(1, 6):
+                week_start = current_month + timedelta(days=(week_num - 1) * 7)
+                week_end = min(current_month + timedelta(days=week_num * 7 - 1), run_date)
+                if week_start > run_date:
+                    break
+                week_key = f"{current_month.strftime('%b %Y')} - Week {week_num}"
+                graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, week_start, week_end, week_key))
+            logger.info('Process the data for the last 3 months if today is not the first day of the month')
+            '''
             if todays_date.day == 1:
                 three_months_ago = todays_date - relativedelta(months=3)
                 three_months_ago = three_months_ago.replace(day=1)
@@ -362,7 +400,7 @@ class ElapsedTimeForPlantAndDeptView(APIView):
                 fourth_week_end = min(fourth_week_start + timedelta(days=7), todays_date)
                 fourth_week_key = f"{current_month_start.strftime('%b %Y')} - Week 4"
                 graph_data.update(self.process_quartile_data(order_wip_details, order_plant_map, fourth_week_start, fourth_week_end, fourth_week_key))
-            
+            '''
             return api_response(data=graph_data, msg='Elapsed time data for graph fetched successfully', status_code=status.HTTP_200_OK)
         
         except Exception as ex:

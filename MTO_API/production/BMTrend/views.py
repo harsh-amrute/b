@@ -4,7 +4,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_yasg import openapi
-from mto_app.common.commonfunctions import ( api_response, color_mapping)
+from mto_app.common.commonfunctions import ( api_response, color_mapping, get_last_successful_run_date)
 from django.db.models import Count
 from datetime import date,timedelta
 
@@ -32,7 +32,8 @@ class BMTrendDataView(APIView):
             else:
                 filter_condition = {}
 
-            ninety_days_back_date = date.today() - timedelta(days = default_horizon)
+            run_date = get_last_successful_run_date()
+            ninety_days_back_date = run_date - timedelta(days = default_horizon)
             distinct_orders = OrderHistory.objects.filter(**filter_condition, run_date__gte = ninety_days_back_date).values('order_id','line_id','color','run_date','plant','plant__plant_name').distinct().order_by('run_date')
             logger.info('Distinct orders have been fetched for previous 90 days from orderhistory')
             #fetch all plant data from PlantMaster
