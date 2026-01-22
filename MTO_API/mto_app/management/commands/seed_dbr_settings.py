@@ -91,7 +91,7 @@ class Command(BaseCommand):
             {"flag": "UnitOfMeasurement", "value": "m", "description": "Used in getOTIFAnalysisData API"},
             {"flag": "WIPThresholdLimit", "value": "10", "description": "NULL"},
             {"flag": "BOM_Component_Allocation_Type", "value": "0", "description": "BOM : 0 for FullOrderwise and 1 for Batchwise. 'BOM Batchsize Component Allocation' flag is check in case of 1"},
-            {"flag": "BOM_Order_Allocation_For_Transit_Buffer", "value": "0", "description": "BOM : 0 for FullOrderwise and 1 for Batchwise(Order qty should be in multiple of batchsize) and 2 for FullStockwise and 3 for Batchwise(Order qty need not to be in multiple of batchsize)"},
+            {"flag": "BOM_Order_Allocation_For_Transit_Buffer", "value": "0", "description": "BOM : 0 for FullOrderwise and 1 for Batchwise(Order qty should be in multiple of batchsize) and 2 for Partial and  3 for Batchwise(Order qty need not to be in multiple of batchsize)"},
             {"flag": "BOM_Fg_Sfg_Conversion_Required", "value": "0", "description": "Reverse rationing"},
             {"flag": "SystemType", "value": "0", "description": "0-OnlyMTO, 1-OnlyMTA, 2-MTO_MTA"},
             {"flag": "CloseOrdersFromUI", "value": "False", "description": "to enable order closing for ui-1"},
