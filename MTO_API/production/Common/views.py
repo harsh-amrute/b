@@ -634,89 +634,93 @@ class UpdateFOLandSTPL(APIView):
             ]
             logger.info("Filtered MTO order data from Scheduled orders")
 
+            if not mto_scheduled_order_data.empty:
             # line ccr details for mto order
-            mto_scheduled_orders_line_ccr_details = mto_scheduled_order_data.merge(
-                line_ccr_details,
-                how='inner',
-                left_on='order_key',
-                right_on='order',
-            ).drop(columns=['ccr_x', 'order']).rename(columns={'ccr_y':'ccr'})
+                mto_scheduled_orders_line_ccr_details = mto_scheduled_order_data.merge(
+                    line_ccr_details,
+                    how='inner',
+                    left_on='order_key',
+                    right_on='order',
+                ).drop(columns=['ccr_x', 'order']).rename(columns={'ccr_y':'ccr'})
 
-            # order buffer for mto orders
-            order_buffer_date_map = pd.DataFrame(list(
-                OrderBufferMapping.objects.filter(
-                    order__in=mto_scheduled_orders_line_ccr_details['order_key'], buffer__buffer_type__buffer_type__icontains='prod'
-                ).distinct('order').values('order', 'buffer_date')
-            ))
-            logger.info('Fetched the order buffer data for production buffer date')
+                # order buffer for mto orders
+                order_buffer_date_map = pd.DataFrame(list(
+                    OrderBufferMapping.objects.filter(
+                        order__in=mto_scheduled_orders_line_ccr_details['order_key'], buffer__buffer_type__buffer_type__icontains='prod'
+                    ).distinct('order').values('order', 'buffer_date')
+                ))
+                logger.info('Fetched the order buffer data for production buffer date')
 
-            # Add FOL Horizon Date (FHD)
-            mto_ccr_fhd = mto_scheduled_orders_line_ccr_details.merge(
-                ccr_fol_data[['ccr', 'fhd']], 
-                how='left', 
-                left_on='ccr', 
-                right_on='ccr'
-            )
+                # Add FOL Horizon Date (FHD)
+                mto_ccr_fhd = mto_scheduled_orders_line_ccr_details.merge(
+                    ccr_fol_data[['ccr', 'fhd']], 
+                    how='left', 
+                    left_on='ccr', 
+                    right_on='ccr'
+                )
 
-            # Add Production Buffer Date (PBD)
-            mto_ccr_fhd_pbd = mto_ccr_fhd.merge(
-                order_buffer_date_map,
-                how='left',
-                left_on='order_key',
-                right_on='order'
-            ).rename(columns={'buffer_date': 'pbd'}).drop(columns=['order_key'])
+                # Add Production Buffer Date (PBD)
+                mto_ccr_fhd_pbd = mto_ccr_fhd.merge(
+                    order_buffer_date_map,
+                    how='left',
+                    left_on='order_key',
+                    right_on='order'
+                ).rename(columns={'buffer_date': 'pbd'}).drop(columns=['order_key'])
 
-            # compute max FHD & single PBD
-            orderwise_mfhd = (
-                mto_ccr_fhd_pbd
-                .groupby('order', as_index=False)
-                .agg({'fhd': 'max', 'pbd': 'first'})
-                .rename(columns={'fhd': 'mfhd'})
-            )
+                # compute max FHD & single PBD
+                orderwise_mfhd = (
+                    mto_ccr_fhd_pbd
+                    .groupby('order', as_index=False)
+                    .agg({'fhd': 'max', 'pbd': 'first'})
+                    .rename(columns={'fhd': 'mfhd'})
+                )
 
-            # Filter orders for FOL computation (mfhd >= pbd)            
-            orderwise_mfhd= orderwise_mfhd[
-                (orderwise_mfhd['mfhd'].notna()) &
-                (orderwise_mfhd['pbd'].notna()) &
-                (orderwise_mfhd['mfhd'] >= orderwise_mfhd['pbd'])
-            ]
+                # Filter orders for FOL computation (mfhd >= pbd)            
+                orderwise_mfhd= orderwise_mfhd[
+                    (orderwise_mfhd['mfhd'].notna()) &
+                    (orderwise_mfhd['pbd'].notna()) &
+                    (orderwise_mfhd['mfhd'] >= orderwise_mfhd['pbd'])
+                ]
 
-            mto_orders_to_be_considered_for_FOL = orderwise_mfhd['order'].tolist()
+                mto_orders_to_be_considered_for_FOL = orderwise_mfhd['order'].tolist()
 
-            # line ccr for filtered MTO FOL orders
-            filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.query('order_key in @mto_orders_to_be_considered_for_FOL')
-            filtered_line_ccr_data['order_load'] = filtered_line_ccr_data['order_load'].fillna(0)
-            ccr_order_loads = filtered_line_ccr_data[['ccr','order_load']].groupby('ccr',as_index=False).agg({'order_load':'sum'}).rename(columns={'order_load':'total_order_load'})
- 
-            # FOL data for MTO
-            mto_fol_in_days = ccr_order_loads.merge(
-                ccr_details[['ccr_id','capacity']],
-                how='left',
-                left_on='ccr',
-                right_on='ccr_id'
-            ).drop(columns=['ccr_id'])
-            
-            mto_fol_in_days['mto_fol_in_days'] = pd.to_numeric(mto_fol_in_days['total_order_load'])/ pd.to_numeric(mto_fol_in_days['capacity'])
+                # line ccr for filtered MTO FOL orders
+                filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.query('order_key in @mto_orders_to_be_considered_for_FOL')
+                filtered_line_ccr_data['order_load'] = filtered_line_ccr_data['order_load'].fillna(0)
+                ccr_order_loads = filtered_line_ccr_data[['ccr','order_load']].groupby('ccr',as_index=False).agg({'order_load':'sum'}).rename(columns={'order_load':'total_order_load'})
+    
+                # FOL data for MTO
+                mto_fol_in_days = ccr_order_loads.merge(
+                    ccr_details[['ccr_id','capacity']],
+                    how='left',
+                    left_on='ccr',
+                    right_on='ccr_id'
+                ).drop(columns=['ccr_id'])
+                
+                mto_fol_in_days['mto_fol_in_days'] = pd.to_numeric(mto_fol_in_days['total_order_load'])/ pd.to_numeric(mto_fol_in_days['capacity'])
 
-            # orders for MTO STPL
-            mto_order_for_stpl = mto_scheduled_order_data.query(f'is_rm_released == True and actual_released_date.notna() and actual_released_date <= @todays_date')
-            stpl_mto_orders_to_be_considered = mto_order_for_stpl['order_key'].tolist()
-            
-            # line ccr details for MTO STPL
-            mto_stpl_filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.query('order_key in @stpl_mto_orders_to_be_considered')
-            mto_stpl_filtered_line_ccr_data['order_load'] = mto_stpl_filtered_line_ccr_data['order_load'].fillna(0)
-            mto_stpl_ccr_order_loads = mto_stpl_filtered_line_ccr_data[['ccr','order_load']].groupby('ccr',as_index=False).agg({'order_load':'sum'}).rename(columns={'order_load':'total_order_load'})
+                # orders for MTO STPL
+                mto_order_for_stpl = mto_scheduled_order_data.query(f'is_rm_released == True and actual_released_date.notna() and actual_released_date <= @todays_date')
+                stpl_mto_orders_to_be_considered = mto_order_for_stpl['order_key'].tolist()
+                
+                # line ccr details for MTO STPL
+                mto_stpl_filtered_line_ccr_data = mto_scheduled_orders_line_ccr_details.query('order_key in @stpl_mto_orders_to_be_considered')
+                mto_stpl_filtered_line_ccr_data['order_load'] = mto_stpl_filtered_line_ccr_data['order_load'].fillna(0)
+                mto_stpl_ccr_order_loads = mto_stpl_filtered_line_ccr_data[['ccr','order_load']].groupby('ccr',as_index=False).agg({'order_load':'sum'}).rename(columns={'order_load':'total_order_load'})
 
-            # STPL data for MTO
-            mto_stpl_in_days = mto_stpl_ccr_order_loads.merge(
-                ccr_details[['ccr_id','capacity']],
-                how='left',
-                left_on='ccr',
-                right_on='ccr_id'
-            ).drop(columns=['ccr_id'])
-            
-            mto_stpl_in_days['mto_stpl_in_days'] = pd.to_numeric(mto_stpl_in_days['total_order_load'])/ pd.to_numeric(mto_stpl_in_days['capacity'])
-            
+                # STPL data for MTO
+                mto_stpl_in_days = mto_stpl_ccr_order_loads.merge(
+                    ccr_details[['ccr_id','capacity']],
+                    how='left',
+                    left_on='ccr',
+                    right_on='ccr_id'
+                ).drop(columns=['ccr_id'])
+                
+                mto_stpl_in_days['mto_stpl_in_days'] = pd.to_numeric(mto_stpl_in_days['total_order_load'])/ pd.to_numeric(mto_stpl_in_days['capacity'])
+            else:
+                # No MTO orders -> empty dataframes
+                mto_fol_in_days = pd.DataFrame({'ccr':[], 'mto_fol_in_days':[]})
+                mto_stpl_in_days = pd.DataFrame({'ccr':[], 'mto_stpl_in_days':[]})
             # Compute MTA FOL & STPL (only if capacity is not reserved)
             is_mta_capacity_reserved = DBRSettings.objects.get(flag = 'IsMTACapacityReserved').value
             logger.info('Fetched DBR setting value for flag IsMTACapacityReserved')
