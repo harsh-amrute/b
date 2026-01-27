@@ -73,7 +73,7 @@ def api_response(data=None, msg=None, error=None, status_code=status.HTTP_200_OK
     return Response(response_content, status=status_code)
 
 # Temp fetch_leaf_nodes function for testing
-def fetch_leaf_nodes_with_plant(order_item_code = None, polars=False):
+def fetch_leaf_nodes_with_plant(polars=False):
     bom_header = BOMHeader.objects.values('parent_item_code','plant_code','bom_srl_no')
     bom_header_df = pd.DataFrame(bom_header)
     bom_detail = BOMDetail.objects.values('component_item_code','bom_srl_no','bom_srl_no__plant_code')
@@ -1098,7 +1098,7 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
         for header in headers:
             scc = header['scc']
             hd = header['hd']
-            df[hd] = [', '.join(row_data.get(scc,"")) if isinstance(row_data.get(scc),list) else row_data.get(scc, "") for row_data in data]
+            df[hd] = [', '.join(row_data.get(scc,"")) if isinstance(row_data.get(scc),list) and not isinstance(row_data.get(scc)[0], dict) else row_data.get(scc, "") for row_data in data]
 
     for hd in color_headers.keys():
         if hd in df.columns:
@@ -1127,7 +1127,7 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
 
         for row_idx, row_data in enumerate(data, start=1):
             color_value = next((row_data.get(key) for key in ['cp', 'cl', 'clr'] if row_data.get(key) is not None), None)
-            display_value = ', '.join(row_data.get(header['scc'],"")) if isinstance(row_data.get(header['scc']),list) else row_data.get(header['scc'], "")
+            display_value = ', '.join(row_data.get(header['scc'],"")) if isinstance(row_data.get(header['scc']),list) and not isinstance(row_data.get(header['scc'])[0], dict) else row_data.get(header['scc'], "")
 
             if isinstance(color_value, list) and len(color_value) > 0 and isinstance(color_value[0], dict):
                 color_dict = color_value[0]
@@ -1151,7 +1151,7 @@ def ExcelExportData(data, report_name, name_of_report_parent=None ,headers=None)
             elif isinstance(color_value, str):
                 try:
                     bg_color = color_value.lower()
-                    if bg_color == 'w':
+                    if bg_color in ['w','white']:
                         bg_color = 'gray'
                     font_color = 'white' if bg_color in ['black', 'blue', 'red'] else 'black'
                     cell_format = workbook.add_format({
@@ -2156,3 +2156,12 @@ def generate_scheduler_run_id(user_id):
     timestamp = now().strftime('%Y%m%d%H%M%S%f')  # precise timestamp
     unique_part = uuid.uuid4().hex[:6]  # short random string
     return f"RUN-{user_id}-{timestamp}-{unique_part}"
+
+def get_last_successful_run_date():
+    date = RunDateTime.objects.order_by('-run_date_success').first()
+    if date and date.run_date_success:
+        return date.run_date_success.date() # get only date and remove time stamp
+    elif date and date.run_date:
+        return date.run_date
+    else:
+        return datetime.today().date()

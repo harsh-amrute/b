@@ -157,6 +157,7 @@ class UpdateOrderDueDateView(APIView):
                     
                     fol_api_view = UpdateFOLandSTPL()
                     fol_request = request
+                    fol_request.data['order_keys'] = order_key_list
                     fol_response = fol_api_view.put(request=fol_request)
                     if fol_response.status_code != status.HTTP_200_OK:
                         raise Exception("FOl update data failed")
@@ -272,6 +273,7 @@ class UpdateOrderDueDateView(APIView):
                     
                     fol_api_view = UpdateFOLandSTPL()
                     fol_request = request
+                    fol_request.data['order_keys'] = order_key_list
                     fol_response = fol_api_view.put(request=fol_request)
                     if fol_response.status_code != status.HTTP_200_OK:
                         raise Exception("FOl update data failed")

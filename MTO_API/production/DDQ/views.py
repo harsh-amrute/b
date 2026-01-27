@@ -592,6 +592,7 @@ class ScheduleOrdersView(APIView):#DDQ assign due date , bpp and FOL and STPL
                 
                 fol_api_view = UpdateFOLandSTPL()
                 fol_request = request
+                fol_request.data['order_keys'] = order_keys
                 fol_response = fol_api_view.put(request=fol_request)
                 if fol_response.status_code != status.HTTP_200_OK:
                     raise Exception("FOl update data failed")

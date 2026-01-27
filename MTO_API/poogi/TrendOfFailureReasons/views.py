@@ -4,7 +4,7 @@ import decimal
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params, getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_range_index
+from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order, get_past_month_date,filter_order_data_by_params, getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_range_index, get_last_successful_run_date
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import Count, F, Subquery
@@ -81,7 +81,8 @@ class TrendOfFailureReasonsView(APIView):
                 filter_data = None
             
             data_permission_data = request.data
-            todays_date = datetime.now().date()
+            todays_date = get_last_successful_run_date()
+            
             first_day_of_current_month = todays_date.replace(day=1)
             first_day_of_initial_past_month = first_day_of_current_month - relativedelta(months=4)
             

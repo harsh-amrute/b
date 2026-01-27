@@ -13,7 +13,7 @@ import logging
 from django.db.models import Sum, Q ,CharField, Value
 from django.utils import timezone
 import pandas as pd
-from mto_app.utils import  eReportName, eChildName
+from mto_app.utils import  eReportName, eChildName, DefaultPageConfig
 import numpy as np
 import itertools
 from django.db.models.functions import Concat, Cast
@@ -214,7 +214,7 @@ class GetOpenSOSummaryDataView(APIView):
             other_orders.loc[report_condition, 'S'] = report.start
             other_orders.loc[report_condition, 'E'] = report.end
         
-        grouped  = other_orders.groupby(['col','kit','bkt','S','E']).agg({
+        grouped  = other_orders.groupby(['col','kit','bkt','S','E'], as_index=False).agg({
             "on" : "count",
             "cust_code" : pd.Series.nunique,
             "order_value" : "sum"
@@ -235,278 +235,6 @@ class GetOpenSOSummaryDataView(APIView):
         return other_orders_grouped
 
     #Orders having color Blue and White
-    
-             
-    # def openSOSummaryData_old(self, request, format=None, method = 'GET'):
-    #     try:
-    #         if method == 'PUT':
-    #             filter_data = request.data
-    #         else:
-    #             filter_data = None
-    #         data = request.data
-    #         product_permissions,location_permissions,is_admin = GetUserDetails(data)
-    #         logger.info('Permission data is fetched from the payload')
-    #         # from ccr_id all params are required for filter api
-    #         orders = OrderData.objects.exclude(color__isnull=True).values('order_id', 'line_id','color', 'customer','order_value','due_date',
-    #             'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description', 'dept__dept_id', 
-    #             'vf_order_type', 'item__item_code')
-
-    #         orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
-    #         logger.info('Filtered the order data based on the permissions of the user')
-            
-    #         order_ids = [order['order_id'] for order in orders]
-    #         line_ids = [order['line_id'] for order in orders]
-    #         # distinct_order_ids = set(order_ids)
-    #         # distinct_line_ids = set(line_ids)
-    #         if filter_data:
-    #             orders = filter_order_data_by_params(orders, filter_data)
-            
-    #         query = Q()
-    #         for order in orders:
-    #             query |= Q(order_id=order['order_id'], line_item=order['line_id'])
-
-    #         logger.info("Fetched no of orders")
-
-
-    #         # Step 1 and 2: Fetch projection order IDs associated with the given order ID and line ID directly
-    #         projection_order_plant_codes = ProjectionOrderDetails.objects.filter(
-    #             query
-    #         ).values_list(
-    #             'order_plant_code', flat=True
-    #         )
-
-    #         # Directly fetch the order_ids from ProjectionOrder using distinct order_plant_codes in a single query
-    #         projection_order_ids = ProjectionOrder.objects.filter(
-    #             order_plant_code__in=projection_order_plant_codes
-    #         ).values_list('order_id', flat=True).distinct()
-
-    #         projection_orders = ProjectionOrder.objects.filter(order_id__in=projection_order_ids).prefetch_related('projection_order_code').values(
-    #             'order_id','projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty', 'plant_code' , 'projection_order_code__quantity'
-    #             ,'projection_order_code__dispatch_quantity')
-    #         projection_order_dict = {(po['order_id'], po['projection_order_code__line_item']): po for po in projection_orders}
-    #         logger.info("Fetched projection orders")
-
-    #         # Call the common function to fetch leaf nodes
-    #         leaf_item_codes = fetch_leaf_nodes()
-
-    #         # Fetch data from BatchwiseComponentAllocation
-    #         batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
-    #             query
-    #         ).values('order_id', 'line_item', 'item_code','order_remaining','order_qty')
-    #         logger.info("Fetched Batchwise Component Allocations data")
-
-    #         allocation_dict = {}
-    #         for allocation in batchwise_component_allocations:
-    #             allocation_key = (allocation['order_id'], allocation['line_item'])
-    #             if allocation['item_code'] in leaf_item_codes:
-    #                 if allocation_key not in allocation_dict:
-    #                     allocation_dict[allocation_key] = []
-    #                 allocation_dict[allocation_key].append({
-    #                     "rm": allocation['item_code'],
-    #                     "order_qty": allocation['order_qty'],
-    #                     "order_remaining": allocation['order_remaining'],
-    #                 })
-            
-    #         logger.info("Processing orders for color and kit determination.")
-
-    #         kit_allocation_data = None
-    #         kit_allocation_data = {}
-    #         if not is_batchwise_allocation():
-    #             kit_allocation_data = get_kit_allocation_data(query)
-    #         logger.info("Fetched kit allocation details")
-            
-    #         data_with_color_kit = []
-    #         other_orders = []
-    #         for order in orders:
-    #             order_id = order["order_id"]
-    #             line_id = order["line_id"]
-    #             projection_order = projection_order_dict.get((order_id, line_id), {})
-    #             if projection_order:
-    #                 actual_order_quantity = max((projection_order.get("projection_order_code__quantity") or 0) - (projection_order.get("projection_order_code__dispatch_quantity") or 0),0)
-    #             else:
-    #                 actual_order_quantity = 0 
-    #             if is_batchwise_allocation():
-    #                 line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
-
-    #                 if not projection_order or not line_item:
-    #                     continue  # Skip if projection_order is empty or line_item is empt
-
-    #                 # Calculate cumulative order quantities and remaining quantities
-    #                 cum_ord_qty = sum(child['order_qty'] for child in line_item)
-    #                 cum_rem_qty = sum(child['order_remaining'] for child in line_item)
-
-    #                 # Determine the value for "kit"
-    #                 if cum_ord_qty == cum_rem_qty:
-    #                     kit_status = "NK"
-    #                 elif cum_rem_qty == 0:
-    #                     kit_status = "FK"
-    #                 elif (cum_rem_qty > 0) and (cum_rem_qty < cum_ord_qty):
-    #                     kit_status = "PK"
-    #             else:
-    #                 if not projection_order:
-    #                     continue  # Skip if projection_order is empty or line_item is empt
-    #                 order_fullkit_value = None
-    #                 if kit_allocation_data:
-    #                     order_fullkit_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,projection_order.get("plant_code"))
-    #                     if order_fullkit_value is not None:
-    #                         if order_fullkit_value == actual_order_quantity:
-    #                             kit_status = "FK"
-    #                         elif order_fullkit_value < actual_order_quantity and order_fullkit_value != 0:
-    #                             kit_status = "PK"
-    #                         elif order_fullkit_value == 0:
-    #                             kit_status = "NK"
-    #                     else:
-    #                         continue
-
-    #             # childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
-    #             # if kit_status == "PK":
-    #             #     if childrens:
-    #             #         for data in childrens:
-    #             #             if data.get('order_remaining') == 0 and data.get('order_qty')!=0:
-    #             #                 kit_status = "NK"
-    #             combined_data = {
-    #                 "on": order_id,
-    #                 "li": line_id,
-    #                 "col": order["color"],
-    #                 "due_date": order["due_date"],
-    #                 "cust_code": order["customer"],
-    #                 "order_value": int(0 if order["order_value"] is None else order["order_value"]),
-    #                 "kit": kit_status,
-    #             }
-
-    #             if order["color"] not in ["Blue", "White"]:
-    #                 data_with_color_kit.append(combined_data)
-    #             else:
-    #                 other_orders.append(combined_data)
-
-    #         #For orders having color Yellow, Red, Green, Black
-    #         logger.info("Summarizing data for orders with colors Yellow, Red, Green, Black.")
-    #         summary_data = self.process_summary_data(data_with_color_kit)
-    #         #Orders having color Blue and White
-    #         logger.info("Processing orders with colors Blue and White.")
-    #         reports = ReportConfiguration.objects.filter(Q(colors__icontains='White') & Q(colors__icontains='Blue'))
-    #         other_orders_grouped = self.process_grouped_data(other_orders, reports)
-
-    #         final_response = []
-    #         final_response = [
-    #             {**value, "custcnt": len(value["custcnt"])} for value in summary_data.values()
-    #         ]
-
-    #         final_response.extend([
-    #             {**value, "custcnt": len(value["custcnt"])} for value in other_orders_grouped.values()
-    #         ])
-
-    #         logger.info("All records fetched successfully")
-    #         return api_response(msg='All records fetched successfully', data = final_response, status_code=status.HTTP_200_OK)
-    #     except Exception as e:
-    #         logger.error(f"Exception occurred: {str(e)}")
-    #         return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
-
-    # def process_summary_data_old(self, data_with_color_kit):
-    #     summary_data = {}
-    #     colors = ["Green", "Red", "Black", "Yellow"]
-    #     kits = ["PK", "NK", "FK"]
-
-    #     for item in data_with_color_kit:
-    #         color_kit_key = (item["col"], item["kit"])
-
-    #         if color_kit_key not in summary_data:
-    #             summary_data[color_kit_key] = {
-    #                 "col": item["col"],
-    #                 "kit": item["kit"],
-    #                 "ordcnt": 0,
-    #                 "custcnt": set(),
-    #                 "ordval": 0,
-    #                 "bkt": 0,
-    #                 "S": 0,
-    #                 "E": 0,
-    #             }
-    #         summary_data[color_kit_key]["ordcnt"] += 1
-    #         if item["cust_code"] is not None:
-    #             summary_data[color_kit_key]["custcnt"].add(item["cust_code"])
-    #         summary_data[color_kit_key]["ordval"] += item["order_value"]
-
-    #     #Add all color-kit combinations are present
-    #     for color in colors:
-    #         for kit in kits:
-    #             color_kit_key = (color, kit)
-    #             if color_kit_key not in summary_data:
-    #                 summary_data[color_kit_key] = {
-    #                     "col": color,
-    #                     "kit": kit,
-    #                     "ordcnt": 0,
-    #                     "custcnt": set(),
-    #                     "ordval": 0,
-    #                     "bkt": 0,
-    #                     "S": 0,
-    #                     "E": 0,
-    #                 }
-
-    #     logger.info("Data for orders with colors Yellow, Red, Green, Black fetched successfully")
-    #     return summary_data
-    
-    # def process_grouped_data_old(self,other_orders, reports):
-    #     other_orders_grouped = {}
-    #     today = timezone.now().date()
-    #     colors = ["Blue", "White"]
-    #     kits = ["PK", "NK", "FK"]
-
-    #     for order in other_orders:
-    #         due_date = order["due_date"]
-    #         date_difference = None
-    #         if due_date is not None:
-    #             date_difference = (due_date - today).days
-    #         valid_order = False
-
-    #         if date_difference is not None:
-    #             for report in reports:
-    #                 if report.start <= date_difference <= report.end:
-    #                     order["bkt"] = report.flag
-    #                     order["S"] = report.start
-    #                     order["E"] = report.end
-    #                     valid_order = True
-    #                     break
-
-    #         if not valid_order:
-    #             continue  # Skip the order if due_date does not fall within any report range
-
-    #         group_key = (order["col"], order["kit"], order["bkt"], order["S"], order["E"])
-
-    #         if group_key not in other_orders_grouped:
-    #             other_orders_grouped[group_key] = {
-    #                 "col": order["col"],
-    #                 "kit": order["kit"],
-    #                 "ordcnt": 0,
-    #                 "custcnt": set(),
-    #                 "ordval": 0,
-    #                 "bkt": order["bkt"],
-    #                 "S": order["S"],
-    #                 "E": order["E"],
-    #             }
-    #         other_orders_grouped[group_key]["ordcnt"] += 1
-    #         if order['cust_code'] is not None:
-    #             other_orders_grouped[group_key]["custcnt"].add(order["cust_code"] )
-    #         other_orders_grouped[group_key]["ordval"] += order["order_value"]
-
-    #     # All color-kit combinations are present for Blue and White
-    #     for color in colors:
-    #         for kit in kits:
-    #             for report in reports:
-    #                 group_key = (color, kit, report.flag, report.start, report.end)
-    #                 if group_key not in other_orders_grouped:
-    #                     other_orders_grouped[group_key] = {
-    #                         "col": color,
-    #                         "kit": kit,
-    #                         "ordcnt": 0,
-    #                         "custcnt": set(),
-    #                         "ordval": 0,
-    #                         "bkt": report.flag,
-    #                         "S": report.start,
-    #                         "E": report.end,
-    #                     }
-
-    #     logger.info("Data for orders with colors Blue and White fetched successfully")
-    #     return other_orders_grouped
 
 
 # Open SO Details Data for Material Coverage Page
@@ -549,8 +277,8 @@ class GetOpenSODetailsView(APIView):
             allColors = ['Black', 'Red', 'Yellow', 'Green', 'White', 'Blue','']  # All colors for MTO orders
             all_kit_status = ['PK', 'NK', 'FK']  # All kit status
             colors = None
-            page = int(request.GET.get('page', 1))
-            page_size = int(request.GET.get('page_size', 15))
+            page = int(request.GET.get('page', DefaultPageConfig.default_page_number.value))
+            page_size = int(request.GET.get('page_size', DefaultPageConfig.default_page_size.value))
             kit_status = None
             if (not all_orders_flag): 
                 colors=request.GET.get('Color').split(',')
@@ -773,7 +501,7 @@ class GetOpenSODetailsView(APIView):
             # getting the component qty such that full kit can be calculated
             minRMData = minRMData.join(bom_detail_dict, left_on=['rm', 'parent_code', 'item_srl_no'],
                                    right_on=['component_item_code', 'bom_srl_no__parent_item_code', 'srl_no'], how='left')
-            
+            minRMData = minRMData.drop(['plant_code_right'])
             kit_allocation_data = None
             kit_allocation_data = {}
 
@@ -794,6 +522,7 @@ class GetOpenSODetailsView(APIView):
             if batchwise_allocation_flag:
                 # merging for calculating the full kit based on the component qty
                 orders_df = orders_df.join(minRMData, left_on = ['order_id','line_id'], right_on = ['order_id','line_item'] , how = 'left' )
+                orders_df = orders_df.drop(['plant_code_right'])
 
                 # conditional statement for the fka calculation
                 orders_df = orders_df.with_columns(
@@ -852,6 +581,21 @@ class GetOpenSODetailsView(APIView):
             if not export_param:
                 record_count , nop = get_order_information(orders_df, page , page_size)
                 orders_df = get_pagewise_data(orders_df , page , page_size)
+
+            
+            #calculating full kit availibility percentage using formula (fka/oq)*100
+            logger.info('calculating full kit availibility percentage')
+            orders_df = orders_df.with_columns(
+                    pl.when(pl.col("actual_order_quantity") > 0.00)
+                        .then(
+                            pl.min_horizontal(pl.col("fka") / pl.col("actual_order_quantity") * 100,pl.lit(100.0)).round(2)
+                            )
+                        .otherwise(0.00)
+                    .alias("full_kit_availibility_percentage"))
+            
+            logger.info('calculated full kit availibility percentage')
+            #fetching eco stock data
+            logger.info("fetching eco stock data")
             eco_stock_data = EcoStock.objects.filter(
                 type__in=['StockInHand', 'StockInQC', 'StockInTransit']
             ).prefetch_related('plant_code').values('item_code','plant_code__plant_code','plant_code').annotate(eco_total_qty=Sum('quantity')).values('item_code','plant_code','plant_code__plant_code')
@@ -879,7 +623,6 @@ class GetOpenSODetailsView(APIView):
             orders_df = orders_df.join(allocations_by_order, left_on=['order_id', 'line_id'], right_on=['order_id', 'line_item'], how='left')
             
             orders_df = orders_df.join(item_descriptions_and_attributes_df , left_on = ['projection_order_code__item_code'] , right_on = ['item_code'], how = 'left')
-
             columns_map = {
                 "color" : "cp",
                 "projection_order_code__line_item" : "oli",
@@ -898,7 +641,8 @@ class GetOpenSODetailsView(APIView):
                 "fk_status" : "fk_status",
                 "item__item_description" : "fgd",
                 "item__item_code" : "fgc",
-                "actual_released_date" : "ordRD"
+                "actual_released_date" : "ordRD",
+                "full_kit_availibility_percentage":"fkapr"
 
             }
 
@@ -943,334 +687,4 @@ class GetOpenSODetailsView(APIView):
             base.update(attrs)
             expanded.append(base)
         return expanded
-
-    # def getOpenSoDetailsData_old(self, request, method = 'GET'):
-    #     try:
-    #         if method == 'PUT':
-    #             data = request.data
-    #         else:
-    #             data = None 
-    #         headers = data.get('headers',{}) if data else None
-    #         export = request.GET.get('export')
-    #         report_name = request.GET.get('report_name')
-    #         all_orders_flag = (request.GET.get('AOD') == 'true')
-    #         allColors = ['Black', 'Red', 'Yellow', 'Green', 'White', 'Blue','']  # All colors for MTO orders
-    #         all_kit_status = ['PK', 'NK', 'FK']  # All kit status
-    #         colors = None
-    #         kit_status = None
-    #         if (not all_orders_flag): 
-    #             colors=request.GET.get('Color').split(',')
-    #             kit_status = request.GET.get('KitStatus')
-    #             s = int(request.GET.get('S'))
-    #             e = int(request.GET.get('E'))
-    #         filter_data = request.data
-
-    #         orders = None
-    #         if all_orders_flag:
-    #             colors = allColors  
-    #             kit_status = all_kit_status
-    #             all_orders_flag = (request.GET.get('AOD') == 'true')
-    #             s = 0
-    #             e = 30
-    #             today = timezone.now().date()
-    #             start_date = today + timedelta(days=s)
-    #             end_date = today + timedelta(days=e)
-
-    #             # Create a filter for white/blue (date-filtered) and others (no date filter)
-    #             white_blue_filter = Q(color__in=['White', 'Blue']) & Q(due_date__range=(start_date, end_date))
-    #             other_colors_filter = Q(color__in=colors) & ~Q(color__in=['White', 'Blue'])
-
-    #             final_filter = white_blue_filter | other_colors_filter
-
-    #             orders = OrderData.objects.filter(final_filter).values(
-    #                 'order_id', 'item', 'line_id', 'color', 'actual_released_date', 'due_date', 'order_key',
-    #                 'item__attributes', 'item__item_code', 'item__item_description', 'item__item_type__item_type',
-    #                 'item__item_type__item_type_id', 'total_qty', 'pending_qty', 'pending_ccr_qty',
-    #                 'plant__plant_id', 'plant__plant_name', 'dept__dept_id', 'dept__dept_name',
-    #                 'customer__cust_code', 'customer__attribute', 'customer__cust_name',
-    #                 'market_based_order_type', 'route__route_code', 'route__route_id', 'route__route_name',
-    #                 'expected_due_date', 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name',
-    #                 'ccr__capacity_per_day', 'computed_dd', 'order_attributes', 'line_order_attributes',
-    #                 'vf_order_type','bpp'
-    #             ).order_by('-bpp')
-    #         # Check if 'White' or 'Blue' are in the colors list
-    #         elif 'White' in colors or 'Blue' in colors:
-    #             # Calculate date range based on today's date
-    #             today = timezone.now().date()
-    #             start_date = today + timedelta(days=s)
-    #             end_date = today + timedelta(days=e)
-                
-    #             orders = OrderData.objects.filter(color__in=colors, due_date__range=[start_date, end_date]).values(
-    #                 'order_id', 'item', 'line_id', 'color', 'actual_released_date', 'due_date','order_key', 'item__attributes', 'item__item_code',
-    #                 'item__item_description', 'item__item_type__item_type', 'item__item_type__item_type_id', 'total_qty',
-    #                 'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
-    #                 'dept__dept_id', 'dept__dept_name', 'customer__cust_code',
-    #                 'customer__attribute', 'customer__cust_name', 'market_based_order_type',
-    #                 'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
-    #                 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
-    #                 'computed_dd', 'order_attributes', 'line_order_attributes', 'vf_order_type','bpp'
-    #             ).order_by('-bpp')
-    #         else:
-    #             # Query MTOOrderData for other colors without date range
-    #             orders = OrderData.objects.filter(color__in=colors).values(
-    #                 'order_id', 'item', 'line_id', 'color', 'actual_released_date', 'due_date','order_key', 'item__attributes', 'item__item_code',
-    #                 'item__item_description', 'item__item_type__item_type', 'item__item_type__item_type_id', 'total_qty',
-    #                 'pending_qty', 'pending_ccr_qty', 'plant__plant_id', 'plant__plant_name',
-    #                 'dept__dept_id', 'dept__dept_name', 'customer__cust_code',
-    #                 'customer__attribute', 'customer__cust_name', 'market_based_order_type',
-    #                 'route__route_code', 'route__route_id', 'route__route_name', 'expected_due_date',
-    #                 'order_value', 'ccr__ccr_id', 'ccr__ccr_code', 'ccr__ccr_name', 'ccr__capacity_per_day',
-    #                 'computed_dd', 'order_attributes', 'line_order_attributes', 'vf_order_type','bpp'
-    #             ).order_by('-bpp')
-    #         orders = filter_order_data_by_params(orders, filter_data)
-    #         order_ids = [order['order_id'] for order in orders]
-    #         item_codes = [data['item'] for data in orders]
-    #         distinct_order_ids = set(order_ids)
-    #         item_codes = [data['line_id'] for data in orders]
-    #         distinct_line_ids = set(item_codes)
-    #         logger.info("Fetched no of orders")
-    #         query = Q()
-    #         for order in orders:
-    #             query |= Q(order_id=order['order_id'], line_item=order['line_id'])
-
-    #         item_batch_size_map = get_item_batchsize(item_codes)
-
-    #         # Step 1 and 2: Fetch projection order IDs associated with the given order ID and line ID directly
-    #         projection_order_plant_codes = ProjectionOrderDetails.objects.filter(
-    #             query
-    #         ).values_list(
-    #             'order_plant_code', flat=True
-    #         )
-
-    #         # Directly fetch the order_ids from ProjectionOrder using distinct order_plant_codes in a single query
-    #         projection_order_ids = ProjectionOrder.objects.filter(
-    #             order_plant_code__in=projection_order_plant_codes
-    #         ).values_list('order_id', flat=True).distinct()
-            
-    #         projection_orders = ProjectionOrder.objects.filter(order_id__in=projection_order_ids).prefetch_related('projection_order_code').values(
-    #             'order_id', 'cust_code', 'cust_name', 'order_date', 'plant_code',
-    #             'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty' , 'projection_order_code__quantity' , 'projection_order_code__dispatch_quantity'
-    #         )
-
-    #         projection_order_dict = {(po['order_id'], po['projection_order_code__line_item']): po for po in projection_orders}
-    #         logger.info("Fetched projection orders")
-
-    #         # Call the common function to fetch leaf nodes
-    #         leaf_item_codes = fetch_leaf_nodes()
-
-    #         # Fetch data from BatchwiseComponentAllocation
-    #         batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
-    #             query , item_code__in = leaf_item_codes
-    #         ).values('order_id', 'line_item', 'item_code', 'order_qty','simulated_qty','stock_on_hand','stock_in_qc','stock_in_transit','parent_code','order_remaining','purchase_gap')
-    #         logger.info("Fetched Batchwise Component Allocations data")
-            
-    #         # Organize BatchwiseComponentAllocation data by order_id and line_item
-    #         allocation_dict = {}
-    #         for allocation in batchwise_component_allocations:
-    #             allocation_key = (allocation['order_id'], allocation['line_item'])
-    #             # if allocation['item_code'] in leaf_item_codes:
-    #             if allocation_key not in allocation_dict:
-    #                 allocation_dict[allocation_key] = []
-    #             allocation_dict[allocation_key].append({
-    #                 "rm": allocation['item_code'],
-    #                 "rmqty": allocation['order_qty'],
-    #                 "rmall": allocation['stock_on_hand'] + allocation['stock_in_qc'] + allocation['stock_in_transit'],
-    #                 "eas": allocation['simulated_qty'] or 0,
-    #                 "order_remaining": allocation['order_remaining'],
-    #                 "order_qty": allocation['order_qty'],
-    #                 "pg" : allocation['purchase_gap'],
-    #             })
-
-    #         # Fetch item descriptions from ItemMaster
-    #         all_item_codes = set([po['projection_order_code__item_code'] for po in projection_orders])
-    #         all_item_codes.update(leaf_item_codes)
-    #         item_descriptions = {item['item_code']: item['item_description'] for item in ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description')}
-    #         logger.info("Fetched Item descriptions from ItemMaster")
-
-    #         # Fetch data from EcoStock
-    #         eco_stock_data = EcoStock.objects.filter(
-    #             item_code__in=leaf_item_codes,
-    #             type__in=['StockInHand', 'StockInQC', 'StockInTransit']
-    #         ).values('item_code','plant_code').annotate(total_qty=Sum('quantity'))
-    #         logger.info("Fetched EcoStock data")
-
-    #         eco_stock_dict = {(es['item_code'],es['plant_code']): es['total_qty'] for es in eco_stock_data}
-
-    #         # Fetch all necessary BOMDetail objects in a single query
-    #         bom_details = BOMDetail.objects.filter(component_item_code__in=leaf_item_codes).values(
-    #             'component_item_code', 'bom_srl_no__parent_item_code', 'component_qty'
-    #         )
-    #         logger.info("Fetched BOMDetail data")
-
-    #         bom_detail_dict = {}
-    #         for detail in bom_details:
-    #             key = (detail['component_item_code'], detail['bom_srl_no__parent_item_code'])
-    #             bom_detail_dict[key] = detail['component_qty']
-
-    #         kit_allocation_data = None
-    #         kit_allocation_data = {}
-    #         if not is_batchwise_allocation():
-    #             kit_allocation_data = get_kit_allocation_data(query)
-    #         logger.info("Fetched kit allocation details")
-
-    #         data = []
-    #         for order in orders:
-    #             order_id = order["order_id"]
-    #             line_id = order["line_id"]
-    #             projection_order = projection_order_dict.get((order_id, line_id), {})
-    #             if projection_order:
-    #                 actual_order_quantity = max((projection_order.get("projection_order_code__quantity") or 0) - (projection_order.get("projection_order_code__dispatch_quantity") or 0),0)
-    #             else:
-    #                 actual_order_quantity = 0 
-    #             if is_batchwise_allocation():
-    #                 line_item = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
-
-    #                 if not projection_order or not line_item:
-    #                     continue  # Skip if projection_order is empty or line_item is empt
-
-    #                 # Calculate cumulative order quantities and remaining quantities
-    #                 cum_ord_qty = sum(child['order_qty'] for child in line_item)
-    #                 cum_rem_qty = sum(child['order_remaining'] for child in line_item)
-
-    #                 # Determine the value for "kit"
-    #                 order_kit_status = None
-    #                 if cum_ord_qty == cum_rem_qty:
-    #                     order_kit_status = "NK"
-    #                 elif cum_rem_qty == 0:
-    #                     order_kit_status = "FK"
-    #                 elif (cum_rem_qty > 0) and (cum_rem_qty < cum_ord_qty):
-    #                     order_kit_status = "PK"
-    #             else:
-    #                 if not projection_order:
-    #                     continue  # Skip if projection_order is empty or line_item is empt
-    #                 order_fullkit_value = None
-    #                 if kit_allocation_data:
-    #                     order_fullkit_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,projection_order.get("plant_code"))
-    #                     if order_fullkit_value == actual_order_quantity:
-    #                         order_kit_status = "FK"
-    #                     elif order_fullkit_value < actual_order_quantity and order_fullkit_value != 0:
-    #                         order_kit_status = "PK"
-    #                     elif order_fullkit_value == 0:
-    #                         order_kit_status = "NK"
-
-
-    #             # childrens = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
-    #             # if order_kit_status == "PK":
-    #             #     if childrens:
-    #             #         for data_rm in childrens:
-    #             #             if data_rm.get('order_remaining') == 0 and data_rm.get('order_qty')!=0:
-    #             #                 order_kit_status = "NK"
-                                
-    #             combined_data = {
-    #                 "cp": order["color"],
-    #                 "oli": projection_order.get("projection_order_code__line_item"),
-    #                 "on": order_id,
-    #                 "ic" : order['item'],
-    #                 "fgc": projection_order.get("projection_order_code__item_code"),
-    #                 "fgd": item_descriptions.get(projection_order.get("projection_order_code__item_code"), ""),
-    #                 "oq": actual_order_quantity,
-    #                 "bs": 0,
-    #                 "fka": 0,
-    #                 "cn": projection_order.get("cust_name"),
-    #                 "cc": projection_order.get("cust_code"),
-    #                 "ord": projection_order.get("order_date"),
-    #                 "odd": order['due_date'],
-    #                 "ordRD": order["actual_released_date"],
-    #                 "kit_value":order_kit_status,
-    #                 "children": allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), []),
-    #                 "pl": order.get("plant__plant_id"),
-    #                 "pln": projection_order.get("plant_code"),
-    #             }
-    #             line_attributes = order['line_order_attributes']
-    #             if line_attributes:
-    #                 combined_data.update(line_attributes)
-    #             order_attributes = order['order_attributes']
-    #             if order_attributes:
-    #                 combined_data.update(order_attributes)
-    #             data.append(combined_data)
-            
-    #          # Filter data based on the provided KitStatus
-    #         if all_orders_flag:
-    #             filtered_data = [item for item in data if item["kit_value"] in kit_status]
-    #         else:
-    #             filtered_data = [item for item in data if item["kit_value"] == kit_status]
-    #         # Now perform the batch size calculations
-    #         logger.info("Performing batch size calculations")
-
-    #         for combined_data in filtered_data:
-    #             order_id = combined_data["on"]
-    #             line_id = combined_data["oli"]
-    #             fk_order_qty = combined_data["oq"]
-    #             order_status = combined_data["kit_value"]
-    #             projection_order = projection_order_dict.get((order_id, line_id), {})
-    #             plant_code = combined_data["pln"]
-
-    #             # Calculate batch size
-    #             children_data = allocation_dict.get((order_id, projection_order.get("projection_order_code__line_item")), [])
-    #             adjusted_rmall_values = [(child['rmall'], child['rm'], child['rmall'] + child['eas']) for child in children_data]
-    #             min_rmall, min_rm, bs_value = min(adjusted_rmall_values, key=lambda x: x[0]) if is_batchwise_allocation() else (0, None, 0)
-
-    #             # Find parent_code based on min_rm_item_code
-    #             parent_code = next((allocation['parent_code'] for allocation in batchwise_component_allocations if allocation['item_code'] == min_rm and allocation['order_id'] == order_id), None)
-
-    #             # Fetch component_qty from bom_detail_dict and calculate fka_value
-    #             component_qty = bom_detail_dict.get((min_rm, parent_code))
-
-    #             fka_value = 0
-
-    #             if is_batchwise_allocation():
-    #                 if order_status == "FK":
-    #                     fka_value = fk_order_qty
-    #                 else:
-    #                     fka_value = round(min_rmall / component_qty, 2) if component_qty else 0
-    #             else:
-    #                 if kit_allocation_data:
-    #                     if order_status == "FK":
-    #                         fka_value = fk_order_qty
-    #                     elif kit_allocation_data:
-    #                         fka_value = get_order_fullkit_value(kit_allocation_data,order_id,line_id,plant_code)
-                
-    #             combined_data["bs"] = item_batch_size_map.get(combined_data['ic'],1)
-    #             combined_data["fka"] = fka_value
-
-    #             color = ""
-    #             if order_status == "FK":
-    #                 color="Purple"
-    #             elif order_status == "PK" or order_status=="NK":
-    #                 color="Orange"
-
-    #             ord_status = ""
-    #             if order_status == "PK":
-    #                 ord_status = "Partial Kit"
-    #             elif order_status == "NK":
-    #                 ord_status = "No Kit"
-    #             elif order_status == "FK":
-    #                 ord_status = "Full Kit"
-                
-    #             combined_data["fk_status"] = ord_status
-
-    #             for child in combined_data["children"]:
-    #                 child["clr"]= color
-    #                 child["rmd"] = item_descriptions.get(child["rm"], "")
-    #                 child["rma"] = eco_stock_dict.get((child["rm"],combined_data['pl']), 0)
-
-    #                 del child["order_remaining"]
-    #                 del child["eas"]
-    #         # if filter_data is not None :
-    #         #     filtered_data = filter_attribute_data_by_params(filtered_data, filter_data) 
-    #         #custom sorting order based on colors
-    #         color_order = {"Black": 0,"Red": 1,"Yellow": 2,"Green": 3,"White": 4,"Blue": 5}
-    #         filtered_data.sort(key=lambda x: color_order.get(x["cp"], float('inf')))
-    #         for item in filtered_data:
-    #             del item["kit_value"]
-    #         if export is not None:
-    #             return ExcelExportData(filtered_data,report_name,headers)
-    #         paginator = CustomPagination()
-    #         paginated_response_data = paginator.paginate_queryset(filtered_data, request)
-
-    #         logger.info("Returning the paginated response")
-    #         return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
-    #     except Exception as e:
-    #         logger.error(f"Exception occurred: {str(e)}")
-    #         return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
