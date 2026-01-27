@@ -23,6 +23,7 @@ import bisect
 import math
 import zipfile
 import tempfile
+from django.core.cache import cache    
 
 logger = logging.getLogger(__name__)
 
@@ -426,7 +427,7 @@ class GetFilterDataView(APIView):
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST) 
         
-        
+
 class GetAllReportDataView(APIView):
     @swagger_auto_schema(
         operation_description="Get all report file names from Downloads folder",
@@ -438,6 +439,8 @@ class GetAllReportDataView(APIView):
     )
     def get(self, request):
         try:
+            user_id = request.headers.get('User-Id')
+            cache_key = f"reports:list:{user_id}"
             folder_path = "Downloads"   # Folder location
 
             if not os.path.exists(folder_path):
@@ -446,7 +449,16 @@ class GetAllReportDataView(APIView):
                     status_code=status.HTTP_404_NOT_FOUND
                 )
             files = os.listdir(folder_path)     # Get all files
-            files = [f for f in files if os.path.isfile(os.path.join(folder_path, f))]
+
+            report_data = {}
+            for file in files:
+                report_name = file.rsplit(".", 1)[0]          # remove .xlsx
+                report_data[file] = {
+                    "reportName": report_name,
+                    "downloadName": f"{report_name}.zip",
+                }
+
+            cache.set(cache_key, report_data, timeout=900)  # Cache for 15 minutes
 
             if not files:
                 return api_response(
@@ -455,7 +467,7 @@ class GetAllReportDataView(APIView):
                 )
 
             return api_response(
-                data=files,
+                data=report_data,
                 msg="File names fetched successfully",
                 status_code=status.HTTP_200_OK
             )
@@ -490,8 +502,19 @@ class DownloadReportFileView(APIView):
             if not report_name:
                 return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
 
+            user_id = request.headers.get('User-Id')
+            cache_key = f"reports:list:{user_id}"
+
             downloads_dir = "Downloads"
             file_path = os.path.join(downloads_dir, report_name)
+
+            cache_data = cache.get(cache_key)
+
+            if not os.path.isfile(file_path) and cache_data and report_name in cache_data:
+                return api_response(
+                    msg="Report was updated. Please refresh the page.",
+                    status_code=status.HTTP_410_GONE
+                )
 
             if not os.path.exists(file_path) or not os.path.isfile(file_path):
                 return api_response(msg="File not found with the given report name", status_code=status.HTTP_404_NOT_FOUND)
