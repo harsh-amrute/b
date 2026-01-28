@@ -801,7 +801,6 @@ def get_order_data(page_name, request, release_date=None, from_date=None, to_dat
         ePageName.POOGI_TREND_OF_FAILURE_REASONS.value: get_poogi_trend_of_failure_reasons,
         ePageName.POOGI_TOP_FAILURE_REASONS.value: get_poogi_top_failure_reasons,
         ePageName.FUTURE_ORDER_LOAD_CHART.value: lambda: get_future_order_load_data(request),
-        # ePageName.PROC_DAY_WISE_COVERAGE.value: lambda: get_orders_for_proc_day_wise_coverage_data(filter_for_daywise_coverage, filter_for_order_data)
         ePageName.PROC_DAY_WISE_COVERAGE.value: lambda: get_orders_for_proc_day_wise_coverage_data(from_date, to_date)
     }
 
