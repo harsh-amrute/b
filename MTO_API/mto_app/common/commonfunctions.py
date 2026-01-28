@@ -28,6 +28,7 @@ import operator
 import uuid
 from django.utils.timezone import now
 import polars as pl
+from collections.abc import Sized
 logger = logging.getLogger(__name__)
 
 conditional_operators = {
@@ -1596,7 +1597,16 @@ class MTOPagination():
         return response_data
 
 def get_order_information(order , page , page_size):
-    if isinstance(order,pd.DataFrame) or isinstance(order,pl.DataFrame):
+    """commenting old code due to new implementation, this will be removed later on"""
+    # if isinstance(order,pd.DataFrame) or isinstance(order,pl.DataFrame) or isinstance(order,list):
+    #     record_count = len(order)
+    # else:
+    #     record_count = order.count()
+    # nop = int(math.ceil(record_count / page_size)) if page_size > 0 else 1
+    # return record_count , nop
+
+    #using collections.abc Sized to get record_count
+    if isinstance(order,Sized):
         record_count = len(order)
     else:
         record_count = order.count()

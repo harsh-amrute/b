@@ -3,14 +3,13 @@ from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import (
 DaywiseCoverageHistory, DaywiseCoverageRMDetails,  BatchwiseComponentAllocation ,  ItemMaster ,OrderData , EcoStock)
-from mto_app.common.commonfunctions import (api_response , fetch_leaf_nodes, 
-get_daywise_coverage_history_orders_details,ExcelExportData , GetUserDetails, DataPermissionFilterForOrderData ,
-)
+from mto_app.common.commonfunctions import (MTOPagination, api_response , fetch_leaf_nodes, 
+get_daywise_coverage_history_orders_details,ExcelExportData , GetUserDetails, from_querylist_to_polars_df,DataPermissionFilterForOrderData , filter_day_wise_data,filter_order_data_by_params, get_order_information, get_pagewise_data)
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 import logging
 from django.db.models import Sum,CharField, Value, DecimalField, F, DateField, IntegerField
-from mto_app.utils import eReportName
+from mto_app.utils import DefaultPageConfig, eReportName
 
 from django.db.models import CharField
 
@@ -55,6 +54,11 @@ class GetDayWiseCoverageView(APIView):
             planned_release_date = None
             from_date = None
             to_date = None
+            #initializing page,page size
+            page = int(request.GET.get('page', DefaultPageConfig.default_page_number.value))
+            page_size = int(request.GET.get('page_size', DefaultPageConfig.default_page_size.value))
+            #initializing the paginator class
+            paginator = MTOPagination()
             if request.GET.get('planned_release_date'):
                 planned_release_date = datetime.strptime(request.GET.get('planned_release_date'), "%Y-%m-%d").date()
  
@@ -301,17 +305,24 @@ class GetDayWiseCoverageView(APIView):
                     return ExcelExportData(grid_orders.get(planned_release_date.strftime('%Y-%m-%d')), report_name, eReportName.dayWiseCoverage.value, headers)
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
-
+                
             if not grid_orders:
                 response_data = rundatewise_orders
                 return api_response(data = response_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
             else:
                 response_data = grid_orders.get(planned_release_date.strftime('%Y-%m-%d'))
                 if response_data:
+                    """
+                    This code will paginate the the order_data based on page and page size
+                    """
+                    logger.info("sorting the grid response based on sorting_sequence")
                     sorted_response_data = sorted(response_data, key=lambda x: sorting_sequence[x['s']])
-                logger.info("Returning the grid records as response")
-                return api_response(data = sorted_response_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
+                    logger.info("fetching record count,number of pages and pagewise response data")
+                    (record_count, nop), sorted_response_data = (get_order_information(sorted_response_data, page, page_size),get_pagewise_data(sorted_response_data, page, page_size),)
+                    logger.info("Paginating the grid response")
+                    paginated_grid_orders_response_data = paginator.create_paginated_response(request, sorted_response_data, nop , record_count)
+                logger.info("Returning the paginated grid records as response")
+                return api_response(data = paginated_grid_orders_response_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
-
