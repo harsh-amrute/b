@@ -2,15 +2,17 @@ import calendar
 from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.common.commonfunctions import (CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order,
-getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_range_index)
+getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_range_index, get_last_successful_run_date)
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
-from mto_app.models import ClosedOrders, ProjectionOrder, ReportConfiguration,  ProjectionOrderDetails
+from mto_app.models import ClosedOrders, ProjectionOrder, ReportConfiguration,  ProjectionOrderDetails, DBRSettings
 import logging
 from datetime import  datetime, timedelta
-from mto_app.utils import  Report_Configurations, eReportName
+from mto_app.utils import  Report_Configurations, eReportName, DBR_Settings
 from dateutil.relativedelta import relativedelta
+import decimal
+from mto_app.utils import  HorizonEnum
 
 # Create your views here.
 
@@ -50,14 +52,17 @@ class OldGetOTandIFAnalysisView(APIView):
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
             data_permission_data = request.data
+            default_horizon = HorizonEnum.default_horizon.value
+            
             # Get the current date
-            todays_date = datetime.now().date()
+            todays_date = get_last_successful_run_date()
 
             # Get the first day of the current month
             first_day_of_current_month = todays_date.replace(day=1)
 
             from_date = ''
             to_date = ''
+            '''
             # calculate from which month to which month data need to be collected
             if first_day_of_current_month == todays_date:
                 from_month = todays_date - relativedelta(months=3)
@@ -66,6 +71,12 @@ class OldGetOTandIFAnalysisView(APIView):
             elif todays_date > first_day_of_current_month:
                 from_month = todays_date - relativedelta(months=2)
                 from_date = from_month.replace(day=1)
+                to_date = todays_date
+            '''
+            from_date = todays_date - relativedelta(days=default_horizon)    # 90 days before the today's date.
+            if todays_date.day == 1:                            # If today's date is 1st day of month don't include it.
+                to_date = todays_date - relativedelta(days=1)
+            else:
                 to_date = todays_date
             product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
             logger.info('Permission data is fetched from the payload')
@@ -168,7 +179,7 @@ class OldGetOTandIFAnalysisView(APIView):
             # Generate all days between start_date and end_date
             all_days = [from_date + timedelta(days=i) for i in range((to_date - from_date).days + 1)]
             # Filter for first days of each month
-            first_day_of_all_month = [day for day in all_days if day.day == 1] # this is list of months, for which otif is calculated
+            first_day_of_all_month = [day for day in all_days if day.day == 1 or day == from_date] # this is list of months, for which otif is calculated
             del first_day_of_all_month[-1]
 
             if graph_data_param:
@@ -493,14 +504,17 @@ class GetOTandIFAnalysisView(APIView):
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
             data_permission_data = request.data
+            default_horizon = HorizonEnum.default_horizon.value
+
             # Get the current date
-            todays_date = datetime.now().date()
+            todays_date = get_last_successful_run_date()
 
             # Get the first day of the current month
-            first_day_of_current_month = todays_date.replace(day=1)
+            # first_day_of_current_month = todays_date.replace(day=1)
 
             from_date = ''
             to_date = ''
+            '''
             # calculate from which month to which month data need to be collected
             if first_day_of_current_month == todays_date:
                 from_month = todays_date - relativedelta(months=3)
@@ -509,6 +523,12 @@ class GetOTandIFAnalysisView(APIView):
             elif todays_date > first_day_of_current_month:
                 from_month = todays_date - relativedelta(months=2)
                 from_date = from_month.replace(day=1)
+                to_date = todays_date
+            '''
+            from_date = todays_date - relativedelta(days=default_horizon)    # 90 days before the today's date.
+            if todays_date.day == 1:                            # If today's date is 1st day of month don't include it.
+                to_date = todays_date - relativedelta(days=1)
+            else:
                 to_date = todays_date
             product_permissions,location_permissions,is_admin = GetUserDetails(data_permission_data)
             logger.info('Permission data is fetched from the payload')
@@ -546,6 +566,18 @@ class GetOTandIFAnalysisView(APIView):
             # to get customer requested due date
             projection_orders = ProjectionOrder.objects.filter(order_id__in = projection_order_ids).values('order_id', 'customer_expected_date')
             logger.info('projection orders data fetched successfully')
+
+            flags = [DBR_Settings.delivery_tolerance, DBR_Settings.mfg_tolerance]
+            dbr_settings = DBRSettings.objects.filter(flag__in = flags).values('flag', 'value')
+
+            delivery_tolerance = 0
+            mfg_tolerance = 0
+
+            for dbr_setting in dbr_settings:
+                if dbr_setting['flag'] == DBR_Settings.delivery_tolerance:
+                    delivery_tolerance = int(dbr_setting['value'])
+                elif dbr_setting['flag'] == DBR_Settings.mfg_tolerance:
+                    mfg_tolerance = int(dbr_setting['value'])
 
             grid_orders = {}
             crdd = 0
@@ -639,7 +671,7 @@ class GetOTandIFAnalysisView(APIView):
             # Generate all days between start_date and end_date
             all_days = [from_date + timedelta(days=i) for i in range((to_date - from_date).days + 1)]
             # Filter for first days of each month
-            first_day_of_all_month = [day for day in all_days if day.day == 1] # this is list of months, for which otif is calculated
+            first_day_of_all_month = [day for day in all_days if day.day == 1 or day == from_date] # this is list of months, for which otif is calculated
             del first_day_of_all_month[-1]
 
             if graph_data_param:
@@ -670,15 +702,16 @@ class GetOTandIFAnalysisView(APIView):
                     for _, orders in grid_orders.items():
                         for order in orders:
                             if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
-                                ot_days_diff = (order['cdt'] - order['dd']).days
+                                ot_days_diff = (order['cdt'] - (order['dd']+ timedelta(days=delivery_tolerance))).days
                                 
                                 if ot_days_diff > 0:
                                     key = get_range_index(ot_days_diff, OT_failed_difference_range)
                                     if key:
                                         ot_failed_counts[key] += 1
-                                
-                                if order['pqty'] > 0:
-                                    if_percent_diff = (order['pqty'] / order['oqty']) * 100
+                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                if order['pqty'] > pending_qty_as_per_mfg_tolerance:
+                                    order_qty_as_per_mfg_tolerance = order['oqty']-pending_qty_as_per_mfg_tolerance
+                                    if_percent_diff = (order['pqty'] / order_qty_as_per_mfg_tolerance) * 100
                                     key = get_range_index(if_percent_diff, IF_failed_difference_range_in_percent)
                                     if key:
                                         if_failed_counts[key] += 1
@@ -705,14 +738,16 @@ class GetOTandIFAnalysisView(APIView):
                     for _, orders in grid_orders.items():
                         for order in orders:
                             if week_start.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= week_end.strftime('%Y-%m-%d'):
-                                ot_days_diff = (order['cdt'] - order['dd']).days
+                                ot_days_diff = (order['cdt'] - (order['dd']+timedelta(days=delivery_tolerance))).days
                                 if ot_days_diff > 0:
                                     key = get_range_index(ot_days_diff, OT_failed_difference_range)
                                     if key:
                                         ot_failed_counts[key] += 1
 
-                                if order['pqty'] > 0:
-                                    if_percent_diff = (order['pqty'] / order['oqty']) * 100
+                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                if order['pqty'] > pending_qty_as_per_mfg_tolerance:
+                                    order_qty_as_per_mfg_tolerance = order['oqty']-pending_qty_as_per_mfg_tolerance
+                                    if_percent_diff = (order['pqty']/ order_qty_as_per_mfg_tolerance) * 100
                                     key = get_range_index(if_percent_diff, IF_failed_difference_range_in_percent)
                                     if key:
                                         if_failed_counts[key] += 1

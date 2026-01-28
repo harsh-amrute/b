@@ -2,14 +2,14 @@ import calendar
 import decimal
 from rest_framework.views import APIView
 from rest_framework import status
-from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order,  getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData
+from mto_app.common.commonfunctions import CustomPagination, ExcelExportData, api_response, filter_closed_orders_data_by_params, get_weeks_in_month_till_date, get_OTIF_status_of_order,  getOTIFStatusValue , GetUserDetails, DataPermissionFilterForOrderData, get_last_successful_run_date
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db.models import F
 from mto_app.models import DBRSettings, ClosedOrders, ProjectionOrder, ProjectionOrderDetails, RunDateTime
 import logging
 from datetime import datetime, timedelta
-from mto_app.utils import OTIFTags, DBR_Settings,  eReportName
+from mto_app.utils import OTIFTags, DBR_Settings,  eReportName, HorizonEnum
 from dateutil.relativedelta import relativedelta
 
 # Create your views here.
@@ -50,12 +50,11 @@ class GetOTIFAnalysisView(APIView):
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{}) if filter_data else None
+            default_horizon = HorizonEnum.default_horizon.value
+
             # Get the current date
-            date = RunDateTime.objects.order_by('-run_date_success').first()
-            if date and date.run_date_success:
-                todays_date = date.run_date_success.date() # get only date and remove time stamp
-            else:
-                todays_date = datetime.today().date()
+            todays_date = get_last_successful_run_date()
+
             # Get the first day of the current month
             # first_day_of_current_month = todays_date.replace(day=1)
             orders = None
@@ -71,7 +70,7 @@ class GetOTIFAnalysisView(APIView):
             #     from_month = todays_date - relativedelta(months=2)
             #     from_date = from_month.replace(day=1)
             #     to_date = todays_date
-            from_date = todays_date - relativedelta(days=90)    # 90 days before the today's date.
+            from_date = todays_date - relativedelta(days=default_horizon)    # 90 days before the today's date.
             if todays_date.day == 1:                            # If today's date is 1st day of month don't include it.
                 to_date = todays_date - relativedelta(days=1)
             else:
