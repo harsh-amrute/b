@@ -262,15 +262,15 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
 
 
 def filter_day_wise_data(queryset,filters):
-    if filters:
-        order_filters = {
-            'customer__cust_code': filters.get('cc', []),  
-            'customer__cust_name': filters.get('cn', [])
-        }
-        if filters:
-            return filter_data_by_params(queryset, order_filters)
-        else:
-            return queryset
+    if not filters:
+        return queryset
+
+    order_filters = {
+        'customer__cust_code': filters.get('cc', []),
+        'customer__cust_name': filters.get('cn', [])
+    }
+
+    return filter_data_by_params(queryset, order_filters)
 
 
 def filer_order_wip_by_params(queryset,filters):
@@ -442,14 +442,13 @@ def get_daywise_coverage_history_orders_details(daywise_coverage_orders, filter_
         okey = f"{order['order_id']},{order['line_id']}"
         if okey not in daywise_coverage_orders_dict:
             continue
-        elif okey in daywise_coverage_orders_dict:
-            order_details = daywise_coverage_orders_dict[okey]
-            order['total_qty'] = order_details['total_qty']
-            order['due_date'] = order_details['due_date']
-            order['color'] = order_details['color']
-            order['plant'] = order_details['plant']
-            order['plant__plant_name'] = order_details['plant__plant_name']
-            filtered_orders.append(order)
+        order_details = daywise_coverage_orders_dict[okey]
+        order['total_qty'] = order_details['total_qty']
+        order['due_date'] = order_details['due_date']
+        order['color'] = order_details['color']
+        order['plant'] = order_details['plant']
+        order['plant__plant_name'] = order_details['plant__plant_name']
+        filtered_orders.append(order)
     daywise_coverage_orders_with_updated_details = filtered_orders
     return daywise_coverage_orders_with_updated_details
 
@@ -521,14 +520,12 @@ def get_orders_for_open_so_details_data(colors, s, e):
 # Function to handle "Proc_Day_Wise_Coverage"
 def get_orders_for_proc_day_wise_coverage_data(from_date, to_date):
     try:
-        if from_date and to_date:
-                from_date = datetime.strptime(from_date, "%Y-%m-%d").date()
-                to_date = datetime.strptime(to_date, "%Y-%m-%d").date()
-
         filter_for_daywise_coverage = []
         filter_for_order_data = []
 
         if from_date and to_date:
+            from_date = datetime.strptime(from_date, "%Y-%m-%d").date()
+            to_date = datetime.strptime(to_date, "%Y-%m-%d").date()
             todays_date = datetime.now().date()
             next_day = todays_date + timedelta(days=1)
             next_day = next_day.strftime("%Y-%m-%d")
