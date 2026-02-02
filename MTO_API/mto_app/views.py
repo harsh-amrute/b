@@ -449,7 +449,11 @@ class GetAllReportDataView(APIView):
                     status_code=status.HTTP_404_NOT_FOUND
                 )
             files = os.listdir(folder_path)     # Get all files
-
+            if not files:
+                return api_response(
+                    msg="No files found",
+                    status_code=status.HTTP_404_NOT_FOUND
+                )
             report_data = {}
             for file in files:
                 report_name = file.rsplit(".", 1)[0]          # remove .xlsx
@@ -459,12 +463,6 @@ class GetAllReportDataView(APIView):
                 }
 
             cache.set(cache_key, report_data, timeout=900)  # Cache for 15 minutes
-
-            if not files:
-                return api_response(
-                    msg="No files found",
-                    status_code=status.HTTP_404_NOT_FOUND
-                )
 
             return api_response(
                 data=report_data,
