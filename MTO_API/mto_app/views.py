@@ -24,6 +24,7 @@ import math
 import zipfile
 import tempfile
 from django.core.cache import cache    
+from utils import Paths
 
 logger = logging.getLogger(__name__)
 
@@ -441,7 +442,7 @@ class GetAllReportDataView(APIView):
         try:
             user_id = request.headers.get('User-Id')
             cache_key = f"reports:list:{user_id}"
-            folder_path = "Downloads"   # Folder location
+            folder_path = Paths.download_path.value  # Folder location
 
             if not os.path.exists(folder_path):
                 return api_response(
@@ -471,6 +472,7 @@ class GetAllReportDataView(APIView):
             )
 
         except Exception as e:
+            logger.error(f"Exception occurred while listing files: {str(e)}")
             return api_response(
                 msg=f'Error while listing files: {str(e)}',
                 status_code=status.HTTP_400_BAD_REQUEST
@@ -503,7 +505,7 @@ class DownloadReportFileView(APIView):
             user_id = request.headers.get('User-Id')
             cache_key = f"reports:list:{user_id}"
 
-            downloads_dir = "Downloads"
+            downloads_dir = Paths.download_path.value # Folder location 
             file_path = os.path.join(downloads_dir, report_name)
 
             cache_data = cache.get(cache_key)
@@ -549,6 +551,7 @@ class DownloadReportFileView(APIView):
             return response
 
         except Exception as e:
+            logger.error(f"Exception occurred while downloading reports: {str(e)}")
             return api_response(msg=f"An exception occurred: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
 class GetAllPermission(APIView):
