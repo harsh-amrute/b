@@ -24,7 +24,7 @@ import math
 import zipfile
 import tempfile
 from django.core.cache import cache    
-from utils import Paths
+from mto_app.utils import Paths
 
 logger = logging.getLogger(__name__)
 
