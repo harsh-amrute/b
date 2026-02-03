@@ -422,14 +422,14 @@ def get_daywise_coverage_history_orders_details(daywise_coverage_orders, filter_
     # Query OrderData using the order_id and line_id from daywise_coverage_orders
     orders = OrderData.objects.filter(
     order_id__in=daywise_order_ids, line_id__in=daywise_line_ids
-    ).values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant', 'plant__plant_name')
+    ).select_related('plant').values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant', 'plant__plant_name')
 
     orders = filter_order_data_by_params(orders,filter_data)
 
     # Query OrderData using the order_id and line_id from daywise_coverage_orders
     closed_orders = ClosedOrders.objects.filter(
     order_id__in=daywise_order_ids, line_id__in=daywise_line_ids
-    ).values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant', 'plant__plant_name')
+    ).select_related('plant').values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant', 'plant__plant_name')
 
     closed_orders = filter_order_data_by_params(closed_orders,filter_data)
 

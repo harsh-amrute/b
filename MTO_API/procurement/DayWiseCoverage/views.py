@@ -102,7 +102,7 @@ class GetDayWiseCoverageView(APIView):
                 product_permissions,location_permissions,is_admin = GetUserDetails(data_for_permission)
                 logger.info('Permission data is fetched from the payload')
 
-                order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).annotate(kit_status=Value(None, output_field=CharField())
+                order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).select_related('customer', 'item', 'plant').annotate(kit_status=Value(None, output_field=CharField())
                     ).values('order_id',
                     'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description', 'total_qty', 'due_date', 'color','plant__plant_name','plant','kit_status')
                 order_data_orders = DataPermissionFilterForOrderData(order_data_orders,product_permissions,location_permissions,is_admin)
