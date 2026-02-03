@@ -184,6 +184,8 @@ class GetFilterDataView(APIView):
             rm_horizon = request.GET.get('rm_horizon')
             sup_horizon = request.GET.get('supplier_horizon')
             is_assigned = request.GET.get('isAssigned')
+            from_date = request.GET.get('FromDate')
+            to_date = request.GET.get('ToDate')
 
             # function to check request input is valid or not
             result = is_request_input_valid(page_name,release_date, all_orders, is_assigned, color, start_range, end_range, rm_horizon, sup_horizon)
@@ -191,10 +193,12 @@ class GetFilterDataView(APIView):
                 return result
             
             #function to filter out order data based on page name
-            order_data = get_order_data(page_name, request, release_date=release_date)
+            order_data = get_order_data(page_name, request, release_date, from_date, to_date)
             logger.info("Fetched order data from MTOOrderData")
 
-            order_info_map = {(order['order_id'], order['line_id']): {'order_value': order['order_value'],'cust_code': order['customer'],'major_reason': order['major_reason'], 'minor_reason': order['minor_reason'],'dept': order['dept'], 'vf_order_type': order['vf_order_type'], 'order_type': order['order_type']} for order in order_data}
+            order_info_map = {}
+            if order_data:
+                order_info_map = {(order['order_id'], order['line_id']): {'order_value': order['order_value'],'cust_code': order['customer'],'major_reason': order['major_reason'], 'minor_reason': order['minor_reason'],'dept': order['dept'], 'vf_order_type': order['vf_order_type'], 'order_type': order['order_type']} for order in order_data }
             line_attributes_map = {(line['order_id'], line['line_id']): line['line_order_attributes'] for line in order_data}
 
             # Fetch item descriptions from ItemMaster based on item codes from orders
