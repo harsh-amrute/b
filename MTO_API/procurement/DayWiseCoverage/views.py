@@ -4,8 +4,7 @@ from rest_framework import status
 from mto_app.models import (
 DaywiseCoverageHistory, DaywiseCoverageRMDetails,  BatchwiseComponentAllocation ,  ItemMaster ,OrderData , EcoStock)
 from mto_app.common.commonfunctions import (api_response , fetch_leaf_nodes, 
-get_daywise_coverage_history_orders_details,ExcelExportData , GetUserDetails, DataPermissionFilterForOrderData ,
-)
+get_daywise_coverage_history_orders_details,ExcelExportData , GetUserDetails, DataPermissionFilterForOrderData , filter_day_wise_data,filter_order_data_by_params)
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 import logging
@@ -50,6 +49,7 @@ class GetDayWiseCoverageView(APIView):
             export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
             report_name = request.GET.get('report_name')
+            filter_data = request.data
             data_for_permission = request.data
             response_data = []
             planned_release_date = None
@@ -90,25 +90,29 @@ class GetDayWiseCoverageView(APIView):
             daywise_coverage_orders = None
             daywise_coverage_orders_with_details = None
             if filter_for_daywise_coverage:
-                daywise_coverage_orders = DaywiseCoverageHistory.objects.filter(planned_release_date__range=filter_for_daywise_coverage).values('order_id',
-                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description').annotate(total_qty=Value(50.00, output_field=DecimalField(0.00)),
-                    due_date=Value(None, output_field=DateField()), color=Value(None, output_field=CharField()), kit_status = F('kit_status'), plant=Value(None, output_field=IntegerField()))
+                daywise_coverage_orders = DaywiseCoverageHistory.objects.filter(planned_release_date__range=filter_for_daywise_coverage).annotate(total_qty=Value(50.00, output_field=DecimalField(0.00)),
+                    due_date=Value(None, output_field=DateField()), plant=Value(None, output_field=IntegerField()), plant__plant_name=Value(None, output_field=CharField())).values('order_id',
+                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description','total_qty','due_date','color','kit_status','plant','plant__plant_name')
                 if daywise_coverage_orders:
                     # get order related latest details from orderdata  or closedorders
-                    daywise_coverage_orders_with_details = get_daywise_coverage_history_orders_details(daywise_coverage_orders)
+                    daywise_coverage_orders = filter_day_wise_data(daywise_coverage_orders,filter_data)
+                    daywise_coverage_orders_with_details = get_daywise_coverage_history_orders_details(daywise_coverage_orders,filter_data)
                     logger.info("Fetched latest order details successfully")
             if filter_for_order_data:
                 product_permissions,location_permissions,is_admin = GetUserDetails(data_for_permission)
                 logger.info('Permission data is fetched from the payload')
 
-                order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).values('order_id',
-                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description', 'total_qty', 'due_date', 'color').annotate(kit_status=Value(None, output_field=CharField())
-                    , plant = F('plant__plant_id'))
+                order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).select_related('customer', 'item', 'plant').annotate(kit_status=Value(None, output_field=CharField())
+                    ).values('order_id',
+                    'line_id', 'planned_release_date', 'order_entry_date', 'customer__cust_name','customer__cust_code', 'item', 'item__item_description', 'total_qty', 'due_date', 'color','plant__plant_name','plant','kit_status')
                 order_data_orders = DataPermissionFilterForOrderData(order_data_orders,product_permissions,location_permissions,is_admin)
                 logger.info('Filtered the order data based on the permissions of the user')
-                
+
+                order_data_orders = filter_order_data_by_params(order_data_orders, filter_data)
+
+            order_data_orders = list(order_data_orders) if order_data_orders else []    
             if order_data_orders and daywise_coverage_orders_with_details:
-                all_orders = daywise_coverage_orders_with_details.union(order_data_orders)
+                all_orders = daywise_coverage_orders_with_details + order_data_orders
             elif order_data_orders and not daywise_coverage_orders_with_details:
                 all_orders = order_data_orders
             else:
@@ -118,11 +122,12 @@ class GetDayWiseCoverageView(APIView):
             line_ids = []
             plant_ids = []
             leaf_nodes_of_orders = []
+
+            leaf_nodes_of_orders = fetch_leaf_nodes()
             if all_orders:
                 order_ids = [order['order_id'] for order in all_orders]
                 line_ids = [order['line_id'] for order in all_orders]
                 plant_ids = [order['plant'] for order in all_orders]
-                leaf_nodes_of_orders = fetch_leaf_nodes()
  
                 # Fetch data from EcoStock
                 eco_stock_data = EcoStock.objects.filter(
