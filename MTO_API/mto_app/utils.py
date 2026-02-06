@@ -131,3 +131,6 @@ class FutureOrderLoadChartEnum(Enum):
 class DefaultPageConfig(Enum):
     default_page_number = 1
     default_page_size = 15
+
+class Paths(Enum):
+    download_path = 'Downloads'
