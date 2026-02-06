@@ -6,7 +6,7 @@ from mto_app.models import DBRSettings
 logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
-    help = 'Seeds MasterMapper and MDMConfiguration tables with full sync detection.'
+    help = 'Seeds DBR Settings tables with full sync detection.'
 
     def handle(self, *args, **kwargs):
         try:

@@ -2950,12 +2950,12 @@ class RuntimeReports(models.Model):
             
 class EmailDetails(models.Model):
     id = models.BigAutoField(primary_key=True)
-    email_from = models.TextField(null=False)
-    password = models.TextField(null=False)
-    email_to = models.TextField(null=False)
+    email_from = models.TextField(null=True)
+    password = models.TextField(null=True)
+    email_to = models.TextField(null=True)
     cc = models.TextField(blank=True, null=True) 
-    type = models.TextField(null=False)
-    active = models.BooleanField(default=True)
+    type = models.TextField(unique=True, null=False)
+    active = models.BooleanField(default=False)
     subject = models.TextField(null=False)
     template = models.TextField(null=False)
 
