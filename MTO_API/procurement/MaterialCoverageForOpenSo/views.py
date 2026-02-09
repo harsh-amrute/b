@@ -474,7 +474,7 @@ class GetOpenSODetailsView(APIView):
             
 
             projection_order_item_codes = projection_order_df['projection_order_code__item_code'].to_list()
-            all_item_codes = list(leaf_item_codes) + list(projection_order_item_codes)
+            all_item_codes = list(leaf_item_codes['component_item_code'].unique()) + list(projection_order_item_codes)
 
             item_descriptions_and_attributes_df = from_queryset_to_polars_df(ItemMaster.objects.filter(item_code__in=all_item_codes).values('item_code', 'item_description','attributes'), [
                 'item_code', 'item_description','attributes'
