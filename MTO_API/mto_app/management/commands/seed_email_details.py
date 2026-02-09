@@ -105,19 +105,19 @@ class Command(BaseCommand):
         self.stdout.write(f"  Found {len(existing_types)} existing Email Details keys.")
 
         # PREPARE NEW RECORDS IN-MEMORY ---
-        settings_to_create = []
+        email_details_to_create = []
         for item in data:
             # If the flag already exists in the database, we skip it.
             if item['type'] in existing_types:
                 skipped_count += 1
                 continue
             # Entry does not exist, so we prepare it for creation 
-            settings_to_create.append(EmailDetails(**item))
+            email_details_to_create.append(EmailDetails(**item))
 
         # PERFORM A SINGLE BULK CREATE OPERATION 
-        if settings_to_create:
+        if email_details_to_create:
             # Create all the new records in one database query.
-            created_objects = EmailDetails.objects.bulk_create(settings_to_create)
+            created_objects = EmailDetails.objects.bulk_create(email_details_to_create)
             created_count = len(created_objects)
             self.stdout.write(f"  Bulk created {created_count} new Email Details.")
         else:
