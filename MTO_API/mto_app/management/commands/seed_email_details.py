@@ -1,3 +1,4 @@
+from cgitb import lookup
 import logging
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -64,7 +65,7 @@ class Command(BaseCommand):
                 "password": None,
                 "email_to": None,
                 "cc": None,
-                "type": "Run Finish Alert",
+                "email_type": "Run Finish Alert",
                 "subject": "Daily Run Finish Alert",
                 "template": "EngineRunStatus.html"
             },
@@ -73,7 +74,7 @@ class Command(BaseCommand):
                 "password": None,
                 "email_to": None,
                 "cc": None,
-                "type": "Daily Data Unavailability Alert",
+                "email_type": "Daily Data Unavailability Alert",
                 "subject": "Daily Data Unavailability Alert",
                 "template": "DailyDataUnavailabilityAlert.html"
             },
@@ -82,7 +83,7 @@ class Command(BaseCommand):
                 "password": None,
                 "email_to": None,
                 "cc": None,
-                "type": "Invalid Data Alert",
+                "email_type": "Invalid Data Alert",
                 "subject": "Invalid Data Alert",
                 "template": "InvalidDataAlert.html"
             },
@@ -91,7 +92,7 @@ class Command(BaseCommand):
                 "password": None,
                 "email_to": None,
                 "cc": None,
-                "type": "Run Failure Alert",
+                "email_type": "Run Failure Alert",
                 "subject": "Run Failure Alert",
                 "template": "EngineRunStatus.html"
             }
@@ -101,14 +102,14 @@ class Command(BaseCommand):
         skipped_count = 0
 
         # FETCH KEYS OF EXISTING RECORDS FOR EFFICIENT LOOKUPS 
-        existing_types = set(EmailDetails.objects.values_list('type', flat=True))
+        existing_types = set(EmailDetails.objects.values_list('email_type', 'template'))
         self.stdout.write(f"  Found {len(existing_types)} existing Email Details keys.")
 
         # PREPARE NEW RECORDS IN-MEMORY ---
         email_details_to_create = []
         for item in data:
-            # If the flag already exists in the database, we skip it.
-            if item['type'] in existing_types:
+            lookup_key = (item['email_type'], item['template'])
+            if lookup_key in existing_types:
                 skipped_count += 1
                 continue
             # Entry does not exist, so we prepare it for creation 
