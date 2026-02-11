@@ -261,6 +261,19 @@ def filter_overall_bm_report_data_by_params(queryset, filters):
     else:
         return queryset
 
+
+def filter_day_wise_data(queryset,filters):
+    if not filters:
+        return queryset
+
+    order_filters = {
+        'customer__cust_code': filters.get('cc', []),
+        'customer__cust_name': filters.get('cn', [])
+    }
+
+    return filter_data_by_params(queryset, order_filters)
+
+
 def filer_order_wip_by_params(queryset,filters):
     if filters:
         order_filters = {
@@ -403,33 +416,41 @@ def filter_buffer_data_by_params(queryset, filters):
             filter_applied = True
     return queryset,filter_applied
 
-def get_daywise_coverage_history_orders_details(daywise_coverage_orders):
+def get_daywise_coverage_history_orders_details(daywise_coverage_orders, filter_data):
     daywise_order_ids = daywise_coverage_orders.values_list('order_id').distinct()
     daywise_line_ids = daywise_coverage_orders.values_list('line_id').distinct()
 
     # Query OrderData using the order_id and line_id from daywise_coverage_orders
     orders = OrderData.objects.filter(
     order_id__in=daywise_order_ids, line_id__in=daywise_line_ids
-    ).values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant')
+    ).select_related('plant').values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant', 'plant__plant_name')
+
+    orders = filter_order_data_by_params(orders,filter_data)
 
     # Query OrderData using the order_id and line_id from daywise_coverage_orders
     closed_orders = ClosedOrders.objects.filter(
     order_id__in=daywise_order_ids, line_id__in=daywise_line_ids
-    ).values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant')
+    ).select_related('plant').values('order_id', 'line_id', 'total_qty', 'due_date', 'color', 'plant', 'plant__plant_name')
+
+    closed_orders = filter_order_data_by_params(closed_orders,filter_data)
 
     # Combine results from OrderData and ClosedOrders into a QuerySet
     all_orders_with_details = orders.union(closed_orders)
     daywise_coverage_orders_dict = {f"{item['order_id']},{item['line_id']}": item for item in all_orders_with_details}
 
+    filtered_orders = []
     for order in daywise_coverage_orders:
-        okey = (order['order_id'], order['line_id'])
-        if okey in daywise_coverage_orders_dict:
-            order_details = daywise_coverage_orders_dict[okey]
-            order['total_qty'] = order_details['total_qty']
-            order['due_date'] = order_details['due_date']
-            order['color'] = order_details['color']
-            order['plant'] = order_details['plant']
-    daywise_coverage_orders_with_updated_details = daywise_coverage_orders
+        okey = f"{order['order_id']},{order['line_id']}"
+        if okey not in daywise_coverage_orders_dict:
+            continue
+        order_details = daywise_coverage_orders_dict[okey]
+        order['total_qty'] = order_details['total_qty']
+        order['due_date'] = order_details['due_date']
+        order['color'] = order_details['color']
+        order['plant'] = order_details['plant']
+        order['plant__plant_name'] = order_details['plant__plant_name']
+        filtered_orders.append(order)
+    daywise_coverage_orders_with_updated_details = filtered_orders
     return daywise_coverage_orders_with_updated_details
 
 # Function to handle "Prod_DDQ"
@@ -498,8 +519,34 @@ def get_orders_for_open_so_details_data(colors, s, e):
     return queryset
 
 # Function to handle "Proc_Day_Wise_Coverage"
-def get_orders_for_proc_day_wise_coverage_data(filter_for_daywise_coverage, filter_for_order_data):
+def get_orders_for_proc_day_wise_coverage_data(from_date, to_date):
     try:
+        filter_for_daywise_coverage = []
+        filter_for_order_data = []
+
+        if from_date and to_date:
+            from_date = datetime.strptime(from_date, "%Y-%m-%d").date()
+            to_date = datetime.strptime(to_date, "%Y-%m-%d").date()
+            todays_date = datetime.now().date()
+            next_day = todays_date + timedelta(days=1)
+            next_day = next_day.strftime("%Y-%m-%d")
+
+            if from_date < todays_date and to_date < todays_date: # past past
+                filter_for_daywise_coverage = [from_date,to_date]
+                filter_for_order_data = None
+            elif from_date == todays_date and to_date > todays_date: # present future
+                filter_for_daywise_coverage = [from_date,todays_date]
+                filter_for_order_data = [next_day, to_date]
+            elif from_date < todays_date and to_date == todays_date: # past-present
+                filter_for_daywise_coverage = [from_date, to_date]
+                filter_for_order_data = None
+            elif from_date > todays_date and to_date > todays_date: # future-future
+                filter_for_daywise_coverage = None
+                filter_for_order_data = [from_date, to_date]
+            elif from_date < todays_date and to_date > todays_date: # past-future
+                filter_for_daywise_coverage = [from_date,todays_date]
+                filter_for_order_data = [next_day, to_date]
+        
         daywise_coverage_orders = None
         order_data_orders = None
 
@@ -511,16 +558,16 @@ def get_orders_for_proc_day_wise_coverage_data(filter_for_daywise_coverage, filt
 
             order_data_from_daywise = OrderData.objects.filter(
                 order_id__in=daywise_order_ids, line_id__in=daywise_line_ids
-            ).values('order_id', 'line_id', 'item', 'plant', 'route', 'order_value', 'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type', 'order_key', 'order_attributes', 'line_order_attributes')
+            ).values('order_id', 'line_id', 'item', 'plant', 'route', 'order_value', 'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type', 'order_key', 'order_attributes', 'line_order_attributes', 'order_type')
 
             closed_orders_from_daywise = ClosedOrders.objects.filter(
                 order_id__in=daywise_order_ids, line_id__in=daywise_line_ids
-            ).values('order_id', 'line_id', 'item', 'plant', 'route', 'order_value', 'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type', 'order_key', 'order_attributes', 'line_order_attributes')
+            ).values('order_id', 'line_id', 'item', 'plant', 'route', 'order_value', 'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type', 'order_key', 'order_attributes', 'line_order_attributes', 'order_type')
 
             daywise_coverage_orders = order_data_from_daywise.union(closed_orders_from_daywise)
 
         if filter_for_order_data:
-            order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).values('order_id', 'line_id', 'item', 'plant', 'route', 'order_value', 'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type', 'order_key', 'order_attributes', 'line_order_attributes')
+            order_data_orders = OrderData.objects.filter(planned_release_date__range=filter_for_order_data).values('order_id', 'line_id', 'item', 'plant', 'route', 'order_value', 'customer', 'major_reason', 'minor_reason', 'dept', 'vf_order_type', 'order_key', 'order_attributes', 'line_order_attributes', 'order_type')
 
         # Combine the two QuerySets if both exist
         if order_data_orders and daywise_coverage_orders:
@@ -721,7 +768,7 @@ def get_future_order_load_data(request):
 
 
 # Main function to get order data based on page_name
-def get_order_data(page_name, request, release_date=None):
+def get_order_data(page_name, request, release_date=None, from_date=None, to_date=None):
 
     colors, s, e = None, None, None
     all_orders_flag = None
@@ -752,7 +799,7 @@ def get_order_data(page_name, request, release_date=None):
         ePageName.POOGI_TREND_OF_FAILURE_REASONS.value: get_poogi_trend_of_failure_reasons,
         ePageName.POOGI_TOP_FAILURE_REASONS.value: get_poogi_top_failure_reasons,
         ePageName.FUTURE_ORDER_LOAD_CHART.value: lambda: get_future_order_load_data(request),
-        # ePageName.PROC_DAY_WISE_COVERAGE.value: lambda: get_orders_for_proc_day_wise_coverage_data(filter_for_daywise_coverage, filter_for_order_data)
+        ePageName.PROC_DAY_WISE_COVERAGE.value: lambda: get_orders_for_proc_day_wise_coverage_data(from_date, to_date)
     }
 
     # Fetch colors, s, e values from request
