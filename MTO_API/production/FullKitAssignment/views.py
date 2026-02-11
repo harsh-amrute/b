@@ -880,38 +880,6 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     for route, ccr_id in route_ccr_mapping:
                         route_ccr_dict[route].add(ccr_id)
 
-                    # Initialize a dictionary to store total quantities for each ccr_id
-                    # ccr_total_qty = defaultdict(int)
-
-                    # # Set to track processed (route, ccr_id) combinations
-                    # processed_combinations = set()
-
-                    # for kit in griddata:
-                    #     route = kit['r']
-                    #     total_qty = kit['oq']
-                        
-                    #     # Fetch all ccr_ids associated with the current route from the pre-fetched dictionary
-                    #     ccr_ids = route_ccr_dict.get(route, [])
-                        
-                    #     for ccr_id in ccr_ids:
-                    #         # combination = (route, ccr_id)
-                    #         # Only process the combination if it has not been processed before
-                    #         # if combination not in processed_combinations:
-                    #             ccr_total_qty[ccr_id] += total_qty
-                    #             # processed_combinations.add(combination)
-
-                    # # Add total quantity to ccr_data_dict and calculate allowed_full_kits
-                    # for ccr_id, total_qty in ccr_total_qty.items():
-                    #     if ccr_id in ccr_data_dict:
-                    #         # Add total quantity to ccr_data_dict
-                    #         ccr_data_dict[ccr_id]['total_qty'] = total_qty
-                            
-                    #         # Calculate allowed_full_kits
-                    #         quantity_per_day = ccr_data_dict.get(ccr_id, {}).get('quantity_per_day', 1)  # Default to 1 to avoid division by zero
-                    #         allowed_full_kits = total_qty / quantity_per_day
-                    #         allowed_full_kits = Decimal(allowed_full_kits).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-                    #         ccr_data_dict[ccr_id]['allowed_full_kits'] = allowed_full_kits
-
                     order_keys = [kit['ok'] for kit in griddata]
                     ccr_order_loads = (
                         LineCCRDetails.objects
