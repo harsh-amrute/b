@@ -13,6 +13,7 @@ class Command(BaseCommand):
                     "seed_mdm_config",
                     "seed_report_config",
                     "seed_ui_report_config",
+                    "seed_email_details"
                 ]
 
                 for seed in seeds:

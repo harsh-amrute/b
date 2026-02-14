@@ -7,7 +7,7 @@ from django.db import transaction
 logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
-    help = 'Seeds report configurations and color settings for UI reports'
+    help = 'Seeds UI Report Configurations and color settings for UI reports'
 
     def handle(self, *args, **options):
         try:
@@ -571,8 +571,8 @@ class Command(BaseCommand):
         )       
 
     def seed_report_configs(self, report_configs_data):
-        """Seed the main report configuration data - only update when values actually change"""
-        logger.info('Seeding report configuration data...')
+        """Seed the main UI Report Configuration data - only update when values actually change"""
+        logger.info('Seeding UI Report Configuration data...')
         
         created_count = 0
         skipped_count = 0
@@ -585,7 +585,7 @@ class Command(BaseCommand):
         existing_config_keys = set(
             UIReportConfigurations.objects.values_list('report_name', 'col_code')
         )
-        logger.info(f"  Found {len(existing_config_keys)} existing report configuration keys.")
+        logger.info(f"  Found {len(existing_config_keys)} existing UI Report Configuration keys.")
 
         configs_to_create = []
         # Adding the header_grouping data
@@ -626,13 +626,13 @@ class Command(BaseCommand):
             # Create all the new records in one database query.
             created_objects = UIReportConfigurations.objects.bulk_create(configs_to_create)
             created_count = len(created_objects)
-            logger.info(f"  Bulk created {created_count} new report configurations.")
+            logger.info(f"  Bulk created {created_count} new UI Report Configurations.")
         else:
-            logger.info("  No new report configurations to create.")
+            logger.info("  No new UI Report Configurations to create.")
 
         # Show summary statistics
         self.stdout.write(
             self.style.SUCCESS(
-                f'Report configs: {created_count} created, {skipped_count} skipped (no changes)'
+                f'UI Report Configs: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )
