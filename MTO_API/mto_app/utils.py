@@ -56,6 +56,7 @@ class eReportName(Enum):
     reasonForDelayedOrder = 'ReasonForDelayedOrders'
     materialRequirement = 'MaterialRequirement'
     dayWiseCoverage = 'DayWiseCoverage'
+    day_wise_coverage_children='DayWiseCoverageChild'
     RMPMOrderWiseCoverage = 'RMPMOrderWiseCoverage'
     OrderRescheduling = 'OrderRescheduling'
     OrdersAtRisk = 'OrdersAtRisk'

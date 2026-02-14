@@ -3,14 +3,14 @@ from rest_framework.views import APIView
 from rest_framework import status
 from mto_app.models import (
 DaywiseCoverageHistory, DaywiseCoverageRMDetails,  BatchwiseComponentAllocation ,  ItemMaster ,OrderData , EcoStock)
-from mto_app.common.commonfunctions import ( MTOPagination, api_response, fetch_leaf_nodes, get_daywise_coverage_history_orders_details, ExcelExportData,
+from mto_app.common.commonfunctions import ( CustomExcelExport, FetchGroupedHeaderCode, MTOPagination, api_response, fetch_leaf_nodes, get_daywise_coverage_history_orders_details, ExcelExportData,
     GetUserDetails, DataPermissionFilterForOrderData, get_order_information, get_pagewise_data, filter_day_wise_data, filter_order_data_by_params
 )
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 import logging
 from django.db.models import Sum,CharField, Value, DecimalField, F, DateField, IntegerField
-from mto_app.utils import DefaultPageConfig, eReportName
+from mto_app.utils import DefaultPageConfig, eChildName, eReportName
 
 from django.db.models import CharField
 
@@ -47,7 +47,7 @@ class GetDayWiseCoverageView(APIView):
                 headers = data.get('headers',{}) if data else None
             else:
                 data = None 
-            export = request.GET.get('export')
+            export = request.GET.get('isExcelExport')
             export_param = bool(int(export)) if export else None
             report_name = request.GET.get('report_name')
             filter_data = request.data
@@ -309,7 +309,22 @@ class GetDayWiseCoverageView(APIView):
             sorted_response_data = ''
             if export_param and grid_orders:
                 if report_name and headers:
-                    return ExcelExportData(grid_orders.get(planned_release_date.strftime('%Y-%m-%d')), report_name, eReportName.dayWiseCoverage.value, headers)
+                    #calling the group by function which will return the grouped by header col
+                    export_data_group_by=FetchGroupedHeaderCode(headers)
+                    # return ExcelExportData(grid_orders.get(planned_release_date.strftime('%Y-%m-%d')), report_name, eReportName.dayWiseCoverage.value, headers)
+                    excel_export_data=grid_orders.get(planned_release_date.strftime('%Y-%m-%d'))
+                    return CustomExcelExport(
+                        excel_export_data,
+                        report_name,
+                        headers,
+                        isGrouped=True,
+                        isChildren=True,
+                        child_element=eChildName.children.value,
+                        name_of_report_parent=eReportName.dayWiseCoverage.value,
+                        name_of_report_child=eReportName.day_wise_coverage_children.value,
+                        group_by_enabled=True if export_data_group_by else False,
+                        grouped_field=export_data_group_by if export_data_group_by else None
+                    )
                 else:
                     return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
                 
