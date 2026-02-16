@@ -102,9 +102,9 @@ def install_requirements_from_wheels(pip_command_base, wheels_path, requirements
 def run_django_migrations(venv_python, manage_py_path):
     """Runs the 'migrate' command using the project's manage.py."""
     if not manage_py_path.is_file():
-        print(f"--- Step 4: WARNING: '{MANAGE_PY_FILE}' not found. Skipping migration command. ---")
+        print(f"--- Step 5: WARNING: '{MANAGE_PY_FILE}' not found. Skipping migration command. ---")
     else:
-        print(f"--- Step 4: Running Django migrations... ---")
+        print(f"--- Step 5: Running Django migrations... ---")
         migrate_command = [str(venv_python), str(manage_py_path), "migrate"]
         run_command(migrate_command, "Failed to run Django migrations.", capture_output=False)
 
@@ -129,12 +129,12 @@ def run_build_exe(venv_python, build_exe_path):
 def create_downloads_dir(downloads_path):
     """Creates the Downloads directory if it doesn't exist."""
     if not downloads_path.is_dir():
-        print(f"--- Creating '{DOWNLOADS_DIR}' directory for download report files... ---")
+        print(f"--- Step 4: Creating '{DOWNLOADS_DIR}' directory for download report files... ---")
         try:
             downloads_path.mkdir(parents=True, exist_ok=True)
             print(f"--- '{DOWNLOADS_DIR}' directory created successfully. ---\n")
         except Exception as e:
-            print(f"!!! ERROR: Failed to create '{DOWNLOADS_DIR}' directory. {e} !!!")
+            print(f"!!! Step 4: ERROR: Failed to create '{DOWNLOADS_DIR}' directory. {e} !!!")
             sys.exit(1)
     else:
         print(f"--- '{DOWNLOADS_DIR}' directory already exists. Skipping creation. ---\n")
@@ -147,6 +147,7 @@ def main():
     requirements_path = current_dir / REQUIREMENTS_FILE
     manage_py_path = current_dir / MANAGE_PY_FILE
     build_exe_path = current_dir / BUILD_EXE
+    download_path = current_dir / DOWNLOADS_DIR
 
     # Run setup steps sequentially
     perform_pre_flight_checks(requirements_path, wheels_path)
@@ -155,7 +156,7 @@ def main():
     # upgrade_pip(pip_command_base)
     install_build_dependencies(pip_command_base, wheels_path)
     install_requirements_from_wheels(pip_command_base, wheels_path, requirements_path)
-    create_downloads_dir(current_dir / DOWNLOADS_DIR)
+    create_downloads_dir(download_path)
     run_django_migrations(venv_python, manage_py_path)
     run_build_exe(venv_python, build_exe_path)
     print_completion_message()
