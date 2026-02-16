@@ -373,14 +373,12 @@ class Command(BaseCommand):
             {"buffer_type_id": 2, "buffer_type": "proc", "buffer_type_desc": "Procurement Buffer",  "is_valid": True},
         ]
 
-        master_buffer_exists = set(BufferTypeMaster.objects.values_list('buffer_type_id', 'buffer_type'))
+        master_buffer_exists = set(BufferTypeMaster.objects.values_list('buffer_type'), flat=True)
         self.stdout.write(f"  Found {len(master_buffer_exists)} existing MasterBufferType keys.")
 
         master_buffer_to_create = []
         for item in data:
-            lookup_key = (item['buffer_type_id'] ,item['buffer_type'])
-
-            if lookup_key in master_buffer_exists:
+            if item['buffer_type'] in master_buffer_exists:
                 # Missing record: stage for bulk insert.
                 skipped_count+=1
                 continue
