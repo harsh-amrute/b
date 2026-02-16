@@ -9,6 +9,7 @@ WHEELS_DIR = "local_wheels"
 REQUIREMENTS_FILE = "requirements.txt"
 MANAGE_PY_FILE = "manage.py"
 BUILD_EXE = "build_exe.py"
+DOWNLOADS_DIR = "Downloads"
 # ---------------------
 
 def run_command(command, error_message, capture_output=True):
@@ -125,6 +126,19 @@ def run_build_exe(venv_python, build_exe_path):
     build_exe_command = [str(venv_python), str(build_exe_path)]
     run_command(build_exe_command, f"Failed to run '{BUILD_EXE}'.", capture_output=False)
 
+def create_downloads_dir(downloads_path):
+    """Creates the Downloads directory if it doesn't exist."""
+    if not downloads_path.is_dir():
+        print(f"--- Creating '{DOWNLOADS_DIR}' directory for wheel files... ---")
+        try:
+            downloads_path.mkdir(parents=True, exist_ok=True)
+            print(f"--- '{DOWNLOADS_DIR}' directory created successfully. ---\n")
+        except Exception as e:
+            print(f"!!! ERROR: Failed to create '{DOWNLOADS_DIR}' directory. {e} !!!")
+            sys.exit(1)
+    else:
+        print(f"--- '{DOWNLOADS_DIR}' directory already exists. Skipping creation. ---\n")
+
 def main():
     """Main function to orchestrate the setup process."""
     current_dir = Path.cwd()
@@ -141,6 +155,7 @@ def main():
     # upgrade_pip(pip_command_base)
     install_build_dependencies(pip_command_base, wheels_path)
     install_requirements_from_wheels(pip_command_base, wheels_path, requirements_path)
+    create_downloads_dir(current_dir / DOWNLOADS_DIR)
     run_django_migrations(venv_python, manage_py_path)
     run_build_exe(venv_python, build_exe_path)
     print_completion_message()
