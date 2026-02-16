@@ -129,7 +129,7 @@ def run_build_exe(venv_python, build_exe_path):
 def create_downloads_dir(downloads_path):
     """Creates the Downloads directory if it doesn't exist."""
     if not downloads_path.is_dir():
-        print(f"--- Creating '{DOWNLOADS_DIR}' directory for wheel files... ---")
+        print(f"--- Creating '{DOWNLOADS_DIR}' directory for download report files... ---")
         try:
             downloads_path.mkdir(parents=True, exist_ok=True)
             print(f"--- '{DOWNLOADS_DIR}' directory created successfully. ---\n")
