@@ -444,20 +444,20 @@ class GetAllReportDataView(APIView):
     )
     def get(self, request):
         try:
-            user_id = request.headers.get('User-Id')
+            user_id = request.data.get('user').get('id')
             cache_key = f"reports:list:{user_id}"
             folder_path = Paths.download_path.value  # Folder location
 
             if not os.path.exists(folder_path):
                 return api_response(
-                    msg="No files exist",
+                    msg="Downloads folder does not exist",
                     status_code=status.HTTP_404_NOT_FOUND
                 )
             files = os.listdir(folder_path)     # Get all files
             if not files:
                 return api_response(
                     msg="No files found",
-                    status_code=status.HTTP_404_NOT_FOUND
+                    status_code=status.HTTP_200_OK
                 )
             report_data = {}
             for file in files:
@@ -506,7 +506,7 @@ class DownloadReportFileView(APIView):
             if not report_name:
                 return api_response(msg="Report name is required", status_code=status.HTTP_400_BAD_REQUEST)
 
-            user_id = request.headers.get('User-Id')
+            user_id = request.data.get('user').get('id')
             cache_key = f"reports:list:{user_id}"
 
             downloads_dir = Paths.download_path.value # Folder location 

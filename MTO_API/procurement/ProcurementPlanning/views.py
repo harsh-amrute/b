@@ -165,7 +165,7 @@ class ProcurementPlanningView(APIView):
                 projection_order_map = {po['order_id']: po for po in ProjectionOrder.objects.filter(order_id__in=projection_order_ids).values('order_id', 'cust_name', 'cust_code')}
                 
                 all_component_allocations = BatchwiseComponentAllocation.objects.filter(
-                    query).values('order_id', 'item_code', 'line_item', 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining','srl_no','plant_code')
+                    query).values('order_id', 'item_code', 'line_item', 'order_qty', 'stock_on_hand', 'stock_in_qc', 'stock_in_transit', 'order_remaining','srl_no','plant_code', 'purchase_gap')
                 
                 logger.info("Fetched Batchwise Component Allocations data")
                 all_component_allocations_df = pd.DataFrame(all_component_allocations)
@@ -208,14 +208,14 @@ class ProcurementPlanningView(APIView):
                     }
                     rm_object.update(attributes if attributes else {})
 
-                    (rm_object, total_oq, total_soh, total_siqc, total_sit, color_count) = self.process_order_data(order_ids, component_item_code, rm_object, mto_orderdata_map, projection_order_map, component_allocation_map)
+                    (rm_object, total_oq, total_soh, total_siqc, total_sit, total_pg, color_count) = self.process_order_data(order_ids, component_item_code, rm_object, mto_orderdata_map, projection_order_map, component_allocation_map)
 
                     rm_object["req"] = total_oq if total_oq else 0
                     rm_object["soh"] = total_soh if total_soh else 0
                     rm_object["siqc"] = total_siqc if total_siqc else 0
                     rm_object["sit"] = total_sit if total_sit else 0
                     rm_object["tsfs"] = total_soh if total_soh else 0
-                    rm_object['gap'] = rm_object['req'] - rm_object['soh'] - rm_object['siqc'] - rm_object['sit']
+                    rm_object['gap'] = total_pg if total_pg else 0
 
                     # skip those rm's which has total qty zero
                     if show_all_items_flag is False:
@@ -302,6 +302,7 @@ class ProcurementPlanningView(APIView):
         total_soh = 0
         total_siqc = 0
         total_sit = 0
+        total_pg = 0
         unique_combinations = set()
         color_count = {"B": 0, "R": 0, "Y": 0, "G": 0, "W": 0, "Bl": 0}
 
@@ -324,10 +325,12 @@ class ProcurementPlanningView(APIView):
                 soh = allocation_data['stock_on_hand']
                 siqc = allocation_data['stock_in_qc']
                 sit = allocation_data['stock_in_transit']
+                pg = allocation_data['purchase_gap']
                 total_oq += oq
                 total_soh += soh
                 total_siqc += siqc
                 total_sit += sit
+                total_pg += pg
 
                 unique_order_ids.add((allocation_data['order_id'], allocation_data['line_item']))
 
@@ -363,7 +366,7 @@ class ProcurementPlanningView(APIView):
                 })
 
         rm_object["nooi"] = len(unique_order_ids)
-        return rm_object, total_oq, total_soh, total_siqc, total_sit, color_count
+        return rm_object, total_oq, total_soh, total_siqc, total_sit, total_pg, color_count
 
 
 # Patch API to update simulated quantity
