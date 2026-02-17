@@ -61,6 +61,8 @@ class GetDayWiseCoverageView(APIView):
             page_size = int(request.GET.get('page_size', DefaultPageConfig.default_page_size.value))
             #initializing the paginator class
             paginator = MTOPagination()
+            isChildren_param = request.GET.get('isChildren')
+            isChildren = bool(int(isChildren_param)) if isChildren_param else False
             if request.GET.get('planned_release_date'):
                 planned_release_date = datetime.strptime(request.GET.get('planned_release_date'), "%Y-%m-%d").date()
  
@@ -318,7 +320,7 @@ class GetDayWiseCoverageView(APIView):
                         report_name,
                         headers,
                         isGrouped=True,
-                        isChildren=True,
+                        isChildren=isChildren,
                         child_element=eChildName.children.value,
                         name_of_report_parent=eReportName.dayWiseCoverage.value,
                         name_of_report_child=eReportName.day_wise_coverage_children.value,

@@ -1017,14 +1017,14 @@ def _write_data_rows(
         
         # Set row level based on base_level
         if base_level > 0:
-            worksheet.set_row(row_index, None, normal_format, {'level': base_level, 'hidden': True})
+            worksheet.set_row(row_index, None, normal_format, {'level': base_level, 'hidden': False})
         
         row_index += 1
 
         # Write BOM children if they exist
         if isChildren and item.get(child_element):
             bom_rows = item[child_element]
-            worksheet.set_row(row_index, None, bold_center, {'level': base_level + 1, 'hidden': True})
+            worksheet.set_row(row_index, None, bold_center, {'level': base_level + 1, 'hidden': False})
             row_index += 1
 
             row_index_ref = [row_index]
@@ -1080,6 +1080,10 @@ def CustomExcelExport(
         for col in headers:
             column_headers.append(("", col['hd'], col['scc']))
         flat_headers = headers
+    if group_by_enabled and grouped_field:
+        """ if group by is enable then this will insert group header's name in first place"""
+        #addding the group header if grouping is true
+        column_headers.insert(0, ('', f"{grouped_field[0]['hd']} Group", "__gp__"))
 
     # Fetch color configuration for headers from DB
     db_headers = UIReportConfigurations.objects.filter(
