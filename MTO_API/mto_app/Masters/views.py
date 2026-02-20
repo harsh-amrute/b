@@ -75,7 +75,7 @@ class UIReportConfigurationsView(APIView):
             is_group_param = bool(int(is_group)) if is_group else False
 
             # Fetch report configuration based on report name
-            report_config = UIReportConfigurations.objects.filter(report_name = report_name).values('col_code',
+            report_config = UIReportConfigurations.objects.filter(report_name = report_name, visible = True).values('col_code',
                 'col_position', 'header', 'visible', 'cell_alignment', 'short_col_code', 'header_grouping_id',
                 'header_grouping__header_name', 'data_type').order_by('col_position')
             logger.info("Fetched report configuration from ui report configurations successfully")

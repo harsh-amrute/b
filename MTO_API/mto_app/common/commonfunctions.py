@@ -579,7 +579,7 @@ def get_orders_for_proc_day_wise_coverage_data(from_date, to_date):
         return all_orders
     
     except Exception as e:
-        print(str(e))
+        logger.info(str(e))
 
 def get_colors_and_range(request):
     colors = request.GET.get('Color', '').split(',') if request.GET.get('Color') else []
