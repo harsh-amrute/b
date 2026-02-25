@@ -1,7 +1,7 @@
 import logging
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from mto_app.models import MDMConfiguration, MasterMapper, TaskActionStatusMaster, TaskActionTypeMaster, CloseTypeMaster, BufferTypeMaster, MasterDataType, Master_CategorywiseLocationLevel, ReasonMaster
+from mto_app.models import MDMConfiguration, MasterMapper, TaskActionStatusMaster, TaskActionTypeMaster, CloseTypeMaster, BufferTypeMaster, MasterDataType, MasterCategorywiseLocationLevel, ReasonMaster
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ class Command(BaseCommand):
             BufferTypeMaster.objects.count(),
             CloseTypeMaster.objects.count(),
             MasterDataType.objects.count(),
-            Master_CategorywiseLocationLevel.objects.count()
+            MasterCategorywiseLocationLevel.objects.count()
         ])
 
         if total > 0:
@@ -379,7 +379,7 @@ class Command(BaseCommand):
             {"buffer_type_id": 2, "buffer_type": "proc", "buffer_type_desc": "Procurement Buffer",  "is_valid": True},
         ]
 
-        master_buffer_exists = set(BufferTypeMaster.objects.values_list('buffer_type', flat=True) )
+        master_buffer_exists = set(BufferTypeMaster.objects.values_list('buffer_type', flat=True))
         self.stdout.write(f"  Found {len(master_buffer_exists)} existing MasterBufferType keys.")
 
         master_buffer_to_create = []
@@ -410,9 +410,9 @@ class Command(BaseCommand):
         logger.info("Seeding Master_DataType...")
 
         data = [
-            {"datatype_id": 3, "datatype": "float"},
-            {"datatype_id": 2, "datatype": "str"},
             {"datatype_id": 1, "datatype": "int"},
+            {"datatype_id": 2, "datatype": "str"},
+            {"datatype_id": 3, "datatype": "float"}
         ]
 
         skipped_count = 0
@@ -462,7 +462,7 @@ class Command(BaseCommand):
         skipped_count = 0
 
         # FETCH KEYS OF EXISTING RECORDS
-        existing_types = set(Master_CategorywiseLocationLevel.objects.values_list('location_type', flat=True))
+        existing_types = set(MasterCategorywiseLocationLevel.objects.values_list('location_type', flat=True))
         self.stdout.write(f"  Found {len(existing_types)} existing Master_CategorywiseLocationLevel keys.")
 
         # PREPARE NEW RECORDS IN-MEMORY
@@ -473,12 +473,12 @@ class Command(BaseCommand):
                 skipped_count += 1
                 continue
 
-            category_wise_location_to_create.append(Master_CategorywiseLocationLevel(**item))
+            category_wise_location_to_create.append(MasterCategorywiseLocationLevel(**item))
 
         # PERFORM A SINGLE BULK CREATE OPERATION
         created_count = 0
         if category_wise_location_to_create:
-            created_objects = Master_CategorywiseLocationLevel.objects.bulk_create(category_wise_location_to_create)
+            created_objects = MasterCategorywiseLocationLevel.objects.bulk_create(category_wise_location_to_create)
             created_count = len(created_objects)
             self.stdout.write(f"  Bulk created {created_count} new Master_CategorywiseLocationLevel records.")
         else:
@@ -487,7 +487,7 @@ class Command(BaseCommand):
         # SHOW SUMMARY
         self.stdout.write(
             self.style.SUCCESS(
-                f'Master_CategorywiseLocationLevel: {created_count} created, {skipped_count} skipped (no changes)'
+                f'MasterCategorywiseLocationLevel: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )
 
