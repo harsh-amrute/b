@@ -19,7 +19,7 @@ class Command(BaseCommand):
                     return
 
                 self.stdout.write(self.style.SUCCESS("Starting seeding process..."))
-
+                
                 self.seed_master_mapper()
                 self.seed_mdm_configuration()
                 self.seed_task_action_status_master()
@@ -73,10 +73,10 @@ class Command(BaseCommand):
     def seed_master_mapper(self):
         """Seed the MasterMapper data - only update when values actually change"""
         logger.info("Seeding MasterMapper...")
-
+        
         created_count = 0
         skipped_count = 0
-
+        
         data = [
             {'master_id': 501, 'master_name': 'Buffer Master', 'display_name': 'Buffer', 'is_valid': True},
             {'master_id': 502, 'master_name': 'CCR Master', 'display_name': 'CCR', 'is_valid': True},
@@ -84,7 +84,7 @@ class Command(BaseCommand):
             {'master_id': 504, 'master_name': 'Calendar', 'display_name': 'Calendar', 'is_valid': True}
         ]
 
-        # FETCH KEYS OF EXISTING RECORDS FOR EFFICIENT LOOKUPS
+        # FETCH KEYS OF EXISTING RECORDS FOR EFFICIENT LOOKUPS 
         existing_master_ids = set(MasterMapper.objects.values_list('master_id', 'master_name'))
         self.stdout.write(f"  Found {len(existing_master_ids)} existing MasterMapper keys.")
 
@@ -97,8 +97,8 @@ class Command(BaseCommand):
                 continue
             # Entry does not exist, so we prepare it for creation
             mappers_to_create.append(MasterMapper(**item))
-
-        # PERFORM A SINGLE BULK CREATE OPERATION
+                    
+        # PERFORM A SINGLE BULK CREATE OPERATION 
         if mappers_to_create:
             # Create all the new records in one database query.
             created_objects = MasterMapper.objects.bulk_create(mappers_to_create)
@@ -106,8 +106,8 @@ class Command(BaseCommand):
             self.stdout.write(f"  Bulk created {created_count} new MasterMappers.")
         else:
             self.stdout.write("  No new MasterMappers to create.")
-
-        # SHOW SUMMARY
+            
+        # SHOW SUMMARY 
         self.stdout.write(
             self.style.SUCCESS(
                 f'MasterMapper: {created_count} created, {skipped_count} skipped (no changes)'
@@ -117,10 +117,10 @@ class Command(BaseCommand):
     def seed_mdm_configuration(self):
             """Seed the MDMConfiguration data - only update when values actually change"""
             logger.info("Seeding MDMConfiguration...")
-
+            
             created_count = 0
             skipped_count = 0
-
+            
             data = [
                 {'display_name': 'Buffer Id', 'col_code': 'bid', 'table_field': 'buffer_id', 'col_position': 1, 'visible': False, 'cell_alignment': 'center', 'is_valid': True, 'data_type': 'number', 'header': 'Buffer Id', 'master_mapper_id': 1},
                 {'display_name': 'Buffer Code', 'col_code': 'bcd', 'table_field': 'buffer_code', 'col_position': 2, 'visible': True, 'cell_alignment': 'center', 'is_valid': True, 'data_type': 'string', 'header': 'Buffer Code', 'master_mapper_id': 1},
@@ -176,29 +176,29 @@ class Command(BaseCommand):
                 {'display_name': 'Is Active', 'col_code': 'iv', 'table_field': 'is_valid', 'col_position': 23, 'visible': True, 'cell_alignment': 'center', 'is_valid': True, 'data_type': 'boolean', 'header': 'Is Active', 'master_mapper_id': 2},
             ]
 
-            # FETCH DATA FOR EFFICIENT LOOKUPS
+            # FETCH DATA FOR EFFICIENT LOOKUPS            
             # Fetch all MasterMapper objects to resolve the foreign key relationship.
             master_mappers_map = {mapper.id: mapper for mapper in MasterMapper.objects.all()}
             self.stdout.write(f"  Fetched {len(master_mappers_map)} MasterMappers.")
-
+            
             # Fetch the composite keys of all existing configs
             existing_config_keys = set(
                 MDMConfiguration.objects.values_list('master_mapper_id', 'col_code')
             )
             self.stdout.write(f"  Found {len(existing_config_keys)} existing MDMConfiguration keys.")
-
+            
             configs_to_create = []
             for item in data:
                 lookup_key = (item['master_mapper_id'], item['col_code'])
-
+                
                 # If the key already exists in the database, we skip this item.
                 if lookup_key in existing_config_keys:
                     skipped_count += 1
                     continue
-
-                # Entry does not exist, prepare it for creation
+            
+                # Entry does not exist, prepare it for creation       
                 master_mapper_obj = master_mappers_map.get(item['master_mapper_id'])
-
+                
                 # If the related MasterMapper doesn't exist, we can't create this config.
                 if not master_mapper_obj:
                     self.stdout.write(self.style.WARNING(
@@ -229,15 +229,15 @@ class Command(BaseCommand):
                 created_count = len(created_objects)
                 self.stdout.write(f"  Bulk created {created_count} new MDMConfigurations.")
             else:
-                self.stdout.write("  No new MDMConfigurations to create.")
+                self.stdout.write("  No new MDMConfigurations to create.")            
 
             # SHOW SUMMARY
             self.stdout.write(
                 self.style.SUCCESS(
                     f'MDMConfiguration: {created_count} created, {skipped_count} skipped.'
                 )
-            )
-
+            )     
+            
     def seed_task_action_status_master(self):
         """Seed the TaskActionStatusMaster table - only update when values actually change"""
         logger.info("Seeding TaskActionStatusMaster...")
@@ -252,11 +252,11 @@ class Command(BaseCommand):
             {'task_status_id': 4, 'task_status_desc': 'Rejected'},
         ]
 
-        # FETCH KEYS OF EXISTING RECORDS
+        # FETCH KEYS OF EXISTING RECORDS 
         existing_ids = set(TaskActionStatusMaster.objects.values_list('task_status_id', 'task_status_desc'))
         self.stdout.write(f"  Found {len(existing_ids)} existing TaskActionStatusMaster keys.")
 
-        #  PREPARE NEW RECORDS IN-MEMORY
+        #  PREPARE NEW RECORDS IN-MEMORY 
         status_to_create = []
 
         for item in data:
@@ -264,10 +264,10 @@ class Command(BaseCommand):
             if lookup_key in existing_ids:
                 skipped_count += 1
                 continue
-
+            
             status_to_create.append(TaskActionStatusMaster(**item))
 
-        # PERFORM A SINGLE BULK CREATE OPERATION
+        # PERFORM A SINGLE BULK CREATE OPERATION 
         created_count = 0
         if status_to_create:
             created_objects = TaskActionStatusMaster.objects.bulk_create(status_to_create)
@@ -276,7 +276,7 @@ class Command(BaseCommand):
         else:
             self.stdout.write("  No new TaskActionStatusMaster records to create.")
 
-        # SHOW SUMMARY
+        # SHOW SUMMARY 
         self.stdout.write(
             self.style.SUCCESS(
                 f'TaskActionStatusMaster: {created_count} created, {skipped_count} skipped (no changes)'
@@ -295,12 +295,12 @@ class Command(BaseCommand):
             {'action_type_id': 2, 'action_type_desc': 'Modify'},
             {'action_type_id': 3, 'action_type_desc': 'Delete'},
         ]
-
-        # FETCH KEYS OF EXISTING RECORDS
+        
+        # FETCH KEYS OF EXISTING RECORDS 
         existing_ids = set(TaskActionTypeMaster.objects.values_list('action_type_id', 'action_type_desc'))
         self.stdout.write(f"  Found {len(existing_ids)} existing TaskActionTypeMaster keys.")
 
-        # PREPARE NEW RECORDS IN-MEMORY
+        # PREPARE NEW RECORDS IN-MEMORY 
         types_to_create = []
 
         for item in data:
@@ -308,7 +308,7 @@ class Command(BaseCommand):
             if lookup_key in existing_ids:
                 skipped_count += 1
                 continue
-
+            
             types_to_create.append(TaskActionTypeMaster(**item))
 
         # PERFORM A SINGLE BULK CREATE OPERATION
@@ -342,14 +342,14 @@ class Command(BaseCommand):
         existing_types = set(CloseTypeMaster.objects.values_list('close_type', flat=True))
         self.stdout.write(f"  Found {len(existing_types)} existing CloseTypeMaster keys.")
 
-        # PREPARE NEW RECORDS IN-MEMORY
+        # PREPARE NEW RECORDS IN-MEMORY 
         close_types_to_create = []
 
         for item in data:
             if item['close_type'] in existing_types:
                 skipped_count += 1
                 continue
-
+            
             close_types_to_create.append(CloseTypeMaster(**item))
 
         # PERFORM A SINGLE BULK CREATE OPERATION
@@ -405,7 +405,6 @@ class Command(BaseCommand):
                 f'BufferTypeMaster: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )
-
     def seed_data_type_master(self):
         logger.info("Seeding Master_DataType...")
 
