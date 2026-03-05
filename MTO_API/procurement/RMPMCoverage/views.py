@@ -27,7 +27,7 @@ from math import modf
 from decimal import Decimal
 from django.db import transaction
 import pandas as pd
-from mto_app.utils import DBR_Settings , HorizonEnum, eReportName, eChildName
+from mto_app.utils import DBR_Settings , HorizonEnum, ProcurementPlanningInsightsAndTrendsEnum, eReportName, eChildName
 import numpy as np
 import itertools
 from django.db.models.functions import Concat, Cast
@@ -211,6 +211,15 @@ class GetProdDataForRMPMCoverageView(APIView):
                 combined_data['po'] = allocation_data['total_po']
                 combined_data['or'] = allocation_data['total_or']
                 combined_data['rm_qty'] = allocation_data['total_qt']
+
+                if combined_data.get('or', 0) > 0:
+                    combined_data['rmpm'] = ProcurementPlanningInsightsAndTrendsEnum.OrdersWithRMPM
+                elif combined_data.get('po', 0) > 0:
+                    combined_data['rmpm'] = ProcurementPlanningInsightsAndTrendsEnum.OrdersWithFullkitOPO
+                elif combined_data.get('sit', 0) > 0:
+                    combined_data['rmpm'] =  ProcurementPlanningInsightsAndTrendsEnum.OrdersWithFullkitSIT
+                else:
+                    combined_data['rmpm'] = ProcurementPlanningInsightsAndTrendsEnum.OrdersWithFullkitOHS
 
                 fka_val = round(((allocation_data['total_soh'] + allocation_data['total_sit']) / allocation_data['total_qt']) * combined_data['oq'], 0) if allocation_data['total_qt'] > 0 and combined_data.get('oq') else 0
 
