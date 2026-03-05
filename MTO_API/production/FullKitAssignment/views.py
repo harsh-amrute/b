@@ -963,13 +963,13 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 ccr_list = data['ccr_ids']
                 for ccr in ccr_list:
                     if ccr in route_load_map.get('ov', []):
-                        data['ls'] = 'overaloaded'
+                        data['ls'] = 'Overaloaded'
                         break
                     elif ccr in route_load_map.get('un', []):
-                        data['ls'] = 'underloaded'
+                        data['ls'] = 'Underloaded'
                         break
                     else:
-                        data['ls'] = 'balanced'
+                        data['ls'] = 'Balanced'
                         break
             
             griddata = sorted(griddata, key=lambda x: x['ls'], reverse=True)
