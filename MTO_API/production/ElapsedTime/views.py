@@ -65,7 +65,7 @@ class GetElapsedTimeDataView(APIView):
             product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
             logger.info('Fetched the user details for the permissions')
 
-            order_data = ClosedOrders.objects.filter(order_key__in = order_id_set).values('bpp','order_type__desc','plant','plant__plant_name',
+            order_data = ClosedOrders.objects.filter(order_key__in = order_id_set).select_related('plant','item', 'customer','ccr','dept','order_type').values('bpp','order_type__desc','plant','plant__plant_name',
             'line_id','item__item_code','total_qty','due_date','item__item_description','vf_order_type',
             'customer__cust_name','customer__cust_code','ccr__ccr_id','dept__dept_id','order_value',
             'order_id','order_key','color','closure_date','pending_qty')
@@ -132,6 +132,7 @@ class GetElapsedTimeDataView(APIView):
                     'dd' : order['due_date'],
                     'ddtl' : dept_details,
                     'lt' : lead_time_in_days,
+                    'id' : order['item__item_description'],
                     'tg' : OTIF_tag_value if export_params else tags 
                 }
                 data_for_grid.append(combined_data)
