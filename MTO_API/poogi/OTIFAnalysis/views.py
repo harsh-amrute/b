@@ -208,206 +208,217 @@ class GetOTIFAnalysisView(APIView):
             del first_day_of_all_month[-1]
             
 
-            if graph_data_param and grid_orders:
-                for first_date_of_month in first_day_of_all_month:
-                    last_date_of_month = datetime(first_date_of_month.year, first_date_of_month.month, calendar.monthrange(first_date_of_month.year, first_date_of_month.month)[1])
-                    
-                    # OTIF value calculation
-                    otif_sum = 0
-                    otif_total_orders_in_month = 0
-                    otif = 0
-
-                    # OTIF plus value calculation
-                    otif_plus_sum = 0
-                    otif_plus_total_orders_in_month = 0
-                    otif_plus = 0
-
-                    # OT_N_IF value calculation (ot and if calculation)
-                    ot_sum = 0
-                    if_sum = 0
-                    on_time = 0
-                    in_full = 0
-
-                    for key,orders in grid_orders.items():
-                        for order in orders:
-                            # calculate otif value for order between given months
-                            if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
-                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
-                                otif_total_orders_in_month = otif_total_orders_in_month + 1
-                                if order['ed'] <= 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
-                                    otif_sum = otif_sum + 1
-                                if order['ed'] <= 0:
-                                    ot_sum = ot_sum + 1
-                                if order['pqty'] <= pending_qty_as_per_mfg_tolerance:
-                                    if_sum = if_sum + 1
-
-                            # calculate otif plus value for order between given months with configurable value
-                            if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
-                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
-                                otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
-                                if (order['ed'] <= 0 or (order['ed'] > 0 and order['ed'] <= delivery_tolerance)) and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
-                                    otif_plus_sum = otif_plus_sum + 1
-
-                        # calculation for otif
-                        if otif_sum and otif_total_orders_in_month:
-                            otif = (otif_sum/otif_total_orders_in_month) * 100
-                            otif = round(otif, 2)
-
-                        # calculation for ot
-                        if ot_sum and otif_total_orders_in_month:
-                            on_time = (ot_sum/otif_total_orders_in_month) * 100
-                            on_time = round(on_time, 2)
-
-                        # calculation for if
-                        if if_sum and otif_total_orders_in_month:
-                            in_full = (if_sum/otif_total_orders_in_month) * 100
-                            in_full = round(in_full, 2)
+            if graph_data_param:
+                if grid_orders:
+                    for first_date_of_month in first_day_of_all_month:
+                        last_date_of_month = datetime(first_date_of_month.year, first_date_of_month.month, calendar.monthrange(first_date_of_month.year, first_date_of_month.month)[1])
                         
-                        # calculation for otif plus
-                        if otif_plus_sum and otif_plus_total_orders_in_month:
-                            otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
-                            otif_plus = round(otif_plus, 2)
+                        # OTIF value calculation
+                        otif_sum = 0
+                        otif_total_orders_in_month = 0
+                        otif = 0
 
-                        formatted_month = f"{first_date_of_month:%B %Y}" # format => July 2024
-                        month = formatted_month
+                        # OTIF plus value calculation
+                        otif_plus_sum = 0
+                        otif_plus_total_orders_in_month = 0
+                        otif_plus = 0
 
-                        otif_data = {
-                            'otif_plus': otif_plus,
-                            'otif': otif,
-                            'm': month
-                        }
+                        # OT_N_IF value calculation (ot and if calculation)
+                        ot_sum = 0
+                        if_sum = 0
+                        on_time = 0
+                        in_full = 0
 
-                        ot_n_if_data = {
-                            'ot': on_time,
-                            'if': in_full,
-                            'm': month
-                        }
+                        for key,orders in grid_orders.items():
+                            for order in orders:
+                                # calculate otif value for order between given months
+                                if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
+                                    pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                    otif_total_orders_in_month = otif_total_orders_in_month + 1
+                                    if order['ed'] <= 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                        otif_sum = otif_sum + 1
+                                    if order['ed'] <= 0:
+                                        ot_sum = ot_sum + 1
+                                    if order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                        if_sum = if_sum + 1
 
-                    otif_list_data.append(otif_data)
-                    ot_n_if_list_data.append(ot_n_if_data)
-                logger.info('OTIF value calculated for given orders successfully')
+                                # calculate otif plus value for order between given months with configurable value
+                                if first_date_of_month.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= last_date_of_month.strftime('%Y-%m-%d'):
+                                    pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                    otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
+                                    if (order['ed'] <= 0 or (order['ed'] > 0 and order['ed'] <= delivery_tolerance)) and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                        otif_plus_sum = otif_plus_sum + 1
 
-                # distribute month in a week
-                weeks_of_current_month = get_weeks_in_month_till_date(to_date)
+                            # calculation for otif
+                            if otif_sum and otif_total_orders_in_month:
+                                otif = (otif_sum/otif_total_orders_in_month) * 100
+                                otif = round(otif, 2)
 
-                week_number = 0
-                for i, week in enumerate(weeks_of_current_month):
-                    week_number = week_number + 1
-                    weeks_first_date, weeks_last_date = week
+                            # calculation for ot
+                            if ot_sum and otif_total_orders_in_month:
+                                on_time = (ot_sum/otif_total_orders_in_month) * 100
+                                on_time = round(on_time, 2)
 
-                    # OTIF value calculation
-                    otif_sum = 0
-                    otif_total_orders_in_month = 0
-                    otif = 0
+                            # calculation for if
+                            if if_sum and otif_total_orders_in_month:
+                                in_full = (if_sum/otif_total_orders_in_month) * 100
+                                in_full = round(in_full, 2)
+                            
+                            # calculation for otif plus
+                            if otif_plus_sum and otif_plus_total_orders_in_month:
+                                otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
+                                otif_plus = round(otif_plus, 2)
 
-                    # OTIF plus value calculation
-                    otif_plus_sum = 0
-                    otif_plus_total_orders_in_month = 0
-                    otif_plus = 0
+                            formatted_month = f"{first_date_of_month:%B %Y}" # format => July 2024
+                            month = formatted_month
 
-                    # OT_N_IF value calculation (ot and if calculation)
-                    ot_sum = 0
-                    if_sum = 0
-                    on_time = 0
-                    in_full = 0
+                            otif_data = {
+                                'otif_plus': otif_plus,
+                                'otif': otif,
+                                'm': month
+                            }
 
-                    for key,orders in grid_orders.items():
-                        for order in orders:
-                            # calculate otif value for order between given weeks
-                            if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
-                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
-                                otif_total_orders_in_month = otif_total_orders_in_month + 1
-                                if order['ed'] <= 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
-                                    otif_sum = otif_sum + 1
-                                if order['ed'] <= 0:
-                                    ot_sum = ot_sum + 1
-                                if order['pqty'] <= pending_qty_as_per_mfg_tolerance:
-                                    if_sum = if_sum + 1
+                            ot_n_if_data = {
+                                'ot': on_time,
+                                'if': in_full,
+                                'm': month
+                            }
 
-                            # calculate otif plus value for order between given weeks with configurable value
-                            if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
-                                pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
-                                otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
-                                if (order['ed'] <= 0 or (order['ed'] > 0 and order['ed'] <= delivery_tolerance)) and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
-                                    otif_plus_sum = otif_plus_sum + 1
+                        otif_list_data.append(otif_data)
+                        ot_n_if_list_data.append(ot_n_if_data)
+                    logger.info('OTIF value calculated for given orders successfully')
 
-                        # calculation for otif
-                        if otif_sum and otif_total_orders_in_month:
-                            otif = (otif_sum/otif_total_orders_in_month) * 100
-                            otif = round(otif, 2)
+                    # distribute month in a week
+                    weeks_of_current_month = get_weeks_in_month_till_date(to_date)
 
-                        # calculation for ot
-                        if ot_sum and otif_total_orders_in_month:
-                            on_time = (ot_sum/otif_total_orders_in_month) * 100
-                            on_time = round(on_time, 2)
+                    week_number = 0
+                    for i, week in enumerate(weeks_of_current_month):
+                        week_number = week_number + 1
+                        weeks_first_date, weeks_last_date = week
 
-                        # calculation for if
-                        if if_sum and otif_total_orders_in_month:
-                            in_full = (if_sum/otif_total_orders_in_month) * 100
-                            in_full = round(in_full,2)
+                        # OTIF value calculation
+                        otif_sum = 0
+                        otif_total_orders_in_month = 0
+                        otif = 0
 
-                        # calculation for otif plus
-                        if otif_plus_sum and otif_plus_total_orders_in_month:
-                            otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
-                            otif_plus = round(otif_plus,2)
+                        # OTIF plus value calculation
+                        otif_plus_sum = 0
+                        otif_plus_total_orders_in_month = 0
+                        otif_plus = 0
 
-                        formatted_month = f"{weeks_first_date:%B %Y}"      # format => July 2024
-                        formatted_month_week_value = formatted_month + ' - ' + 'wk ' + str(week_number)   # format => July 2024 - wk 1
-                        month = formatted_month_week_value
-                        
-                        otif_data = {
-                            'otif_plus': otif_plus,
-                            'otif': otif,
-                            'm': month
-                        }
+                        # OT_N_IF value calculation (ot and if calculation)
+                        ot_sum = 0
+                        if_sum = 0
+                        on_time = 0
+                        in_full = 0
 
-                        ot_n_if_data = {
-                            'ot': on_time,
-                            'if': in_full,
-                            'm': month
-                        }
+                        for key,orders in grid_orders.items():
+                            for order in orders:
+                                # calculate otif value for order between given weeks
+                                if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
+                                    pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                    otif_total_orders_in_month = otif_total_orders_in_month + 1
+                                    if order['ed'] <= 0 and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                        otif_sum = otif_sum + 1
+                                    if order['ed'] <= 0:
+                                        ot_sum = ot_sum + 1
+                                    if order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                        if_sum = if_sum + 1
 
-                    otif_list_data.append(otif_data)
-                    ot_n_if_list_data.append(ot_n_if_data)
-                logger.info('OTIF plus value calculated for given orders successfully')
-            
-                # create otif graph data
-                otif_graph = {
-                    'start': from_date,
-                    'end': to_date,
-                    'data': otif_list_data
-                }
+                                # calculate otif plus value for order between given weeks with configurable value
+                                if weeks_first_date.strftime('%Y-%m-%d') <= order['cdt'].strftime('%Y-%m-%d') <= weeks_last_date.strftime('%Y-%m-%d'):
+                                    pending_qty_as_per_mfg_tolerance = decimal.Decimal((mfg_tolerance/100)) * order['oqty']
+                                    otif_plus_total_orders_in_month = otif_plus_total_orders_in_month + 1
+                                    if (order['ed'] <= 0 or (order['ed'] > 0 and order['ed'] <= delivery_tolerance)) and order['pqty'] <= pending_qty_as_per_mfg_tolerance:
+                                        otif_plus_sum = otif_plus_sum + 1
 
-                # create otif graph data
-                ot_n_if_graph = {
-                    'start': from_date,
-                    'end': to_date,
-                    'data': ot_n_if_list_data
-                }
+                            # calculation for otif
+                            if otif_sum and otif_total_orders_in_month:
+                                otif = (otif_sum/otif_total_orders_in_month) * 100
+                                otif = round(otif, 2)
 
-                graph = {
+                            # calculation for ot
+                            if ot_sum and otif_total_orders_in_month:
+                                on_time = (ot_sum/otif_total_orders_in_month) * 100
+                                on_time = round(on_time, 2)
+
+                            # calculation for if
+                            if if_sum and otif_total_orders_in_month:
+                                in_full = (if_sum/otif_total_orders_in_month) * 100
+                                in_full = round(in_full,2)
+
+                            # calculation for otif plus
+                            if otif_plus_sum and otif_plus_total_orders_in_month:
+                                otif_plus = (otif_plus_sum/otif_plus_total_orders_in_month) * 100
+                                otif_plus = round(otif_plus,2)
+
+                            formatted_month = f"{weeks_first_date:%B %Y}"      # format => July 2024
+                            formatted_month_week_value = formatted_month + ' - ' + 'wk ' + str(week_number)   # format => July 2024 - wk 1
+                            month = formatted_month_week_value
+                            
+                            otif_data = {
+                                'otif_plus': otif_plus,
+                                'otif': otif,
+                                'm': month
+                            }
+
+                            ot_n_if_data = {
+                                'ot': on_time,
+                                'if': in_full,
+                                'm': month
+                            }
+
+                        otif_list_data.append(otif_data)
+                        ot_n_if_list_data.append(ot_n_if_data)
+                    logger.info('OTIF plus value calculated for given orders successfully')
+                
+                    # create otif graph data & response message
+                    resp_message='Graph Data Fetched Successfully'
+                    otif_graph = {
+                        'start': from_date,
+                        'end': to_date,
+                        'data': otif_list_data
+                    }
+
+                    # create otif graph data
+                    ot_n_if_graph = {
+                        'start': from_date,
+                        'end': to_date,
+                        'data': ot_n_if_list_data
+                    }
+                else:
+                    # create otif graph data
+                    resp_message="No data is avaialable"
+                    # create otif graph data
+                    otif_graph,ot_n_if_graph = {'start': None,'end': None,'data': []},{'start': None,'end': None,'data': []}
+
+                """
+                Formulating the graph response
+                """
+                graph_data = {
                     'otif': otif_graph,
                     'ot_n_if': ot_n_if_graph,
                     'uom': unit_of_measurement
                 }
-                # calculate graph data and send
-                return api_response(data=graph, msg="Graph data fetched successfully", status_code=status.HTTP_200_OK)
-
-
-            grid_orders_list = []
-            for key, values in grid_orders.items():
-                for value in values:
-                    grid_orders_list.append(value)
+                # Sending the response
+                logger.info("resp_message")
+                return api_response(data=graph_data, msg=resp_message, status_code=status.HTTP_200_OK)
             
-            if export_param and (not graph_data_param):
-                return ExcelExportData(grid_orders_list, report_name , eReportName.OTIFAnalysis.value, headers)
-            logger.info('OTIF graph and grid data created successfully')
+            else:
+                grid_orders_list = []
+                for key, values in grid_orders.items():
+                    for value in values:
+                        grid_orders_list.append(value)
+                
+                if export_param and (not graph_data_param):
+                    return ExcelExportData(grid_orders_list, report_name , eReportName.OTIFAnalysis.value, headers)
+                logger.info('OTIF graph and grid data created successfully')
 
-            # create paginated grid data
-            paginator = CustomPagination()
-            paginated_grid_response_data = paginator.paginate_queryset(grid_orders_list, request)
-            logger.info("Returning the paginated response")
-            return paginator.get_paginated_response(paginated_grid_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
+                # create paginated grid data
+                paginator = CustomPagination()
+                paginated_grid_response_data = paginator.paginate_queryset(grid_orders_list, request)
+                logger.info("Returning the paginated response")
+                return paginator.get_paginated_response(paginated_grid_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
         except Exception as ex:
             logger.info(f'An Exception has occured in the get OTIF analysis view due to {str(ex)}')
             return api_response(msg=f'An Exception has occured in the get OTIF analysis view due to {str(ex)}',status_code=status.HTTP_400_BAD_REQUEST)
