@@ -47,7 +47,7 @@ class GetDayWiseCoverageView(APIView):
                 headers = data.get('headers',{}) if data else None
             else:
                 data = None 
-            export = request.GET.get('isExcelExport')
+            export = request.GET.get('export')
             export_param = bool(int(export)) if export else None
             report_name = request.GET.get('report_name')
             filter_data = request.data
