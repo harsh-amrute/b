@@ -570,7 +570,7 @@ class GetMaterialRequirementDayWiseDataView(APIView):
                         rm["ppo"] = stock['ppo']
 
             for rm in data:
-                rm['net_r'] = rm['rmr'] - rm['rmh'] - rm['ppo']
+                rm['net_r'] = np.maximum(rm['rmr'] - rm['rmh'] - rm['ppo'],0)
 
             # Sort the data based on "rmc": item_code in alphabetical order
             # data.sort(key=lambda x: sort_key(x["rmc"]))
