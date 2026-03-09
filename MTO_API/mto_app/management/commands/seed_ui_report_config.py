@@ -182,7 +182,7 @@ class Command(BaseCommand):
                     {'report_name': 'DayWiseCoverage', 'col_code': 'Status', 'col_position': 10, 'header': 'Status', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 's', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
 
                     # Full Kit Assignment (Production Planning & Scheduling)
-                    {'report_name': 'FullKitAssignment', 'col_code': 'Tags', 'col_position': 1, 'header': 'Tags', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'ls', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
+                    {'report_name': 'FullKitAssignment', 'col_code': 'Tags', 'col_position': 1, 'header': 'Tags', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'tg', 'header_grouping_id': None, 'data_type': 'number', 'is_color': False},
                     {'report_name': 'FullKitAssignment', 'col_code': 'ColorPriority', 'col_position': 2, 'header': 'Color Priority', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'cp', 'header_grouping_id': None, 'data_type': 'number', 'is_color': True},
                     {'report_name': 'FullKitAssignment', 'col_code': 'Route', 'col_position': 3, 'header': 'Route', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'rn', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
                     {'report_name': 'FullKitAssignment', 'col_code': 'OrderNo', 'col_position': 4, 'header': 'Order No', 'visible': True, 'cell_alignment': 'center', 'value': None, 'short_col_code': 'on', 'header_grouping_id': None, 'data_type': 'string', 'is_color': False},
