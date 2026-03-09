@@ -349,4 +349,4 @@ class GetDayWiseCoverageView(APIView):
                 return api_response(data = paginated_grid_orders_response_data, msg="Data fetched Successfully for the day wise coverage",status_code=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Exception occurred: {str(e)}")
-            return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
+            return api_response(error=f"Response object does not exist", status_code=status.HTTP_400_BAD_REQUEST)

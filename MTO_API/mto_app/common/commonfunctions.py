@@ -1003,39 +1003,40 @@ def _write_data_rows(
     Write data rows to worksheet with optional BOM children.
     base_level: starting level for grouping (0 for no status grouping, 1 for under status groups)
     """
-    for item in data:
-        # Write parent row
-        for col_idx, (_, hd, scc) in enumerate(column_headers):
-            val = item.get(scc, "")
-            if isinstance(val, list):
-                val = ", ".join(map(str, val))
-            elif isinstance(val, Decimal):
-                val = float(val)
-            elif isinstance(val, (float, int)) and (math.isnan(val) or math.isinf(val)):
-                val = ""
-            elif isinstance(val, (date, datetime)):
-                worksheet.write_datetime(row_index, col_idx, val, date_format)
-                continue
-            write_colored_cell(worksheet, row_index, col_idx, val, hd, item, color_headers, workbook, normal_format)
-        
-        # Set row level based on base_level
-        if base_level > 0:
-            worksheet.set_row(row_index, None, normal_format, {'level': base_level, 'hidden': False})
-        
-        row_index += 1
-
-        # Write BOM children if they exist
-        if isChildren and item.get(child_element):
-            bom_rows = item[child_element]
-            worksheet.set_row(row_index, None, bold_center, {'level': base_level + 1, 'hidden': False})
+    if data:
+        for item in data:
+            # Write parent row
+            for col_idx, (_, hd, scc) in enumerate(column_headers):
+                val = item.get(scc, "")
+                if isinstance(val, list):
+                    val = ", ".join(map(str, val))
+                elif isinstance(val, Decimal):
+                    val = float(val)
+                elif isinstance(val, (float, int)) and (math.isnan(val) or math.isinf(val)):
+                    val = ""
+                elif isinstance(val, (date, datetime)):
+                    worksheet.write_datetime(row_index, col_idx, val, date_format)
+                    continue
+                write_colored_cell(worksheet, row_index, col_idx, val, hd, item, color_headers, workbook, normal_format)
+            
+            # Set row level based on base_level
+            if base_level > 0:
+                worksheet.set_row(row_index, None, normal_format, {'level': base_level, 'hidden': False})
+            
             row_index += 1
 
-            row_index_ref = [row_index]
-            write_bom_level(
-                worksheet, workbook, normal_format, date_format, bold_center, bom_rows, bom_headers,
-                bom_short_cc, bom_color_headers, row_index_ref, (), base_level + 2
-            )
-            row_index = row_index_ref[0]
+            # Write BOM children if they exist
+            if isChildren and item.get(child_element):
+                bom_rows = item[child_element]
+                worksheet.set_row(row_index, None, bold_center, {'level': base_level + 1, 'hidden': False})
+                row_index += 1
+
+                row_index_ref = [row_index]
+                write_bom_level(
+                    worksheet, workbook, normal_format, date_format, bold_center, bom_rows, bom_headers,
+                    bom_short_cc, bom_color_headers, row_index_ref, (), base_level + 2
+                )
+                row_index = row_index_ref[0]
     
     return row_index
 def FetchGroupedHeaderCode(headers):
