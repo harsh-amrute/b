@@ -1021,14 +1021,14 @@ def _write_data_rows(
             
             # Set row level based on base_level
             if base_level > 0:
-                worksheet.set_row(row_index, None, normal_format, {'level': base_level, 'hidden': False})
+                worksheet.set_row(row_index, None, normal_format, {'level': base_level, 'hidden': True})
             
             row_index += 1
 
             # Write BOM children if they exist
             if isChildren and item.get(child_element):
                 bom_rows = item[child_element]
-                worksheet.set_row(row_index, None, bold_center, {'level': base_level + 1, 'hidden': False})
+                worksheet.set_row(row_index, None, bold_center, {'level': base_level + 1, 'hidden': True})
                 row_index += 1
 
                 row_index_ref = [row_index]
