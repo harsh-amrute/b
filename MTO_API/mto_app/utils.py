@@ -144,3 +144,8 @@ class ProcurementPlanningInsightsAndTrendsEnum(StrEnum):
     OrdersWithFullkitSIT = 'Orders With Full Kit (incl. In Transit Inventory + In QC)'
     OrdersWithFullkitOPO = 'Orders With Full Kit (incl. In Open Orders)'
     OrdersWithRMPM = 'Orders With RM /PM Shortage'
+
+class FullKitAssignment(Enum):
+    underloaded = 'Underloaded'
+    overloaded = 'Overaloaded'
+    balanced = 'Balanced'
