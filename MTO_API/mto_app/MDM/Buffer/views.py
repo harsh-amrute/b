@@ -160,10 +160,12 @@ class AddBufferMasterView(APIView):
 
             #update task Instance
             task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
+            
+            #to-do: need to handle scenarios where not all tasks are approved/updated
             for task in task_instances:
-                if len(buffers_to_create) == len(buffers_to_be_added) or (len(buffers_to_create) > 0):
+                if (len(buffers_to_create) > 0) or (len(buffers_to_update) > 0):
                     task.task_status = task_action_status_instance_Approved
-                elif len(buffers_to_create) == 0:
+                else:
                     task.task_status = task_action_status_instance_Rejected           
 
             logger.info('Fetched task instance to be updated and assigned task status')
