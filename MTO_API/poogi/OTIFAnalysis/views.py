@@ -401,7 +401,6 @@ class GetOTIFAnalysisView(APIView):
                     'uom': unit_of_measurement
                 }
                 # Sending the response
-                logger.info("resp_message")
                 return api_response(data=graph_data, msg=resp_message, status_code=status.HTTP_200_OK)
             
             else:

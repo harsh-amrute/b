@@ -213,13 +213,13 @@ class GetProdDataForRMPMCoverageView(APIView):
                 combined_data['rm_qty'] = allocation_data['total_qt']
 
                 if combined_data.get('or', 0) > 0:
-                    combined_data['rmpm'] = ProcurementPlanningInsightsAndTrendsEnum.OrdersWithRMPM
+                    combined_data['rmpm'] = ProcurementPlanningInsightsAndTrendsEnum.OrdersWithRMPM.value
                 elif combined_data.get('po', 0) > 0:
-                    combined_data['rmpm'] = ProcurementPlanningInsightsAndTrendsEnum.OrdersWithFullkitOPO
+                    combined_data['rmpm'] = ProcurementPlanningInsightsAndTrendsEnum.OrdersWithFullkitOPO.value
                 elif combined_data.get('sit', 0) > 0:
-                    combined_data['rmpm'] =  ProcurementPlanningInsightsAndTrendsEnum.OrdersWithFullkitSIT
+                    combined_data['rmpm'] =  ProcurementPlanningInsightsAndTrendsEnum.OrdersWithFullkitSIT.value
                 else:
-                    combined_data['rmpm'] = ProcurementPlanningInsightsAndTrendsEnum.OrdersWithFullkitOHS
+                    combined_data['rmpm'] = ProcurementPlanningInsightsAndTrendsEnum.OrdersWithFullkitOHS.value
 
                 fka_val = round(((allocation_data['total_soh'] + allocation_data['total_sit']) / allocation_data['total_qt']) * combined_data['oq'], 0) if allocation_data['total_qt'] > 0 and combined_data.get('oq') else 0
 
