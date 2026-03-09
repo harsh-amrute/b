@@ -923,10 +923,6 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                         route = data.get('route',None)
                         data['fol_gap'] = ccr_fol_gap_mapping.get(ccr_id,Decimal('0.00'))
 
-
-                        if allowed_full_kits == 0:
-                            continue 
-
                         # Calculate the total value
                         total_value = allowed_full_kits + stpl_in_days
 

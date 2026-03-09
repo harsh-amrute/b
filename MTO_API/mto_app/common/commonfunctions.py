@@ -940,7 +940,7 @@ def write_colored_cell(worksheet, row_idx, col_idx, val, header_name, row_data, 
         worksheet.write(row_idx, col_idx, val, normal_format)
 
 # Recursive function to write BOM child rows with indentation and collapsibility(Used in CustomExcelExport)
-def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, path_prefix, level):
+def write_bom_level(worksheet, workbook, normal_format, date_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, path_prefix, level):
     row_index = row_index_ref[0]
     hierarchy_key = next(iter(bom_rows[0]), None)
 
@@ -973,6 +973,9 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
                 val = float(val)
             elif isinstance(val, (float, int)) and (math.isnan(val) or math.isinf(val)):
                 val = ""
+            elif isinstance(val, (date, datetime)):
+                worksheet.write_datetime(row_index, 2 + indent + col_offset, val, date_format)
+                continue
             write_colored_cell(worksheet, row_index, 2 + indent + col_offset, val, bom_headers[col_offset], child, bom_color_headers, workbook, normal_format)
 
         # Check for nested children
@@ -1029,7 +1032,7 @@ def _write_data_rows(
 
             row_index_ref = [row_index]
             write_bom_level(
-                worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers,
+                worksheet, workbook, normal_format, date_format, bold_center, bom_rows, bom_headers,
                 bom_short_cc, bom_color_headers, row_index_ref, (), base_level + 2
             )
             row_index = row_index_ref[0]
