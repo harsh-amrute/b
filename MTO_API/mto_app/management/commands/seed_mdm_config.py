@@ -1,7 +1,7 @@
 import logging
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from mto_app.models import MDMConfiguration, MasterMapper, TaskActionStatusMaster, TaskActionTypeMaster, CloseTypeMaster
+from mto_app.models import MDMConfiguration, MasterMapper, TaskActionStatusMaster, TaskActionTypeMaster, CloseTypeMaster, BufferTypeMaster
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +25,7 @@ class Command(BaseCommand):
                 self.seed_task_action_status_master()
                 self.seed_task_action_type_master()
                 self.seed_close_type_master()
+                self.seed_buffer_type_master()
 
                 self.stdout.write(self.style.SUCCESS("Seeding process for MDM Configuration completed."))
 
@@ -39,7 +40,8 @@ class Command(BaseCommand):
             MDMConfiguration.objects.count(),
             TaskActionStatusMaster.objects.count(),
             TaskActionTypeMaster.objects.count(),
-            CloseTypeMaster.objects.count()
+            CloseTypeMaster.objects.count(),
+            BufferTypeMaster.objects.count()
         ])
 
         if total > 0:
@@ -357,5 +359,43 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 f'CloseTypeMaster: {created_count} created, {skipped_count} skipped (no changes)'
+            )
+        )
+    def seed_buffer_type_master(self):
+        """Seed Master_Buffer_Type from in-code dict data. """
+        logger.info("Seeding BufferTypeMaster...")
+
+        created_count = 0
+        skipped_count = 0
+
+        data = [
+            {"buffer_type_id": 1, "buffer_type": "prod", "buffer_type_desc": "Production Buffer",   "is_valid": True},
+            {"buffer_type_id": 2, "buffer_type": "proc", "buffer_type_desc": "Procurement Buffer",  "is_valid": True},
+        ]
+
+        master_buffer_exists = set(BufferTypeMaster.objects.values_list('buffer_type'), flat=True)
+        self.stdout.write(f"  Found {len(master_buffer_exists)} existing MasterBufferType keys.")
+
+        master_buffer_to_create = []
+        for item in data:
+            if item['buffer_type'] in master_buffer_exists:
+                # Missing record: stage for bulk insert.
+                skipped_count+=1
+                continue
+
+            master_buffer_to_create.append(BufferTypeMaster(**item))
+
+
+        if master_buffer_to_create:
+            created_objects = BufferTypeMaster.objects.bulk_create(master_buffer_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new BufferTypeMaster rows.")
+        else:
+            self.stdout.write("  No new BufferTypeMaster rows to create.")
+
+        # Show final summary
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'BufferTypeMaster: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )

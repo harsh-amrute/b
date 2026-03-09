@@ -135,3 +135,12 @@ class DefaultPageConfig(Enum):
 
 class Paths(Enum):
     download_path = 'Downloads'
+
+class ProcurementPlanningInsightsAndTrendsEnum(StrEnum):
+    """
+    Enum for Insights & Trends RM/PM Orderwise Coverage Grid View 'RMPM Coverage' Column
+    """
+    OrdersWithFullkitOHS = 'Orders With Full Kit (On hand Stock)'
+    OrdersWithFullkitSIT = 'Orders With Full Kit (incl. In Transit Inventory + In QC)'
+    OrdersWithFullkitOPO = 'Orders With Full Kit (incl. In Open Orders)'
+    OrdersWithRMPM = 'Orders With RM /PM Shortage'

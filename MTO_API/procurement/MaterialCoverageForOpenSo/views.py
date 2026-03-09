@@ -385,19 +385,19 @@ class GetOpenSODetailsView(APIView):
             logger.info("Fetched projection orders plant")
             
             projection_orders = ProjectionOrder.objects.filter(order_plant_code__in=projection_order_plant_codes).select_related('projection_order_code').values(
-                'order_id', 'cust_code', 'cust_name', 'order_date', 'plant_code',
+                'order_id', 'cust_code', 'cust_code__cust_name', 'order_date', 'plant_code',
                 'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty' , 'projection_order_code__quantity' , 'projection_order_code__dispatch_quantity'
             )
             
             #fetched the dataframe for the projection orders
             projection_order_df =  from_queryset_to_polars_df(projection_orders,  [
-                'order_id', 'cust_code', 'cust_name', 'order_date', 'plant_code',
+                'order_id', 'cust_code', 'cust_code__cust_name', 'order_date', 'plant_code',
                 'projection_order_code__line_item', 'projection_order_code__item_code', 'projection_order_code__balance_order_qty' , 'projection_order_code__quantity' , 'projection_order_code__dispatch_quantity'
             ])
             logger.info("Fetched projection orders")
 
             # renamed column to identify such that i can determine the projection order are there for order df 
-            projection_order_df = projection_order_df.rename( {'order_id' : 'order_id_po'})
+            projection_order_df=projection_order_df.rename({'order_id': 'order_id_po','cust_code': 'cust_code_po','cust_code__cust_name': 'cust_name_po'})
 
             projection_order_df = projection_order_df.with_columns([
                 pl.col('order_id_po').alias('order_id_po_raw'),
@@ -630,8 +630,8 @@ class GetOpenSODetailsView(APIView):
                 "item" : "ic",
                 "actual_order_quantity" : "oq",
                 "fka" : "fka",
-                "cust_name" : "cn",
-                "cust_code" : "cc",
+                "cust_name_po" : "cn",
+                "cust_code_po" : "cc",
                 "order_date" : "ord",
                 "due_date" : "odd",
                 "children" : "children",
