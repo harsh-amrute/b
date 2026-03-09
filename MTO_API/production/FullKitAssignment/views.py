@@ -18,7 +18,7 @@ get_order_information , get_pagewise_data,CustomExcelExport,get_ccr_fol_gap,get_
 from django.db.models import Q,  Sum
 from mto_app.common.commonfunctions import fetch_leaf_nodes
 from collections import defaultdict
-from mto_app.utils import eReportName
+from mto_app.utils import eReportName, FullKitAssignment
 
 
 logger = logging.getLogger(__name__)
@@ -747,6 +747,13 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 item_description = sku_descriptions.get(order_info.get('item'), "Description not found")
                 item_code = order_info.get('item')
                 batch_size = batch_size_data.get((item_code), 1)
+
+                total_qty = order_info.get('total_qty') or 0
+                order_in_full_kit_today = (
+                    (kits_before_simulation / total_qty) * 100
+                    if total_qty > 0 else 0
+                )
+
                 griddata.append({
                     'on': order_id,
                     'li': line_item,
@@ -765,7 +772,8 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                     'bs': batch_size,
                     'kbs': kits_before_simulation,
                     'fka': kits_before_simulation,
-                    'itid': order_info.get('item__item_type__item_type_id')
+                    'itid': order_info.get('item__item_type__item_type_id'),
+                    'oifkt': order_in_full_kit_today
                 })
                 added_combinations.add((order_id, line_item))
             griddata.sort(key=lambda x: (x['ks'] != 'FK', x['on'], x['li']))
@@ -955,16 +963,16 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 ccr_list = data['ccr_ids']
                 for ccr in ccr_list:
                     if ccr in route_load_map.get('ov', []):
-                        data['ls'] = 'overaloaded'
+                        data['tg'] = FullKitAssignment.overloaded.value
                         break
                     elif ccr in route_load_map.get('un', []):
-                        data['ls'] = 'underloaded'
+                        data['tg'] = FullKitAssignment.underloaded.value
                         break
                     else:
-                        data['ls'] = 'balanced'
+                        data['tg'] = FullKitAssignment.balanced.value
                         break
             
-            griddata = sorted(griddata, key=lambda x: x['ls'], reverse=True)
+            griddata = sorted(griddata, key=lambda x: x['tg'], reverse=True)
             if load_graph_data:
                 result = {
                     'griddata': griddata,

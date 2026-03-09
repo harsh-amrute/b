@@ -132,6 +132,7 @@ class GetElapsedTimeDataView(APIView):
                     'dd' : order['due_date'],
                     'ddtl' : dept_details,
                     'lt' : lead_time_in_days,
+                    'id' : order['item__item_description'],
                     'tg' : OTIF_tag_value if export_params else tags 
                 }
                 data_for_grid.append(combined_data)
