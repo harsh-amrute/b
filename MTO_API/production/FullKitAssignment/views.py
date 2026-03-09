@@ -18,7 +18,7 @@ get_order_information , get_pagewise_data,CustomExcelExport,get_ccr_fol_gap,get_
 from django.db.models import Q,  Sum
 from mto_app.common.commonfunctions import fetch_leaf_nodes
 from collections import defaultdict
-from mto_app.utils import eReportName
+from mto_app.utils import eReportName, FullKitAssignment
 
 
 logger = logging.getLogger(__name__)
@@ -963,16 +963,16 @@ class GetFullKitAssignmentDataWithGraphView(APIView):
                 ccr_list = data['ccr_ids']
                 for ccr in ccr_list:
                     if ccr in route_load_map.get('ov', []):
-                        data['ls'] = 'Overaloaded'
+                        data['tg'] = FullKitAssignment.overloaded.value
                         break
                     elif ccr in route_load_map.get('un', []):
-                        data['ls'] = 'Underloaded'
+                        data['tg'] = FullKitAssignment.underloaded.value
                         break
                     else:
-                        data['ls'] = 'Balanced'
+                        data['tg'] = FullKitAssignment.balanced.value
                         break
             
-            griddata = sorted(griddata, key=lambda x: x['ls'], reverse=True)
+            griddata = sorted(griddata, key=lambda x: x['tg'], reverse=True)
             if load_graph_data:
                 result = {
                     'griddata': griddata,

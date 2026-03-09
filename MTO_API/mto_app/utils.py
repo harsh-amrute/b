@@ -134,3 +134,8 @@ class DefaultPageConfig(Enum):
 
 class Paths(Enum):
     download_path = 'Downloads'
+
+class FullKitAssignment(Enum):
+    underloaded = 'Underloaded'
+    overloaded = 'Overaloaded'
+    balanced = 'Balanced'
