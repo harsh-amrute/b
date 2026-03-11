@@ -120,7 +120,7 @@ class SaveCalendarTaskView(APIView):
                             'ed': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday end date'),
                             'iwd': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is Working Day'),
                             'dsc': openapi.Schema(type=openapi.TYPE_STRING, description='Holiday Description'),
-                            'ccr': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
+                            'ccr_id': openapi.Schema(type=openapi.TYPE_INTEGER, description='CCR Id'),
                             'pl': openapi.Schema(type=openapi.TYPE_INTEGER, description='Plant Id'),
                             'rb': openapi.Schema(type=openapi.TYPE_STRING, description='Repeatation Buckect Weekly/Monthly'),
                             'rd': openapi.Schema(type=openapi.TYPE_INTEGER, description='Repeatation Duration in Weeks'),
@@ -128,7 +128,7 @@ class SaveCalendarTaskView(APIView):
                             'id': openapi.Schema(type=openapi.TYPE_BOOLEAN, description='Is existing data deleted'),
                             'hid': openapi.Schema(type=openapi.TYPE_INTEGER, description='Holiday List table Id'),
                         },
-                        required=[ 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr', 'pl', 'rb', 'rd','iu', 'id', 'hid']
+                        required=[ 'dow', 'sd', 'ed', 'iwd', 'dsc', 'ccr_id', 'pl', 'rb', 'rd','iu', 'id', 'hid']
                     )
                 )
             },
@@ -197,10 +197,14 @@ class SaveCalendarTaskView(APIView):
                     logger.info('Task Instance created')
                     new_task_instance = TaskInstances.objects.filter(task_id = new_task_id).first()
                     logger.info('Fetched new Task Instance')
+                    calendar_key_set = {'ccr_id','sd','ed','iwd','dsc','plid'}
 
                     for calendar_data in calendar_data_to_be_added:
+                        missing_keys = calendar_key_set - set(calendar_data.keys())
+                        if missing_keys:
+                            raise ValueError(f"Missing keys in calendar data: {', '.join(list(missing_keys))}")
                         # ccr_instance = ccr_instances.filter(ccr_id = calendar_data['ccr']).first()
-                        ccr_ids = calendar_data.get('ccr')
+                        ccr_ids = calendar_data.get('ccr_id')
                         if not isinstance(ccr_ids, list):
                             ccr_ids = [ccr_ids] if ccr_ids is not None else []
                         logger.info('Fetched CCR instance')
@@ -209,7 +213,7 @@ class SaveCalendarTaskView(APIView):
                         logger.info('Fetched plant instance')
 
                         plant_holiday_day_instance = None
-                        if calendar_data['hid'] is not None:
+                        if calendar_data.get('hid') is not None:
                             plant_holiday_day_instance = PlantHolidayList.objects.filter(id = calendar_data['hid']).first()
 
 
@@ -223,8 +227,8 @@ class SaveCalendarTaskView(APIView):
                                                     holiday_end_date = calendar_data['ed'],
                                                     is_working_day = calendar_data['iwd'],
                                                     description = calendar_data['dsc'],                                                    
-                                                    repeatation_bucket = calendar_data['rb'],
-                                                    repeat_duration_in_weeks = calendar_data['rd'],
+                                                    repeatation_bucket = calendar_data.get('rb'),
+                                                    repeat_duration_in_weeks = calendar_data.get('rd'),
                                                     plant = plant_instance,
                                                     status = task_status_instance,
                                                     comments = None,
@@ -232,10 +236,10 @@ class SaveCalendarTaskView(APIView):
                                                     approver_name = None,
                                                     is_approved = False,
                                                     approved_on = None,
-                                                    is_updated = calendar_data['iu'],
-                                                    is_deleted = calendar_data['id'],
+                                                    is_updated = calendar_data.get('iu'),
+                                                    is_deleted = calendar_data.get('id'),
                                                     plant_holiday = plant_holiday_day_instance,
-                                                    ccr_id = calendar_data['ccr_id'] if 'ccr_id' in calendar_data else None
+                                                    ccr_id = calendar_data['ccr_id']
                                                 )
                         calendar_task_instances.append(calendar_task_instance)
                     

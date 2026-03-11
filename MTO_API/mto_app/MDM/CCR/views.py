@@ -529,11 +529,12 @@ class AddCCRMasterView(APIView):
             logger.info('collected new buffers to be added')
 
             #update task Instance
+            #to-do: need to handle scenarios where not all tasks are approved/updated
             task_instances = TaskInstances.objects.filter(task_id = task_id, id = task_instance_id, master_mapper_id = master_mapper_id)
             for task in task_instances:
-                if len(ccrs_to_create) == len(ccrs_to_be_added) or len(ccrs_to_create) > 0  :
+                if len(ccrs_to_create) > 0  or len(ccrs_to_update) > 0:
                     task.task_status = task_action_status_instance_Approved
-                elif len(ccrs_to_create) == 0:
+                else:
                     task.task_status = task_action_status_instance_Rejected
                        
 

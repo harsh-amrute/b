@@ -129,7 +129,7 @@ class SavePoogiReasonMasterTaskView(APIView):
                     for major_reason in reasons_to_be_added:                    
                         plant_instance = plant_instances.filter(plant_id = major_reason['pl']).first()
                         major_instance = None
-                        if major_reason['ie'] or major_reason['id'] or major_reason['iu']:
+                        if major_reason['id'] or major_reason['iu']:
                             major_instance = POOGIMajorReason.objects.filter(is_valid = True, major_reason_id = major_reason['majid']).first()
                         TaskPoogiMajorReason.objects.create(
                                                     task_instance = new_task_instance,
@@ -410,10 +410,12 @@ class AddPOOGIReasonMasterView(APIView):
                     major_reason_task.approver_name =  user_name
                     major_reason_task.approved_on = date_time
                     major_reason_task.comments = reason['cm']
-                    
-                    if reason['ia'] is True:
+                    reason['ia'] = reason.get('ia', False)
+                    reason['id'] = reason.get('id', False)
+                    reason['iu'] = reason.get('iu', False)
+                    if reason['ia'] is True or reason['iu'] is True or reason['id'] is True: # if reason is approved or updated or deleted
                         approved_major_reason_count +=1
-                        if reason['ie'] or reason['id'] or reason['iu'] is True:
+                        if reason['id'] or reason['iu'] is True:
                             major_reason_instance = POOGIMajorReason.objects.filter(major_reason_id = reason['majid']).first()
                             if reason['id'] is True:
                                 major_reason_instance.is_valid = False
