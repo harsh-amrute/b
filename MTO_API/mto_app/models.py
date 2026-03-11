@@ -2761,7 +2761,7 @@ class MasterItemTransportBatchSize(models.Model):
 # =======================================================
 # MasterCategorywiseLocationLevel Model
 # =======================================================
-class Master_CategorywiseLocationLevel(models.Model):
+class MasterCategorywiseLocationLevel(models.Model):
     location_category_id = models.AutoField(primary_key=True)
     location_type = models.CharField(max_length=100)
     location_level = models.IntegerField()

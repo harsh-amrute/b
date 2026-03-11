@@ -1,7 +1,7 @@
 import logging
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from mto_app.models import MDMConfiguration, MasterMapper, TaskActionStatusMaster, TaskActionTypeMaster, CloseTypeMaster, BufferTypeMaster
+from mto_app.models import MDMConfiguration, MasterMapper, TaskActionStatusMaster, TaskActionTypeMaster, CloseTypeMaster, BufferTypeMaster, MasterDataType, MasterCategorywiseLocationLevel, ReasonMaster
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,9 @@ class Command(BaseCommand):
                 self.seed_task_action_type_master()
                 self.seed_close_type_master()
                 self.seed_buffer_type_master()
+                self.seed_data_type_master()
+                self.seed_category_wise_location_level()
+                self.seed_reason()
 
                 self.stdout.write(self.style.SUCCESS("Seeding process for MDM Configuration completed."))
 
@@ -41,7 +44,10 @@ class Command(BaseCommand):
             TaskActionStatusMaster.objects.count(),
             TaskActionTypeMaster.objects.count(),
             CloseTypeMaster.objects.count(),
-            BufferTypeMaster.objects.count()
+            BufferTypeMaster.objects.count(),
+            CloseTypeMaster.objects.count(),
+            MasterDataType.objects.count(),
+            MasterCategorywiseLocationLevel.objects.count()
         ])
 
         if total > 0:
@@ -376,7 +382,7 @@ class Command(BaseCommand):
             {"buffer_type_id": 2, "buffer_type": "proc", "buffer_type_desc": "Procurement Buffer",  "is_valid": True},
         ]
 
-        master_buffer_exists = set(BufferTypeMaster.objects.values_list('buffer_type'), flat=True)
+        master_buffer_exists = set(BufferTypeMaster.objects.values_list('buffer_type', flat=True))
         self.stdout.write(f"  Found {len(master_buffer_exists)} existing MasterBufferType keys.")
 
         master_buffer_to_create = []
@@ -400,5 +406,142 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 f'BufferTypeMaster: {created_count} created, {skipped_count} skipped (no changes)'
+            )
+        )
+    def seed_data_type_master(self):
+        logger.info("Seeding Master_DataType...")
+
+        data = [
+            {"datatype_id": 1, "datatype": "int"},
+            {"datatype_id": 2, "datatype": "str"},
+            {"datatype_id": 3, "datatype": "float"}
+        ]
+
+        skipped_count = 0
+
+        # FETCH KEYS OF EXISTING RECORDS
+        existing_types = set(MasterDataType.objects.values_list('datatype', flat=True))
+        self.stdout.write(f"  Found {len(existing_types)} existing MasterDataType keys.")
+
+        # PREPARE NEW RECORDS IN-MEMORY
+        data_types_to_create = []
+
+        for item in data:
+            if item['datatype'] in existing_types:
+                skipped_count += 1
+                continue
+
+            data_types_to_create.append(MasterDataType(**item))
+
+        # PERFORM A SINGLE BULK CREATE OPERATION
+        created_count = 0
+        if data_types_to_create:
+            created_objects = MasterDataType.objects.bulk_create(data_types_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new MasterDataType records.")
+        else:
+            self.stdout.write("  No new MasterDataType records to create.")
+
+        # SHOW SUMMARY
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'MasterDataType: {created_count} created, {skipped_count} skipped (no changes)'
+            )
+        )
+
+    def seed_category_wise_location_level(self):
+        logger.info("Seeding CategorywiseLocationLevel...")
+
+        data = [
+                    {"location_category_id": 1, "location_type": "Retailer",   "location_level": 5, "stock_netoff_across_level": True},
+                    {"location_category_id": 2, "location_type": "Dealer",     "location_level": 4, "stock_netoff_across_level": True},
+                    {"location_category_id": 3, "location_type": "Distributor","location_level": 3, "stock_netoff_across_level": True},
+                    {"location_category_id": 4, "location_type": "Depot",      "location_level": 2, "stock_netoff_across_level": True},
+                    {"location_category_id": 5, "location_type": "CWH / RWH",  "location_level": 1, "stock_netoff_across_level": True},
+                    {"location_category_id": 6, "location_type": "Plant",      "location_level": 0, "stock_netoff_across_level": True},
+                ]
+
+        skipped_count = 0
+
+        # FETCH KEYS OF EXISTING RECORDS
+        existing_types = set(MasterCategorywiseLocationLevel.objects.values_list('location_type', flat=True))
+        self.stdout.write(f"  Found {len(existing_types)} existing Master_CategorywiseLocationLevel keys.")
+
+        # PREPARE NEW RECORDS IN-MEMORY
+        category_wise_location_to_create = []
+
+        for item in data:
+            if item['location_type'] in existing_types:
+                skipped_count += 1
+                continue
+
+            category_wise_location_to_create.append(MasterCategorywiseLocationLevel(**item))
+
+        # PERFORM A SINGLE BULK CREATE OPERATION
+        created_count = 0
+        if category_wise_location_to_create:
+            created_objects = MasterCategorywiseLocationLevel.objects.bulk_create(category_wise_location_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new Master_CategorywiseLocationLevel records.")
+        else:
+            self.stdout.write("  No new Master_CategorywiseLocationLevel records to create.")
+
+        # SHOW SUMMARY
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'MasterCategorywiseLocationLevel: {created_count} created, {skipped_count} skipped (no changes)'
+            )
+        )
+
+    def seed_reason(self):
+        logger.info("Seeding Master_Reason...")
+
+        data = [
+                    {"reason_code": -10, "reason_desc": "Stock Data not provided",                                      "display_desc": "Stock Data not provided",                                      "type": "Generic"},
+                    {"reason_code":  -9, "reason_desc": "Customer Due Date beyond scheduled Horizon",                   "display_desc": "Customer Due Date beyond scheduled Horizon",                   "type": "Generic"},
+                    {"reason_code":  -8, "reason_desc": "Invalid Department",                                           "display_desc": "Invalid Department",                                           "type": "Generic"},
+                    {"reason_code":  -7, "reason_desc": "New lines for existing Sos with due date assigned",            "display_desc": "New lines for existing Sos with due date assigned",            "type": "Generic"},
+                    {"reason_code":  -6, "reason_desc": "Invalid Production Buffer",                                    "display_desc": "Invalid Production Buffer",                                    "type": "Generic"},
+                    {"reason_code":  -5, "reason_desc": "Customer Due Date on holiday",                                 "display_desc": "Customer Due Date on holiday",                                 "type": "Generic"},
+                    {"reason_code":  -4, "reason_desc": "Customer Due Date ahead of the largest working calendar date", "display_desc": "Customer Due Date ahead of the largest working calendar date", "type": "Generic"},
+                    {"reason_code":  -3, "reason_desc": "Customer Due Date less than the least working calendar date",  "display_desc": "Customer Due Date less than the least working calendar date",  "type": "Generic"},
+                    {"reason_code":  -2, "reason_desc": "Customer Due Date not provided",                               "display_desc": "Customer Due Date not provided",                               "type": "Generic"},
+                    {"reason_code":  -1, "reason_desc": "Invalid Line Item Data",                                       "display_desc": "Invalid Line Item Data",                                       "type": "Generic"},
+                    {"reason_code":   1, "reason_desc": "Input Data is Unavailable",                                    "display_desc": "Input Data is Unavailable",                                    "type": "Generic"},
+                    {"reason_code":   2, "reason_desc": "MTO Input Data is Unreadable",                                 "display_desc": "MTO Input Data is Unreadable",                                 "type": "Generic"},
+                    {"reason_code":   3, "reason_desc": "All data have null OrderID or LineID",                         "display_desc": "All data have null OrderID or LineID",                         "type": "Generic"},
+                    {"reason_code":   4, "reason_desc": "Duplicate Line Items found",                                   "display_desc": "Duplicate Line Items found",                                   "type": "Generic"},
+                    {"reason_code":   5, "reason_desc": "MTA Input Data is Unreadable",                                 "display_desc": "MTA Input Data is Unreadable",                                 "type": "Generic"},
+                ]
+
+        skipped_count = 0
+
+        # FETCH KEYS OF EXISTING RECORDS
+        existing_types = set(ReasonMaster.objects.values_list('reason_desc', flat=True))
+        self.stdout.write(f"  Found {len(existing_types)} existing ReasonMaster keys.")
+
+        # PREPARE NEW RECORDS IN-MEMORY
+        reasons_to_create = []
+
+        for item in data:
+            if item['reason_desc'] in existing_types:
+                skipped_count += 1
+                continue
+
+            reasons_to_create.append(ReasonMaster(**item))
+
+        # PERFORM A SINGLE BULK CREATE OPERATION
+        created_count = 0
+        if reasons_to_create:
+            created_objects = ReasonMaster.objects.bulk_create(reasons_to_create)
+            created_count = len(created_objects)
+            self.stdout.write(f"  Bulk created {created_count} new ReasonMaster records.")
+        else:
+            self.stdout.write("  No new ReasonMaster records to create.")
+
+        # SHOW SUMMARY
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'ReasonMaster: {created_count} created, {skipped_count} skipped (no changes)'
             )
         )
