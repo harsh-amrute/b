@@ -28,6 +28,7 @@ import operator
 import uuid
 from django.utils.timezone import now
 import polars as pl
+from collections.abc import Sized
 logger = logging.getLogger(__name__)
 
 conditional_operators = {
@@ -939,7 +940,7 @@ def write_colored_cell(worksheet, row_idx, col_idx, val, header_name, row_data, 
         worksheet.write(row_idx, col_idx, val, normal_format)
 
 # Recursive function to write BOM child rows with indentation and collapsibility(Used in CustomExcelExport)
-def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, path_prefix, level):
+def write_bom_level(worksheet, workbook, normal_format, date_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, path_prefix, level):
     row_index = row_index_ref[0]
     hierarchy_key = next(iter(bom_rows[0]), None)
 
@@ -972,6 +973,9 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
                 val = float(val)
             elif isinstance(val, (float, int)) and (math.isnan(val) or math.isinf(val)):
                 val = ""
+            elif isinstance(val, (date, datetime)):
+                worksheet.write_datetime(row_index, 2 + indent + col_offset, val, date_format)
+                continue
             write_colored_cell(worksheet, row_index, 2 + indent + col_offset, val, bom_headers[col_offset], child, bom_color_headers, workbook, normal_format)
 
         # Check for nested children
@@ -990,7 +994,54 @@ def write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, b
             row_index = row_index_ref[0]
 
     row_index_ref[0] = row_index
+def _write_data_rows(
+    worksheet, workbook, data, column_headers, color_headers,
+    normal_format, date_format, bold_center, isChildren, child_element,
+    bom_headers, bom_short_cc, bom_color_headers, row_index, base_level=0
+):
+    """
+    Write data rows to worksheet with optional BOM children.
+    base_level: starting level for grouping (0 for no status grouping, 1 for under status groups)
+    """
+    if data:
+        for item in data:
+            # Write parent row
+            for col_idx, (_, hd, scc) in enumerate(column_headers):
+                val = item.get(scc, "")
+                if isinstance(val, list):
+                    val = ", ".join(map(str, val))
+                elif isinstance(val, Decimal):
+                    val = float(val)
+                elif isinstance(val, (float, int)) and (math.isnan(val) or math.isinf(val)):
+                    val = ""
+                elif isinstance(val, (date, datetime)):
+                    worksheet.write_datetime(row_index, col_idx, val, date_format)
+                    continue
+                write_colored_cell(worksheet, row_index, col_idx, val, hd, item, color_headers, workbook, normal_format)
+            
+            # Set row level based on base_level
+            if base_level > 0:
+                worksheet.set_row(row_index, None, normal_format, {'level': base_level, 'hidden': True})
+            
+            row_index += 1
 
+            # Write BOM children if they exist
+            if isChildren and item.get(child_element):
+                bom_rows = item[child_element]
+                worksheet.set_row(row_index, None, bold_center, {'level': base_level + 1, 'hidden': True})
+                row_index += 1
+
+                row_index_ref = [row_index]
+                write_bom_level(
+                    worksheet, workbook, normal_format, date_format, bold_center, bom_rows, bom_headers,
+                    bom_short_cc, bom_color_headers, row_index_ref, (), base_level + 2
+                )
+                row_index = row_index_ref[0]
+    
+    return row_index
+def FetchGroupedHeaderCode(headers):
+    grouped_by_col=[item for item in headers if item.get('rowGroup')]
+    return grouped_by_col
 # Main Excel Export Function
 def CustomExcelExport(
     data,
@@ -1000,7 +1051,9 @@ def CustomExcelExport(
     isChildren=False,
     child_element='children',
     name_of_report_parent=None,     # Used to get the parent data
-    name_of_report_child=None       # Used to get the child data (if present)
+    name_of_report_child=None,     # Used to get the child data (if present)
+    group_by_enabled=False,
+    grouped_field=None
 ):
     output = BytesIO()
     report_name = report_name[:31]  # Excel sheet name max length
@@ -1018,6 +1071,7 @@ def CustomExcelExport(
     row_index = 0
     column_headers = []
     flat_headers = []
+    
 
     # Flatten headers structure depending on whether grouped or not  
     if headers and isinstance(headers, list) and 'cc' in headers[0] and 'ch' in headers[0]:
@@ -1030,6 +1084,10 @@ def CustomExcelExport(
         for col in headers:
             column_headers.append(("", col['hd'], col['scc']))
         flat_headers = headers
+    if group_by_enabled and grouped_field:
+        """ if group by is enable then this will insert group header's name in first place"""
+        #addding the group header if grouping is true
+        column_headers.insert(0, ('', f"{grouped_field[0]['hd']} Group", "__gp__"))
 
     # Fetch color configuration for headers from DB
     db_headers = UIReportConfigurations.objects.filter(
@@ -1079,37 +1137,39 @@ def CustomExcelExport(
         if entry.get('is_color') is True
     }
     
-    # Write parent rows
-    for item in data:
-        for col_idx, (_, hd, scc) in enumerate(column_headers):
-            val = item.get(scc, "")
-            if isinstance(val, list):
-                val = ", ".join(map(str, val))
-            elif isinstance(val, Decimal):
-                val = float(val)
-            elif isinstance(val, (float, int)) and (math.isnan(val) or math.isinf(val)):
-                val = ""
-            elif isinstance(val, (date, datetime)):
-                worksheet.write_datetime(row_index, col_idx, val, date_format)
-                continue
-            write_colored_cell(worksheet, row_index, col_idx, val, hd, item, color_headers, workbook, normal_format)
-        row_index += 1
+    if group_by_enabled and grouped_field:
+        grouped_data = {}
+        group_key = grouped_field[0]['scc']
+        for row in data:
+            key_value = row.get(group_key)
 
-        # If BOM children exist, write them
-        if isChildren and item.get(child_element):
-            bom_rows = item[child_element]
+            if key_value not in grouped_data:
+                grouped_data[key_value] = []
 
-            # Fetch child BOM column config
-
-            worksheet.set_row(row_index, None, bold_center, {'level': 1, 'hidden': True})
+            grouped_data[key_value].append(row)
+        
+        # Write each group_by group
+        for grouping_field, items in grouped_data.items():
+            # Write grouped header row
+            grouping_field_format = workbook.add_format({'bold': True, 'font_size': 12, 'bg_color': '#D3D3D3'})
+            worksheet.write(row_index, 0, f"-> {grouping_field}", grouping_field_format)
+            worksheet.set_row(row_index, None, grouping_field_format, {'level': 0, 'hidden': False})
             row_index += 1
-
-            row_index_ref = [row_index]
-            write_bom_level(
-                worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers,
-                bom_short_cc, bom_color_headers, row_index_ref, (), 2
+            
+            # Write items in this grouped group
+            row_index = _write_data_rows(
+                worksheet, workbook, items, column_headers, color_headers, 
+                normal_format, date_format, bold_center, isChildren, child_element,
+                bom_headers, bom_short_cc, bom_color_headers, row_index, 
+                base_level=1  # Start at level 1 for items under status
             )
-            row_index = row_index_ref[0]
+    else:
+        row_index = _write_data_rows(
+            worksheet, workbook, data, column_headers, color_headers,
+            normal_format, date_format, bold_center, isChildren, child_element,
+            bom_headers, bom_short_cc, bom_color_headers, row_index,
+            base_level=0  # Start at level 0 (no status grouping)
+        )
 
     # Auto-size all columns
     for col in range(len(column_headers)):
@@ -1643,7 +1703,16 @@ class MTOPagination():
         return response_data
 
 def get_order_information(order , page , page_size):
-    if isinstance(order,pd.DataFrame) or isinstance(order,pl.DataFrame):
+    """commenting old code due to new implementation, this will be removed later on"""
+    # if isinstance(order,pd.DataFrame) or isinstance(order,pl.DataFrame) or isinstance(order,list):
+    #     record_count = len(order)
+    # else:
+    #     record_count = order.count()
+    # nop = int(math.ceil(record_count / page_size)) if page_size > 0 else 1
+    # return record_count , nop
+
+    #using collections.abc Sized to get record_count
+    if isinstance(order,Sized):
         record_count = len(order)
     else:
         record_count = order.count()

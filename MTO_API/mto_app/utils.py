@@ -56,6 +56,7 @@ class eReportName(Enum):
     reasonForDelayedOrder = 'ReasonForDelayedOrders'
     materialRequirement = 'MaterialRequirement'
     dayWiseCoverage = 'DayWiseCoverage'
+    day_wise_coverage_children='DayWiseCoverageChild'
     RMPMOrderWiseCoverage = 'RMPMOrderWiseCoverage'
     OrderRescheduling = 'OrderRescheduling'
     OrdersAtRisk = 'OrdersAtRisk'
@@ -134,3 +135,17 @@ class DefaultPageConfig(Enum):
 
 class Paths(Enum):
     download_path = 'Downloads'
+
+class ProcurementPlanningInsightsAndTrendsEnum(StrEnum):
+    """
+    Enum for Insights & Trends RM/PM Orderwise Coverage Grid View 'RMPM Coverage' Column
+    """
+    OrdersWithFullkitOHS = 'Orders With Full Kit (On hand Stock)'
+    OrdersWithFullkitSIT = 'Orders With Full Kit (incl. In Transit Inventory + In QC)'
+    OrdersWithFullkitOPO = 'Orders With Full Kit (incl. In Open Orders)'
+    OrdersWithRMPM = 'Orders With RM /PM Shortage'
+
+class FullKitAssignment(Enum):
+    underloaded = 'Underloaded'
+    overloaded = 'Overaloaded'
+    balanced = 'Balanced'
