@@ -192,10 +192,6 @@ class GetMaterialRequirementDataView(APIView):
                 data.sort(key=sort_color_priority)
                 allocation_summary_df  = pd.DataFrame(list(data))
 
-                # applying the pagination on the generated data because the color priority based sorting is required 
-                record_count  , nop = get_order_information(allocation_summary_df , page , page_size) 
-                allocation_summary_df = get_pagewise_data(allocation_summary_df , page , page_size)
-
                 # renaming the column to be send in the response 
                 allocation_summary_df.rename(columns = {'item_code': 'rmc', 'nooi': 'nooi', 'rmr': 'rmr'}, inplace=True)
                 allocation_summary_df['msrm'] = allocation_summary_df['rmr']
@@ -217,6 +213,10 @@ class GetMaterialRequirementDataView(APIView):
                 data_df['ppo'] = data_df['ppo'].fillna(0).astype(int)
                 data_df['net_r'] = np.maximum(data_df['rmr'] - data_df['rmh'] - data_df['ppo'],0)
                 data_df = data_df.astype(object).where(pd.notna(data_df), None)
+                if not export_param:
+                    # applying the pagination on the generated data because the color priority based sorting is required 
+                    record_count  , nop = get_order_information(data_df , page , page_size) 
+                    data_df = get_pagewise_data(data_df , page , page_size)
                 logger.info("merged additional attributes in data")
 
                 data = data_df.to_dict(orient='records')
