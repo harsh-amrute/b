@@ -192,10 +192,6 @@ class GetMaterialRequirementDataView(APIView):
                 data.sort(key=sort_color_priority)
                 allocation_summary_df  = pd.DataFrame(list(data))
 
-                # applying the pagination on the generated data because the color priority based sorting is required 
-                record_count  , nop = get_order_information(allocation_summary_df , page , page_size) 
-                allocation_summary_df = get_pagewise_data(allocation_summary_df , page , page_size)
-
                 # renaming the column to be send in the response 
                 allocation_summary_df.rename(columns = {'item_code': 'rmc', 'nooi': 'nooi', 'rmr': 'rmr'}, inplace=True)
                 allocation_summary_df['msrm'] = allocation_summary_df['rmr']
@@ -217,6 +213,10 @@ class GetMaterialRequirementDataView(APIView):
                 data_df['ppo'] = data_df['ppo'].fillna(0).astype(int)
                 data_df['net_r'] = np.maximum(data_df['rmr'] - data_df['rmh'] - data_df['ppo'],0)
                 data_df = data_df.astype(object).where(pd.notna(data_df), None)
+                if not export_param:
+                    # applying the pagination on the generated data because the color priority based sorting is required 
+                    record_count  , nop = get_order_information(data_df , page , page_size) 
+                    data_df = get_pagewise_data(data_df , page , page_size)
                 logger.info("merged additional attributes in data")
 
                 data = data_df.to_dict(orient='records')
@@ -240,163 +240,6 @@ class GetMaterialRequirementDataView(APIView):
             logger.error(f"Exception occurred: {str(e)}")
             return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
-    # def materialRequirementData_old(self, request, format=None, method = 'GET'):
-    #     try:
-    #         headers = None
-    #         if method == 'PUT':
-    #             filter_data = request.data
-    #             headers = filter_data.get('headers',{}) if filter_data else None
-    #         else:
-    #             filter_data = None
-
-    #         export = request.GET.get('export')
-    #         export_param = bool(int(export)) if export else None
-    #         report_name = request.GET.get('report_name')
-
-    #         release_date = request.GET.get('releaseDate')
-    #         logger.info(f"Received GET request with releaseDate: {release_date}")
-    #         data = request.data
-    #         if not release_date:
-    #             logger.error("releaseDate parameter is required")
-    #             return api_response(error="releaseDate parameter is required", status_code=status.HTTP_400_BAD_REQUEST)
-            
-    #         product_permissions,location_permissions,is_admin = GetUserDetails(data)
-    #         logger.info('Permission data is fetched from the payload')  
-
-    #         # from ccr_id field all are required for filter api
-    #         orders = OrderData.objects.filter(planned_release_date__lte=release_date).values('order_id', 'line_id', 'color', 'planned_release_date',
-    #             'ccr__ccr_id', 'customer__cust_code', 'customer__cust_name', 'plant__plant_name', 'item__item_description',
-    #             'dept__dept_id', 'order_value', 'vf_order_type', 'item__item_code')
-    #         orders = DataPermissionFilterForOrderData(orders,product_permissions,location_permissions,is_admin)
-    #         logger.info('Filtered the order data based on the permissions of the user')
-
-    #         order_color_map = {(order['order_id'], order['line_id']): order['color'] for order in orders}
-    #         logger.info("Fetched no of orders")
-
-    #         if filter_data:
-    #             orders = filter_order_data_by_params(orders, filter_data)
-
-    #         # Call the common function to fetch leaf nodes (RM present at leaf node)
-    #         leaf_item_codes = fetch_leaf_nodes()
-
-    #         # Fetch ItemMaster descriptions
-    #         item_master_map = {item.item_code: item.item_description for item in ItemMaster.objects.filter(item_code__in=leaf_item_codes)}
-    #         logger.info("Fetched ItemMaster descriptions")
-
-    #         order_id_list = [order['order_id'] for order in orders]
-    #         line_id_list = [order['line_id'] for order in orders]
-
-    #         eco_stock = EcoStock.objects.filter(item_code__in=leaf_item_codes,).values('item_code').annotate(
-    #             in_stk=Case(
-    #                 When(type='StockInHand', then=Sum('quantity')),
-    #                 default=Value(0),
-    #                 output_field=IntegerField(),
-    #             ),
-    #             in_transit=Case(
-    #                 When(type__in=['StockInQC', 'StockInTransit'], then=Sum('quantity')),
-    #                 default=Value(0),
-    #                 output_field=IntegerField(),
-    #             )
-    #         )
-
-    #         pending_po = PendingOrder.objects.filter(item_code__in = leaf_item_codes, type__in = 'Pending_PO' ).values('item_code', 'type', 'order_qty')
-
-    #         for stock in eco_stock:
-    #             stock['ppo'] = 0
-    #             if pending_po:
-    #                 for ppo in pending_po:
-    #                     if stock['item_code'] == ppo['item_code']:
-    #                         stock['ppo'] = ppo['order_qty']
-
-    #         # Fetch data from BatchwiseComponentAllocation records based on orders and leaf nodes
-    #         batchwise_component_allocations = BatchwiseComponentAllocation.objects.filter(
-    #             order_id__in=order_id_list,
-    #             line_item__in=line_id_list,
-    #             item_code__in=leaf_item_codes
-    #         ).values('order_id', 'line_item', 'item_code','order_remaining')
-    #         logger.info("Fetched Batchwise Component Allocations data")
-
-    #          # Prepare allocation summary
-    #         allocation_summary = defaultdict(lambda: {
-    #             "nooi": 0,
-    #             "rmr": 0,
-    #             "colors": defaultdict(int)
-    #         })
-    #         color_mapping = get_color_mapping()
-    #         logger.info("Defined color mapping dictionary")
-
-    #         for allocation in batchwise_component_allocations:
-    #             item_code = allocation['item_code']
-    #             order_remaining = allocation['order_remaining']
-    #             order_id = allocation['order_id']
-    #             line_item = allocation['line_item']
-    #             color = order_color_map.get((order_id, line_item), None)
-
-    #             allocation_summary[item_code]["nooi"] += 1
-    #             allocation_summary[item_code]["rmr"] += order_remaining
-
-    #             for color_name in color_mapping:
-    #                 if color_mapping[color_name] not in allocation_summary[item_code]["colors"]:
-    #                     allocation_summary[item_code]["colors"][color_mapping[color_name]] = 0
-    #             #Fetch color based on item_code 
-    #             if color:
-    #                 allocation_summary[item_code]["colors"][color] += 1
-
-    #         # Define a mapping dictionary for colors
-            
-
-    #         # Create the response data
-    #         data = []
-    #         for item_code, summary in allocation_summary.items():
-    #             description = item_master_map.get(item_code)
-
-    #             #Calculate color percentage for colors 
-    #             total_orders = summary["nooi"]
-    #             color_percentages = {color_mapping.get(color, color):round((count / total_orders) * 100, 2) for color, count in summary["colors"].items()}
-
-    #             data.append({
-    #                 "cp": [color_percentages],
-    #                 "rmc": item_code,
-    #                 "rmd": description if description else '',
-    #                 "nooi": summary["nooi"],
-    #                 "rmr": summary["rmr"] if summary["rmr"] else 0, 
-    #                 "msrm": summary["rmr"],
-    #                 "rd": release_date,
-    #                 "net_r": 0,
-    #                 "rmh": 0,
-    #                 "rmt": 0,
-    #                 "ppo": 0
-    #             })
-    #         data.sort(key=sort_color_priority)
-    #         for rm in data:
-    #             for stock in eco_stock:
-    #                 if rm['rmc'] == stock['item_code']:
-    #                     rm["rmh"] = stock['in_stk']
-    #                     rm["rmt"] = stock['in_transit']
-    #                     rm["ppo"] = stock['ppo']
-    #         logger.info("merged additional attributes in data")
-
-    #         for rm in data:
-    #             rm['net_r'] = rm['rmr'] - rm['rmh'] - rm['ppo']
-    #         logger.info("net requirement attribute is updated data")
-
-    #         # Sort the data based on "rmc": item_code in alphabetical order
-    #         # data.sort(key=lambda x: sort_key(x["rmc"]))
-
-    #         if export_param:
-    #             if report_name and headers:
-    #                 return ExcelExportData(data,report_name,headers)
-    #             else:
-    #                 return api_response(msg=f'report name or header is not provided', status_code=status.HTTP_400_BAD_REQUEST)
-
-    #         paginator = CustomPagination()
-    #         paginated_response_data = paginator.paginate_queryset(data, request)
-
-    #         logger.info("Prepared response data successfully")
-    #         return paginator.get_paginated_response(paginated_response_data, msg="Data fetched successfully", status_code=status.HTTP_200_OK)
-    #     except Exception as e:
-    #         logger.error(f"Exception occurred: {str(e)}")
-    #         return api_response(error=f"Object does not exist: {str(e)}", status_code=status.HTTP_400_BAD_REQUEST)
 
 
 # Get material requirement data for release date only      

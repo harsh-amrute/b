@@ -45,7 +45,7 @@ class GetOrderBalanceView(APIView):
             report_name = request.GET.get('report_name')
             export_param = bool(int(export)) if export is not None else False
             headers =  filter_data.get('headers',{})
-            response_data = []
+            response_data = {}
             # bpp is null is for temporary
             product_permissions,location_permissions,is_admin = GetUserDetails(filter_data)
             logger.info('Permission data is fetched from the payload')
@@ -145,11 +145,11 @@ class GetOrderBalanceView(APIView):
                                     balance_to_mfg[wip_dept][color] = bal_to_mfg
                                     balance_to_disp[wip_dept][color] = bal_to_dispatch
                     logger.info("Trailing department wise balance to manufacture and balance to disptach is calculated successfully for orders of specific order type")
-                response_data.append({
+                response_data={
                     'tdept_ord_cnt' : tdept_ord_cnt,
                     'mfg': balance_to_mfg,
                     'disp': balance_to_disp
-                })
+                }
                 return api_response(data = response_data,msg='Line CCR Details has been fetched successfully',status_code=status.HTTP_200_OK)
             if export_param :
                 return ExcelExportData(balance_orders, report_name , eReportName.OrderBalance.value, headers)
