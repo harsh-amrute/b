@@ -198,7 +198,7 @@ class GetFilterDataView(APIView):
 
             order_info_map = {}
             if order_data:
-                order_info_map = {(order['order_id'], order['line_id']): {'order_value': order['order_value'],'cust_code': order['customer'],'major_reason': order['major_reason'], 'minor_reason': order['minor_reason'],'dept': order['dept'], 'vf_order_type': order['vf_order_type'], 'order_type': order['order_type']} for order in order_data }
+                order_info_map = {(order['order_id'], order['line_id']): {'order_value': order['order_value'],'cust_code': order['customer'],'major_reason': order['major_reason'], 'minor_reason': order['minor_reason'],'dept': order['dept'], 'vf_order_type': order['vf_order_type']} for order in order_data }
             line_attributes_map = {(line['order_id'], line['line_id']): line['line_order_attributes'] for line in order_data}
 
             # Fetch item descriptions from ItemMaster based on item codes from orders
@@ -295,7 +295,6 @@ class GetFilterDataView(APIView):
                     "ide": sku_descriptions.get(item['item'], ""),
                     "ov": order_info_map.get((item['order_id'], item['line_id']), {}).get('order_value'),
                     "cc": order_info_map.get((item['order_id'], item['line_id']), {}).get('cust_code'),
-                    "ot": order_info_map.get((item['order_id'], item['line_id']), {}).get('order_type'),
                     "pn": plant_info_map.get(item['plant']),
                     "route": item['route'],
                     "pbsz": buffer_info_map.get((item['order_id'], item['line_id']), {}).get('pbsz'),  # Adding production buffer size
