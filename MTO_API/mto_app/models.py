@@ -1564,7 +1564,7 @@ class RunAbortReasons(models.Model):
 # RunDateTime model
 # ========================================================
 class RunDateTime(models.Model):
-    module_name = models.CharField(max_length=10, unique=True, default='MTO')
+    module_name = models.CharField(max_length=10, unique=True, default='MTO_Run_1')
     run_date = models.DateField(null=False)
     run_time = models.DateTimeField(null=True)
     run_date_time_success = models.DateTimeField(null=True)
