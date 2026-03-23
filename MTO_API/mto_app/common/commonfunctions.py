@@ -990,7 +990,7 @@ def write_bom_level(worksheet, workbook, normal_format, date_format, bold_center
         # Recursively write nested BOM levels
         if has_nested:
             row_index_ref[0] = row_index
-            write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, tuple(child[hierarchy_key]), level + 1)
+            write_bom_level(worksheet, workbook, normal_format, date_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, tuple(child[hierarchy_key]), level + 1)
             row_index = row_index_ref[0]
 
     row_index_ref[0] = row_index
