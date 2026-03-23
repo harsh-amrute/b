@@ -2274,7 +2274,7 @@ def generate_scheduler_run_id(user_id):
     return f"RUN-{user_id}-{timestamp}-{unique_part}"
 
 def get_last_successful_run_date():
-    date = RunDateTime.objects.order_by('run_date_time_success').first()
+    date = RunDateTime.objects.order_by('run_date_time_success').first() # fetching the record with earliest run_date_time_success as there can be multiple run dates
     if date and date.run_date_time_success:
         return date.run_date_time_success.date() # get only date and remove time stamp
     elif date and date.run_date:

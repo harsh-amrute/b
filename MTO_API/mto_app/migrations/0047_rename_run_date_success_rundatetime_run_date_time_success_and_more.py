@@ -35,7 +35,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='rundatetime',
             name='module_name',
-            field=models.CharField(default='MTO_Run_1', max_length=10, unique=True),
+            field=models.CharField(default='MTO_Run_1', max_length=50, unique=True),
         ),
         migrations.AlterField(
             model_name='rundatetime',

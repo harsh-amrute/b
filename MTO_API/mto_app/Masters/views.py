@@ -333,7 +333,7 @@ class RunDateTimeView(APIView):
 
     def get(self, request):
         try:
-            date = RunDateTime.objects.order_by('run_date_time_success').first()
+            date = RunDateTime.objects.order_by('run_date_time_success').first() # fetching the record with earliest run_date_time_success as there can be multiple run dates
             response_data = None
 
             if date and date.run_date_time_success:
