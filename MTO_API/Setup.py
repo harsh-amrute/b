@@ -13,7 +13,6 @@ BUILD_EXE = "build_exe.py"
 DOWNLOADS_DIR = "Downloads"
 EXE_GENERATOR_FILE="ExeGenerator.py"
 SEED_ALL="seed_all"
-MANAGE_COMMAND= "manage.py"
 # ---------------------
 
 logger = logging.getLogger(__name__)
@@ -115,11 +114,11 @@ def run_django_migrations(venv_python, manage_py_path):
         migrate_command = [str(venv_python), str(manage_py_path), "migrate"]
         run_command(migrate_command, "Failed to run Django migrations.", capture_output=False)
 
-def run_seeding_function(venv_python, manage_command,seed_all):
+def run_seeding_function(venv_python, manage_py_path,seed_all):
     """
         Executes a Django management command for seed_all
     """
-    seed_all_command=[str(venv_python) , str(manage_command), str(seed_all)]
+    seed_all_command=[str(venv_python) , str(manage_py_path), str(seed_all)]
     logger.info(f"--- Running '{seed_all_command}' to seed data into database... ---")
     run_command(seed_all_command, f"Failed to run '{seed_all_command}'.", capture_output=False)
     logger.info(f"seed data into database successfully completed")
@@ -179,7 +178,6 @@ def main():
     download_path = current_dir / DOWNLOADS_DIR
     exe_generator_path= current_dir / EXE_GENERATOR_FILE
     seed_all= SEED_ALL
-    manage_command= MANAGE_COMMAND
 
     # Run setup steps sequentially
     perform_pre_flight_checks(requirements_path, wheels_path)
@@ -190,7 +188,7 @@ def main():
     install_requirements_from_wheels(pip_command_base, wheels_path, requirements_path)
     create_downloads_dir(download_path)
     run_django_migrations(venv_python, manage_py_path)
-    run_seeding_function(venv_python,manage_command,seed_all)
+    run_seeding_function(venv_python,manage_py_path,seed_all)
     run_build_exe(venv_python, build_exe_path,exe_generator_path)
     print_completion_message()
 
