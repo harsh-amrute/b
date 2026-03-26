@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 from logger_config import setup_logger
 setup_logger()
+logger = logging.getLogger(__name__)
 # --- Configuration ---
 VENV_DIR = "venv"
 WHEELS_DIR = "local_wheels"
@@ -14,8 +15,6 @@ DOWNLOADS_DIR = "Downloads"
 EXE_GENERATOR_FILE="ExeGenerator.py"
 SEED_ALL="seed_all"
 # ---------------------
-
-logger = logging.getLogger(__name__)
 
 def run_command(command, error_message, capture_output=True):
     """Runs a command, streaming or capturing output, and exits if it fails."""
@@ -138,19 +137,19 @@ def run_build_exe(venv_python, build_exe_path,exe_generator_path):
         return
     
     """This Block applies a conditional statement for creating a EXE or no"""
-    Build_EXE_Condition=True
-    while Build_EXE_Condition:
+    build_exe_condition=True
+    while build_exe_condition:
         user_choice = input(f"\033[93m----->>>>>>>>Do you wish to create EXE? (y/n) <<<<<<<<<----- : \033[0m").strip().lower()
         if user_choice in ["y", "yes"]:
             logger.info("--- Building the executable exe ... ---")
             build_exe_command = [str(venv_python), str(build_exe_path)]
             run_command(build_exe_command, f"Failed to run '{build_exe_path}'.", capture_output=False)
-            Build_EXE_Condition = False
+            build_exe_condition = False
         elif user_choice in ["n", "no"]:
             logger.info("--- Skipping EXE Genaration & Running the Application Directly... ---")
             exe_generator_command = [str(venv_python), str(exe_generator_path)]
             run_command(exe_generator_command, f"Failed to run '{exe_generator_command}'.", capture_output=False)
-            Build_EXE_Condition=False
+            build_exe_condition=False
         else:
             logger.warning("Please enter 'y','yes' or 'n','no'.")
 
