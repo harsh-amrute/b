@@ -990,7 +990,7 @@ def write_bom_level(worksheet, workbook, normal_format, date_format, bold_center
         # Recursively write nested BOM levels
         if has_nested:
             row_index_ref[0] = row_index
-            write_bom_level(worksheet, workbook, normal_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, tuple(child[hierarchy_key]), level + 1)
+            write_bom_level(worksheet, workbook, normal_format, date_format, bold_center, bom_rows, bom_headers, bom_short_cc, bom_color_headers, row_index_ref, tuple(child[hierarchy_key]), level + 1)
             row_index = row_index_ref[0]
 
     row_index_ref[0] = row_index
@@ -2274,9 +2274,9 @@ def generate_scheduler_run_id(user_id):
     return f"RUN-{user_id}-{timestamp}-{unique_part}"
 
 def get_last_successful_run_date():
-    date = RunDateTime.objects.order_by('-run_date_success').first()
-    if date and date.run_date_success:
-        return date.run_date_success.date() # get only date and remove time stamp
+    date = RunDateTime.objects.order_by('run_date_time_success').first() # fetching the record with earliest run_date_time_success as there can be multiple run dates
+    if date and date.run_date_time_success:
+        return date.run_date_time_success.date() # get only date and remove time stamp
     elif date and date.run_date:
         return date.run_date
     else:
