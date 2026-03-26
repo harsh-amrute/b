@@ -483,16 +483,19 @@ class AddPOOGIReasonMasterView(APIView):
                         minor_reason_tasks_to_update.append(minor_reason_task)
                         
                     if (reason['ie'] is True) and (reason['id'] or reason['iu'] is False) and (reason['ia'] is False):
-                        if approved_min_r_cnt < len(reason['minData']):
+                        if approved_min_r_cnt==0:
                             major_reason_task.is_approved = False
                             major_reason_task.status = task_action_status_instance_Rejected
-                        if approved_min_r_cnt == len(reason['minData']):
+                        elif approved_min_r_cnt == len(reason['minData']):
                             approved_major_reason_count +=1
                             major_reason_task.is_approved = True
                             major_reason_task.status = task_action_status_instance_Approved
                         else:
-                            major_reason_task.is_approved = False
-                            major_reason_task.status = task_action_status_instance_Partially_Approved
+                            approved_major_reason_count +=1
+                            major_reason_task.is_approved = True
+                            major_reason_task.status = task_action_status_instance_Approved
+                            # Below part may come in future
+                            #task_action_status_instance_Partially_Approved
                     major_reason_tasks_to_update.append(major_reason_task)
 
                     new_maj_r_id += 1
