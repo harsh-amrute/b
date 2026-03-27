@@ -25,7 +25,19 @@ class TopFailureReasonsView(APIView):
     @swagger_auto_schema(
         operation_description='Get top failure reasons for orders',
         manual_parameters=[
-            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER)
+            openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER),
+            openapi.Parameter(
+                'export', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_INTEGER, 
+                description='Excel export parameters'
+            ), 
+            openapi.Parameter(
+                'report_name', 
+                openapi.IN_QUERY, 
+                type=openapi.TYPE_STRING, 
+                description='report name parameter'
+            ),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
@@ -59,10 +71,17 @@ class TopFailureReasonsView(APIView):
 
     def topFailureReasons(self,request,method = 'GET'): 
         try:
+            headers = None
             if method == 'PUT':
                 filter_data = request.data
+                headers = filter_data.get('headers',{}) if filter_data else None
             else:
                 filter_data = None
+
+            export = request.GET.get('export')
+            report_name = request.GET.get('report_name')
+            export_param = bool(int(export)) if export is not None else False
+            headers = filter_data.get('headers', {}) if filter_data else None
 
             graphflag = request.GET.get('graphflag')
             graph_data_param = bool(int(graphflag)) if graphflag is not None else False
@@ -76,22 +95,31 @@ class TopFailureReasonsView(APIView):
                 ot = F('order_type__desc'), lid = F('line_id'), ic = F('item__item_code'), id = F('item__item_description'), 
                 oqty = F('total_qty'), dd = F('due_date'), cc = F('customer__cust_code'), cn = F('customer__cust_name'), 
                 rdt = F('actual_released_date'), mjr_r = F('major_reason__major_reason_desc'), 
-                min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'), oa = F('order_attributes'), cla = F('computed_line_attributes'), loa = F('line_order_attributes'))
+                min_r = F('minor_reason__minor_reason_desc'), pqty = F('pending_qty'), cdt = F('closure_date'), ov = F('order_value'), ott = F('ot_tag'), ift = F('if_tag'), cl = F('color'), oa = F('order_attributes'), cla = F('computed_line_attributes'), loa = F('line_order_attributes'))
             logger.info('orders data fetched successfully')
             orders = DataPermissionFilterForOrderData(orders, product_permissions, location_permissions, is_admin,True)
             logger.info('Filtered the closed order data based on the permissions of the user')
 
             if filter_data:
                 orders = filter_closed_orders_data_by_params(orders, filter_data)
-            
+
+            orders = orders.order_by('-bpp')   #DESC order of BPP
+
             grid_orders = []
             tag = 0
             if orders:
                 for order in orders:
                     tag = get_OTIF_status_of_order(order['ott'], order['ift'])
+
+                    if tag == OTIFTags.OTIFNone:
+                        continue
+
+                    if export_param:
+                        OTIF_tag_value = getOTIFStatusValue(tag)
+
                     if tag == OTIFTags.OT_False_IF_False:
                         grid_orders.append({
-                            'tag': tag,
+                            'tag': OTIF_tag_value if export_param else tag,
                             'bpp': order['bpp'],
                             'plnt': order['plnt'],
                             'oid': order['oid'],
@@ -106,7 +134,8 @@ class TopFailureReasonsView(APIView):
                             'cc': order['cc'],
                             'cn': order['cn'],
                             'mjr': order['mjr_r'],
-                            'mnr': order['min_r']
+                            'mnr': order['min_r'],
+                            'cl' : order['cl']
                             })
                         if order['oa']:
                             grid_orders[0].update(**order['oa'])
@@ -130,8 +159,31 @@ class TopFailureReasonsView(APIView):
                     'm1': reasons_for_first_past_month,
                     'm2': reasons_for_second_past_month
                 }
-                logger.info('Top 10 reasons fetched successfully')
+                logger.info('Top 10 rea sons fetched successfully')
                 return api_response(data = OTIF_reasons,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
+
+            if export_param:
+                if not report_name:
+                    return api_response(msg='report name is not provided', status_code=status.HTTP_400_BAD_REQUEST)
+                if not headers:
+                    headers = [
+                        {'hd': 'Tags', 'scc': 'tag'},
+                        {'hd': 'BPP', 'scc': 'bpp'},
+                        {'hd': 'Plant', 'scc': 'plnt'},
+                        {'hd': 'Order Id', 'scc': 'oid'},
+                        {'hd': 'Order Type', 'scc': 'ot'},
+                        {'hd': 'Line Item Id', 'scc': 'lid'},
+                        {'hd': 'Item Code', 'scc': 'ic'},
+                        {'hd': 'Item Description', 'scc': 'id'},
+                        {'hd': 'Order Quantity', 'scc': 'oqty'},
+                        {'hd': 'Due Date', 'scc': 'dd'},
+                        {'hd': 'Order Closing Date', 'scc': 'cdt'},
+                        {'hd': 'Major Reason', 'scc': 'mjr'},
+                        {'hd': 'Minor Reason', 'scc': 'mnr'},
+                        {'hd': 'Customer Code', 'scc': 'cc'},
+                        {'hd': 'Customer Name', 'scc': 'cn'},
+                    ]
+                return ExcelExportData(grid_orders, report_name, eReportName.topFailureReasons.value, headers)
 
             paginator = CustomPagination()
             paginated_grid_response_data = paginator.paginate_queryset(grid_orders, request)

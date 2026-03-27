@@ -66,6 +66,7 @@ class eReportName(Enum):
     STPLAndFullKits = 'STPLAndFullKits'
     ElapseTime = 'Elapse Time'
     LeadTime = 'LeadTime'
+    topFailureReasons = 'TopFailureReasons'
     
 class eChildName(Enum):
     children = 'children'
