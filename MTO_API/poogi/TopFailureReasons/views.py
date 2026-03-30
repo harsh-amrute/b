@@ -23,21 +23,11 @@ logger = logging.getLogger(__name__)
 class TopFailureReasonsView(APIView):
     
     @swagger_auto_schema(
-        operation_description='Get top failure reasons for orders',
+        operation_description='Get Top Failure Reasons Data for orders',
         manual_parameters=[
             openapi.Parameter('graphflag',openapi.IN_QUERY,description='Flag for fetching graph data',type=openapi.TYPE_INTEGER),
-            openapi.Parameter(
-                'export', 
-                openapi.IN_QUERY, 
-                type=openapi.TYPE_INTEGER, 
-                description='Excel export parameters'
-            ), 
-            openapi.Parameter(
-                'report_name', 
-                openapi.IN_QUERY, 
-                type=openapi.TYPE_STRING, 
-                description='report name parameter'
-            ),
+            openapi.Parameter('export', openapi.IN_QUERY, type=openapi.TYPE_INTEGER, description='Excel export parameters'),
+            openapi.Parameter('report_name', openapi.IN_QUERY, type=openapi.TYPE_STRING, description='report name parameter'),
         ],
         responses={
             200: openapi.Response(description="Successful response"),
