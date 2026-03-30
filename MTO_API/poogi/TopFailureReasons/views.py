@@ -149,7 +149,7 @@ class TopFailureReasonsView(APIView):
                     'm1': reasons_for_first_past_month,
                     'm2': reasons_for_second_past_month
                 }
-                logger.info('Top 10 rea sons fetched successfully')
+                logger.info('Top 10 reasons fetched successfully')
                 return api_response(data = OTIF_reasons,msg='Data fetched successfully',status_code=status.HTTP_200_OK)
 
             if export_param:
