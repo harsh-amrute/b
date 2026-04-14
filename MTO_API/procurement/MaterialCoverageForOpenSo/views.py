@@ -6,7 +6,7 @@ from mto_app.models import ( ProjectionOrder, BOMDetail, BatchwiseComponentAlloc
  EcoStock, ReportConfiguration , ItemMaster ,OrderData, KitAllocation )
 from mto_app.common.commonfunctions import (api_response , fetch_leaf_nodes_with_plant, get_item_batchsize,filter_order_data_by_params, 
  GetUserDetails, DataPermissionFilterForOrderData ,
- is_batchwise_allocation,get_order_information , get_pagewise_data , MTOPagination , from_queryset_to_polars_df)
+ get_order_information , get_pagewise_data , MTOPagination , from_queryset_to_polars_df)
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 import logging
@@ -118,7 +118,6 @@ class GetOpenSOSummaryDataView(APIView):
             kit_allocation_data = None
             kit_allocation_data = {}
 
-            batchwise_allocation_flag = is_batchwise_allocation()
             projection_order_df.rename(columns = {'order_id': 'order_id_po'} , inplace= True)
             orders_df = orders_df.merge(projection_order_df , how = 'left' , left_on = ['order_id','line_id'] , right_on=['order_id_po','projection_order_code__line_item'], suffixes=('','_po'))
             orders_df = orders_df[orders_df['order_id_po'].notna()]
@@ -130,15 +129,12 @@ class GetOpenSOSummaryDataView(APIView):
             filtered_query = Q()
             for _ , row in orders_df.iterrows():
                 filtered_query |= Q(order_id = row['order_id'] ,line_item = row['line_id'])
-            if batchwise_allocation_flag:
-                kit_conditions = [(orders_df['order_qty_sum'] == orders_df['order_remaining_sum']) , (orders_df['order_remaining_sum'] == 0 ), (orders_df['order_qty_sum'] > orders_df['order_remaining_sum']) & (orders_df['order_remaining_sum'] > 0)]
-            else:
-                kit_allocation_data = KitAllocation.objects.filter(filtered_query).values('order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits')
-                kit_allocation_data_df = pd.DataFrame(list(kit_allocation_data))
-                orders_df['bom_level'] = 0
-                orders_df = orders_df.merge(kit_allocation_data_df, left_on=['order_id','line_id','plant_code','bom_level'], right_on=['order_id','line_item','plant_code','bom_level'], how = 'left' , suffixes=('','_kit'))
-                orders_df.loc[orders_df['no_of_kits'].isna(),'no_of_kits']  = 0 
-                kit_conditions = [(orders_df['no_of_kits'] == 0),(orders_df['actual_order_quantity'] == orders_df['no_of_kits']) , (orders_df['actual_order_quantity'] > orders_df['no_of_kits']) & (orders_df['no_of_kits'] != 0) ]
+
+            kit_allocation_data = KitAllocation.objects.filter(filtered_query, bom_level=0).values('order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits')
+            kit_allocation_data_df = pd.DataFrame(list(kit_allocation_data))
+            orders_df = orders_df.merge(kit_allocation_data_df, left_on=['order_id','line_id','plant_code'], right_on=['order_id','line_item','plant_code'], how = 'left' , suffixes=('','_kit'))
+            orders_df.loc[orders_df['no_of_kits'].isna(),'no_of_kits']  = 0 
+            kit_conditions = [(orders_df['no_of_kits'] == 0),(orders_df['actual_order_quantity'] == orders_df['no_of_kits']) , (orders_df['actual_order_quantity'] > orders_df['no_of_kits']) & (orders_df['no_of_kits'] != 0) ]
 
             orders_df['kit_status'] = np.select(kit_conditions , kit_choices , default='')
             orders_df = orders_df.astype(object).where(pd.notna(orders_df), None)
@@ -505,8 +501,6 @@ class GetOpenSODetailsView(APIView):
             kit_allocation_data = None
             kit_allocation_data = {}
 
-            batchwise_allocation_flag = is_batchwise_allocation()
-
 
             order_allocation_data = allocation_data.rename( {'order_id' : 'order_id_batchwise','line_item' : 'line_item_batchwise'})
 
@@ -519,49 +513,25 @@ class GetOpenSODetailsView(APIView):
             #filtering the orders such that if it is not available in batchwise full kit should not be calculated , joining with the allocation data for the orders 
             orders_df = orders_df.join(order_allocation_data , how = 'left' , left_on = ['order_id','line_id'] , right_on=['order_id_batchwise','line_item_batchwise']  )
             orders_df = orders_df.filter(pl.col('order_id_batchwise_raw').is_not_null() & pl.col('line_item_batchwise_raw').is_not_null())
-            if batchwise_allocation_flag:
-                # merging for calculating the full kit based on the component qty
-                orders_df = orders_df.join(minRMData, left_on = ['order_id','line_id'], right_on = ['order_id','line_item'] , how = 'left' )
-                orders_df = orders_df.drop(['plant_code_right'])
+ 
+            kit_allocation_data = KitAllocation.objects.filter(query).values('order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits')
+            kit_allocation_data_df = from_queryset_to_polars_df(kit_allocation_data,[
+                'order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits'
+            ])
 
-                # conditional statement for the fka calculation
-                orders_df = orders_df.with_columns(
-                pl.when((pl.col('component_qty').is_not_null()) & (pl.col('component_qty') != 0))
-                .then((pl.col('rmall') / pl.col('component_qty')).round(0))
-                .otherwise(0)
-                .alias('fka')
-            )
-                # determining FK based on the order qty and order remaining sum for the children of the orders
-                orders_df = orders_df.with_columns(
-                pl.when(pl.col('order_qty_sum') == pl.col('order_remaining_sum')).then(pl.lit('NK'))
-                .when(pl.col('order_remaining_sum') == 0).then(pl.lit('FK'))
-                .when(
-                    (pl.col('order_qty_sum') > pl.col('order_remaining_sum')) &
-                    (pl.col('order_remaining_sum') > 0)
-                ).then(pl.lit('PK'))
+            # attaching the bom level as for the no of kits from the kit allocation
+            orders_df = orders_df.with_columns(pl.lit(0).alias("bom_level"))
+
+            # getting the no of kits by merging the kit allocation data in the order df and that no of kits will be the full kit available
+            orders_df = orders_df.join(kit_allocation_data_df, left_on=['order_id','line_id','plant_code','bom_level'], right_on=['order_id','line_item','plant_code','bom_level'], how = 'left' )
+            orders_df = orders_df.with_columns(pl.col('no_of_kits').fill_null(0))
+            orders_df = orders_df.with_columns(pl.col('no_of_kits').alias('fka'))
+            orders_df = orders_df.with_columns(
+                pl.when(pl.col('no_of_kits') == 0).then(pl.lit('NK'))
+                .when(pl.col('actual_order_quantity') == pl.col('no_of_kits')).then(pl.lit('FK'))
+                .when((pl.col('actual_order_quantity') > pl.col('no_of_kits')) & (pl.col('no_of_kits') > 0)).then(pl.lit('PK'))
                 .otherwise(pl.lit('')).alias('kit_value')
-                )
-                orders_df = orders_df.drop(['rm','rmqty','pg'])
-            else:
-                # for partial allocation 
-                kit_allocation_data = KitAllocation.objects.filter(query).values('order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits')
-                kit_allocation_data_df = from_queryset_to_polars_df(kit_allocation_data,[
-                    'order_id', 'line_item', 'plant_code', 'bom_level', 'no_of_kits'
-                ])
-
-                # attaching the bom level as for the no of kits from the kit allocation
-                orders_df = orders_df.with_columns(pl.lit(0).alias("bom_level"))
-
-                # getting the no of kits by merging the kit allocation data in the order df and that no of kits will be the full kit available
-                orders_df = orders_df.join(kit_allocation_data_df, left_on=['order_id','line_id','plant_code','bom_level'], right_on=['order_id','line_item','plant_code','bom_level'], how = 'left' )
-                orders_df = orders_df.with_columns(pl.col('no_of_kits').fill_null(0))
-                orders_df = orders_df.with_columns(pl.col('no_of_kits').alias('fka'))
-                orders_df = orders_df.with_columns(
-                    pl.when(pl.col('no_of_kits') == 0).then(pl.lit('NK'))
-                    .when(pl.col('actual_order_quantity') == pl.col('no_of_kits')).then(pl.lit('FK'))
-                    .when((pl.col('actual_order_quantity') > pl.col('no_of_kits')) & (pl.col('no_of_kits') > 0)).then(pl.lit('PK'))
-                    .otherwise(pl.lit('')).alias('kit_value')
-                )
+            )
             logger.info("Fetched kit allocation details")
             
 
